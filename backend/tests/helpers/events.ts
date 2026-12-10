@@ -1,0 +1,64 @@
+import type { EventCategory } from '../../src/generated/prisma/enums.js';
+import type { Database } from '../../src/shared/db/prisma.js';
+
+/** Fixed "now" for event tests; events are placed relative to it, never to the wall clock. */
+export const NOW = new Date('2027-01-15T10:00:00.000Z');
+
+export const inFuture = (ms: number) => new Date(NOW.getTime() + ms);
+export const DAY = 24 * 60 * 60 * 1000;
+
+let counter = 0;
+
+/**
+ * Creates an event directly in the database, so tests can set up states the API forbids
+ * (past, deleted, any seat count).
+ */
+export async function createEvent(
+  db: Database,
+  overrides: Partial<{
+    code: string;
+    name: string;
+    venue: string;
+    category: EventCategory;
+    startsAt: Date;
+    ticketPrice: string;
+    seatsAvailable: number;
+    deletedAt: Date | null;
+  }> = {},
+) {
+  counter += 1;
+  return db.event.create({
+    data: {
+      code: `EVT-${counter}`,
+      name: `Event ${counter}`,
+      venue: 'City Arena',
+      category: 'concert',
+      startsAt: inFuture(30 * DAY),
+      ticketPrice: '25.00',
+      seatsAvailable: 100,
+      ...overrides,
+    },
+  });
+}
+
+/** Inserts a confirmed booking directly (bookings are implemented in Phase 6). */
+export async function createConfirmedBooking(
+  db: Database,
+  {
+    userId,
+    eventId,
+    tickets,
+    unitPrice = '25.00',
+  }: { userId: string; eventId: string; tickets: number; unitPrice?: string },
+) {
+  return db.booking.create({
+    data: {
+      userId,
+      eventId,
+      tickets,
+      unitPrice,
+      totalPrice: (Number(unitPrice) * tickets).toFixed(2),
+      status: 'confirmed',
+    },
+  });
+}
