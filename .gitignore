@@ -54,3 +54,6 @@ Thumbs.db
 
 # Git bundles produced for submission
 *.bundle
+
+# Generated Prisma client (rebuilt by `npm install` / `npm run db:generate`)
+backend/src/generated/
