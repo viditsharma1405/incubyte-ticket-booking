@@ -1,0 +1,29 @@
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import type { Database } from './shared/db/prisma.js';
+import { createHealthRouter } from './shared/health/health.routes.js';
+import { createErrorHandler, notFoundHandler } from './shared/http/error-handler.js';
+import { consoleLogger, type Logger } from './shared/logger.js';
+
+export interface AppDependencies {
+  db: Database;
+  logger?: Logger;
+}
+
+/**
+ * Builds the Express application from explicit dependencies (ADR-011).
+ * Starting the HTTP server is separate (server.ts), so tests can use the app directly.
+ */
+export function createApp({ db, logger = consoleLogger }: AppDependencies): Express {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(helmet());
+  app.use(express.json({ limit: '10kb' }));
+
+  app.use('/api', createHealthRouter(db, logger));
+  // Feature modules (auth, events, inventory, bookings) are mounted here in later phases.
+
+  app.use(notFoundHandler);
+  app.use(createErrorHandler(logger));
+  return app;
+}
