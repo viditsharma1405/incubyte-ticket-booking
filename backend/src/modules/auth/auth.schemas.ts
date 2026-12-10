@@ -27,3 +27,12 @@ export const registerSchema = z.object({
 });
 
 export type RegisterInput = z.output<typeof registerSchema>;
+
+export const loginSchema = z.object({
+  email,
+  password: requiredString()
+    .min(1, 'is required')
+    .refine(maxPasswordBytes, 'must be at most 72 bytes'),
+});
+
+export type LoginInput = z.output<typeof loginSchema>;
