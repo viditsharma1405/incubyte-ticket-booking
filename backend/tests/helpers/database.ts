@@ -11,3 +11,30 @@ export function createTestPrisma() {
 
 /** Silent logger for tests that deliberately trigger errors. */
 export const silentLogger = { error: () => undefined };
+
+type Prisma = ReturnType<typeof createTestPrisma>;
+
+/** Empties every table between tests. */
+export async function resetDatabase(prisma: Prisma): Promise<void> {
+  await prisma.$executeRawUnsafe('TRUNCATE TABLE bookings, events, users RESTART IDENTITY CASCADE');
+}
+
+/**
+ * Asserts that a database operation fails with the given PostgreSQL SQLSTATE
+ * (23505 unique, 23514 check, 23503 foreign key, 22P02 invalid enum value).
+ */
+export async function expectSqlState(operation: Promise<unknown>, sqlState: string): Promise<void> {
+  let caught: unknown;
+  try {
+    await operation;
+  } catch (error) {
+    caught = error;
+  }
+  if (caught === undefined) {
+    throw new Error(`Expected the database to reject the operation with SQLSTATE ${sqlState}.`);
+  }
+  const text = `${String(caught)} ${JSON.stringify(caught, Object.getOwnPropertyNames(caught))}`;
+  if (!text.includes(sqlState)) {
+    throw new Error(`Expected SQLSTATE ${sqlState}, got: ${text}`);
+  }
+}
