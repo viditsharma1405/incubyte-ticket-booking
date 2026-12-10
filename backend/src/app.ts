@@ -10,6 +10,11 @@ import {
   createPasswordHasher,
   createSessionTokens,
 } from './modules/auth/index.js';
+import {
+  createEventsRepository,
+  createEventsRouter,
+  createEventsService,
+} from './modules/events/index.js';
 import { createUsersRepository } from './modules/users/index.js';
 import { systemClock, type Clock } from './shared/clock/clock.js';
 import type { Database } from './shared/db/prisma.js';
@@ -41,7 +46,9 @@ export function createApp({
   const sessions = createSessionTokens({ secret: config.JWT_SECRET, clock });
   const csrf = createCsrfTokens(config.CSRF_SECRET);
   const auth = createAuthService({ users, hasher, sessions, csrf });
-  const { authenticate } = createAuthMiddleware({ sessions, csrf, users });
+  const authMiddleware = createAuthMiddleware({ sessions, csrf, users });
+  const { authenticate } = authMiddleware;
+  const events = createEventsService({ events: createEventsRepository(db), clock });
 
   const app = express();
   app.disable('x-powered-by');
@@ -67,7 +74,15 @@ export function createApp({
       secureCookies: config.COOKIE_SECURE,
     }),
   );
-  // Events, inventory and bookings are mounted here in later phases.
+  app.use(
+    '/api/events',
+    createEventsRouter({
+      events,
+      auth: authMiddleware,
+      maxSeatsPerEvent: config.MAX_SEATS_PER_EVENT,
+    }),
+  );
+  // Bookings are mounted here in Phase 6.
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

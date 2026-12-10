@@ -1,0 +1,40 @@
+import type { Clock } from '../../shared/clock/clock.js';
+import { isUniqueViolation } from '../../shared/db/errors.js';
+import { AppError } from '../../shared/errors/app-error.js';
+import { fieldError } from '../../shared/http/validation.js';
+import type { EventRecord, EventsRepository } from './events.repository.js';
+import type { CreateEventInput } from './events.schemas.js';
+
+export interface EventsService {
+  create(input: CreateEventInput): Promise<EventRecord>;
+}
+
+function codeTaken(code: string): AppError {
+  return new AppError(
+    409,
+    'EVENT_CODE_TAKEN',
+    `Event code ${code} is already used by an existing or removed event.`,
+  );
+}
+
+export function createEventsService({
+  events,
+  clock,
+}: {
+  events: EventsRepository;
+  clock: Clock;
+}): EventsService {
+  return {
+    async create(input) {
+      // Events must start in the future (AMB-09); "now" is the application clock (ADR-012).
+      if (input.startsAt <= clock.now()) throw fieldError('startsAt', 'must be in the future');
+      try {
+        return await events.create(input);
+      } catch (error) {
+        // The full unique index also covers deleted events and concurrent creates.
+        if (isUniqueViolation(error)) throw codeTaken(input.code);
+        throw error;
+      }
+    },
+  };
+}

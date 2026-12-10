@@ -1,3 +1,4 @@
+import { Prisma } from '../../src/generated/prisma/client.js';
 import type { EventCategory } from '../../src/generated/prisma/enums.js';
 import type { Database } from '../../src/shared/db/prisma.js';
 
@@ -57,8 +58,9 @@ export async function createConfirmedBooking(
       eventId,
       tickets,
       unitPrice,
-      totalPrice: (Number(unitPrice) * tickets).toFixed(2),
+      totalPrice: new Prisma.Decimal(unitPrice).times(tickets).toFixed(2),
       status: 'confirmed',
+      bookedAt: NOW,
     },
   });
 }
