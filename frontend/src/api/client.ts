@@ -11,14 +11,16 @@ export interface ApiErrorDetail {
 }
 
 export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-    readonly details?: ApiErrorDetail[],
-  ) {
+  readonly status: number;
+  readonly code: string;
+  readonly details: ApiErrorDetail[] | undefined;
+
+  constructor(status: number, code: string, message: string, details?: ApiErrorDetail[]) {
     super(message);
     this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
   }
 }
 
@@ -35,7 +37,7 @@ interface ErrorEnvelope {
 
 function isErrorEnvelope(value: unknown): value is ErrorEnvelope {
   if (typeof value !== 'object' || value === null || !('error' in value)) return false;
-  const error = (value as { error: unknown }).error;
+  const { error } = value;
   return (
     typeof error === 'object' &&
     error !== null &&
