@@ -81,3 +81,29 @@ describe('HTTP conventions', () => {
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
   });
 });
+
+describe('authentication while the database is unavailable (EC-AUTH-14)', () => {
+  const unreachable = createPrismaClient('postgresql://nobody:nothing@127.0.0.1:1/nowhere_test');
+  const brokenApp = createTestApp(unreachable);
+
+  afterAll(async () => {
+    await unreachable.$disconnect();
+  });
+
+  it.each([
+    ['login', '/api/auth/login', { email: 'asha@example.com', password: 'whatever-password' }],
+    [
+      'registration',
+      '/api/auth/register',
+      { name: 'Asha', email: 'asha@example.com', password: 'whatever-password' },
+    ],
+  ])('answers %s with a generic 500 that reveals no internals', async (_case, path, body) => {
+    const res = await request(brokenApp).post(path).send(body);
+
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({
+      error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' },
+    });
+    expect(res.text).not.toMatch(/prisma|ECONNREFUSED|stack|at /i);
+  });
+});
