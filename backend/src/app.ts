@@ -1,5 +1,9 @@
 import express, { type Express } from 'express';
 import helmet from 'helmet';
+import type { Env } from './config/env.js';
+import { createAuthRouter, createAuthService, createPasswordHasher } from './modules/auth/index.js';
+import { createUsersRepository } from './modules/users/index.js';
+import type { Clock } from './shared/clock/clock.js';
 import type { Database } from './shared/db/prisma.js';
 import { createHealthRouter } from './shared/health/health.routes.js';
 import { createErrorHandler, notFoundHandler } from './shared/http/error-handler.js';
@@ -7,6 +11,8 @@ import { consoleLogger, type Logger } from './shared/logger.js';
 
 export interface AppDependencies {
   db: Database;
+  config: Env;
+  clock?: Clock | undefined;
   logger?: Logger;
 }
 
@@ -14,14 +20,19 @@ export interface AppDependencies {
  * Builds the Express application from explicit dependencies (ADR-011).
  * Starting the HTTP server is separate (server.ts), so tests can use the app directly.
  */
-export function createApp({ db, logger = consoleLogger }: AppDependencies): Express {
+export function createApp({ db, config, logger = consoleLogger }: AppDependencies): Express {
+  const users = createUsersRepository(db);
+  const hasher = createPasswordHasher(config.BCRYPT_ROUNDS);
+  const auth = createAuthService({ users, hasher });
+
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(express.json({ limit: '10kb' }));
 
   app.use('/api', createHealthRouter(db, logger));
-  // Feature modules (auth, events, inventory, bookings) are mounted here in later phases.
+  app.use('/api/auth', createAuthRouter({ auth }));
+  // Events, inventory and bookings are mounted here in later phases.
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

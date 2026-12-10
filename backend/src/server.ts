@@ -19,7 +19,7 @@ try {
 }
 
 const db = createPrismaClient(env.DATABASE_URL);
-const app = createApp({ db });
+const app = createApp({ db, config: env });
 
 const server = app.listen(env.PORT, () => {
   console.log(`API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);

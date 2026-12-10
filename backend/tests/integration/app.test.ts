@@ -1,15 +1,15 @@
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
-import { createApp } from '../../src/app.js';
 import { createPrismaClient } from '../../src/shared/db/prisma.js';
-import { createTestPrisma, silentLogger } from '../helpers/database.js';
+import { createTestApp } from '../helpers/app.js';
+import { createTestPrisma } from '../helpers/database.js';
 
 interface ErrorBody {
   error: { code: string; message: string };
 }
 
 const prisma = createTestPrisma();
-const app = createApp({ db: prisma, logger: silentLogger });
+const app = createTestApp(prisma);
 
 afterAll(async () => {
   await prisma.$disconnect();
@@ -26,7 +26,7 @@ describe('GET /api/health', () => {
   it('returns 503 SERVICE_UNAVAILABLE when the database is unreachable', async () => {
     // Port 1 on localhost refuses connections immediately.
     const unreachable = createPrismaClient('postgresql://nobody:nothing@127.0.0.1:1/nowhere_test');
-    const brokenApp = createApp({ db: unreachable, logger: silentLogger });
+    const brokenApp = createTestApp(unreachable);
 
     const res = await request(brokenApp).get('/api/health');
 
