@@ -33,7 +33,8 @@ export async function expectSqlState(operation: Promise<unknown>, sqlState: stri
   if (caught === undefined) {
     throw new Error(`Expected the database to reject the operation with SQLSTATE ${sqlState}.`);
   }
-  const text = `${String(caught)} ${JSON.stringify(caught, Object.getOwnPropertyNames(caught))}`;
+  const message = caught instanceof Error ? caught.message : JSON.stringify(caught);
+  const text = `${message} ${JSON.stringify(caught, Object.getOwnPropertyNames(caught))}`;
   if (!text.includes(sqlState)) {
     throw new Error(`Expected SQLSTATE ${sqlState}, got: ${text}`);
   }

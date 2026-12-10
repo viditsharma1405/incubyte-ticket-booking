@@ -4,6 +4,10 @@ import { createApp } from '../../src/app.js';
 import { createPrismaClient } from '../../src/shared/db/prisma.js';
 import { createTestPrisma, silentLogger } from '../helpers/database.js';
 
+interface ErrorBody {
+  error: { code: string; message: string };
+}
+
 const prisma = createTestPrisma();
 const app = createApp({ db: prisma, logger: silentLogger });
 
@@ -51,7 +55,7 @@ describe('HTTP conventions', () => {
       .send('{"tickets": ');
 
     expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe('INVALID_JSON');
+    expect((res.body as ErrorBody).error.code).toBe('INVALID_JSON');
   });
 
   it('returns 413 PAYLOAD_TOO_LARGE for a body over 10 kb', async () => {
@@ -61,7 +65,7 @@ describe('HTTP conventions', () => {
       .send(JSON.stringify({ padding: 'x'.repeat(11 * 1024) }));
 
     expect(res.status).toBe(413);
-    expect(res.body.error.code).toBe('PAYLOAD_TOO_LARGE');
+    expect((res.body as ErrorBody).error.code).toBe('PAYLOAD_TOO_LARGE');
   });
 
   it('sets security headers and hides the framework', async () => {
