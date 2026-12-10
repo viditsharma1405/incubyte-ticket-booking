@@ -4,10 +4,10 @@
 Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (authoritative). Project rules: `CLAUDE.md`.
 
 ## Current Status
-- Current phase: **Phase 6 — Booking management: implemented, awaiting developer review**
-- Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11); Phase 5 (approved 2026-12-11)
+- Current phase: **Phase 7 — Frontend: in progress**
+- Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11); Phase 5 (approved 2026-12-11); Phase 6 (approved 2026-12-11)
 - Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`
-- Next phase: Phase 7 — Frontend (`prompts/phase-prompts/phase-07-frontend.md`), only after Phase 6 approval
+- Next phase: Phase 8 — Hardening (`prompts/phase-prompts/phase-08-hardening.md`), only after Phase 7 approval
 
 ## Documents
 - Phase 1 (approved): `requirements.md` (+ traceability matrix), `business-rules.md`, `edge-cases.md`, `assumptions.md`
@@ -110,19 +110,37 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Manual smoke: compiled server `/api/health` 200; invalid DATABASE_URL → exit 1 without echoing values; backend + Vite together → `/api/health` 200 through the proxy.
 - TDD cycles run (RED confirmed before GREEN): env config; HTTP foundation; schema constraints (backend); API client; app shell (frontend). Each red/green commit was re-verified in a clean worktree of that commit.
 
-## Accepted limitations and deferred work (recorded at Phase 4 review, 2026-12-11)
-| Item | Status | Owner phase |
+## Issue tracker (reviewed 2026-12-11, after Phase 6; developer decisions applied)
+Statuses: **Open** = to be done in the named phase; **Deferred** = consciously postponed to the named phase; **Accepted** = permanent limitation, documented, no work planned; **Closed** = done and verified. Deferred items are not resolved until their phase closes them.
+
+### Open (Phase 7)
+| ID | Issue | Resolution plan | Verification |
+|---|---|---|---|
+| ISS-01 | Frontend booking, My Bookings and cancellation screens do not exist (backend complete). | Build them in Phase 7 on the existing endpoints; no backend change. | RTL component tests; E2E where appropriate. |
+| ISS-02 | My Bookings must show "Event removed" for bookings of soft-deleted events. | Render the label from the existing `event.removed` field of `GET /api/bookings/me`; cancel button driven by `cancellable` only. | Component test with a removed-event booking. |
+| ISS-03 | The SPA cannot call protected POST/PUT/DELETE endpoints until it sends the CSRF token. **Mandatory.** | API client reads the `tb_csrf` cookie and sends `X-CSRF-Token` on every POST/PUT/DELETE; same-origin requests with cookies. | Tests for a missing token (403 `CSRF_REJECTED` surfaced), an invalid token (403) and a valid token (success). |
+| ISS-04 | `GET /api/events/:id` was not built (developer decision, Phase 5). | Add only if a Phase 7 page genuinely needs it, test-first, and report it; otherwise close as not needed. | Decision recorded at the end of Phase 7. |
+
+### Deferred (Phase 8)
+| ID | Issue | Resolution plan | Constraint |
+|---|---|---|---|
+| ISS-05 | Pool contention: a booking waiting for the event lock holds one of the `pg` pool's 10 connections; once the pool is exhausted, requests wait up to `maxWait` 5 s and fail with an unexplained 500. | Size the pool and the transaction `maxWait`/`timeout` for production; investigate mapping pool-acquisition / transaction-start timeouts (Prisma P2024 / P2028-style errors) to 503 `SERVICE_UNAVAILABLE` with a "try again" message and `Retry-After`, instead of 500. | Rollback guarantees must stay intact: a timed-out request changes nothing. Tested with a forced timeout. |
+| ISS-06 | Behind a reverse proxy, `req.ip` is the proxy's address, so all clients share one rate-limit counter. | Configure Express `trust proxy` for the actual deployment: exact hop count or the trusted proxy addresses/subnets from configuration. | Never `trust proxy = true`; only known proxy infrastructure is trusted. |
+| ISS-07 | Markdown docs (README, `docs/*.md`) were never formatted; 12 files differ from Prettier. | Format all Markdown consistently and add a Markdown formatting check to the quality scripts during Phase 8 cleanup. | Content unchanged; formatting-only commit. |
+
+### Accepted (no work planned)
+| ID | Limitation | Why accepted |
 |---|---|---|
-| Logout clears both cookies but does not revoke the JWT server-side; a token copied before logout stays valid until expiry (≤ 1 h). HttpOnly prevents scripts from copying it. | **Accepted** (ADR-007); no denylist / token version | — |
-| Rate-limit counters (`express-rate-limit` memory store) are per process and reset on restart. Correct for the single-deployable architecture; a shared store (e.g. Redis) would be needed for several instances. | **Accepted** limitation | — |
-| Behind a reverse proxy / hosting platform, Express `trust proxy` must be configured (exact hop count or proxy address, never blanket `true`) so `req.ip` is the client IP; otherwise all clients share one rate-limit counter. | **Required** | Phase 8 |
-| The frontend API client must read the `tb_csrf` cookie and send it as `X-CSRF-Token` on POST/PUT/DELETE; until then the SPA cannot call protected unsafe endpoints. | **Pending** | Phase 7 |
-| FR-AUTH-03/04 per-route 401/403 tests | **Done** for all event and booking routes (Phases 5–6) | — |
-| Pagination / sorting from the Phase 5 prompt | **Intentionally not done** (AMB-20, developer decision 2026-12-11) | — |
-| `GET /api/events/:id` | **Deferred**; only if a Phase 7 page needs it | 7 |
-| Booking a deleted event → 404; "event removed" flag in My Bookings (FR-EVT-06 remainder) | **Done** (Phase 6); the UI label "Event removed" is Phase 7 | 7 |
-| DB pool sizing for contention: waiting bookings hold a pool connection (pg default 10, `maxWait` 5 s) | **Review** in hardening | 8 |
-| Frontend booking, My Bookings and cancel screens | **Pending** (backend ready) | 7 |
+| ISS-08 | Logout clears both cookies but does not revoke the JWT server-side. **A token copied before logout remains valid until it expires (at most 1 h).** | Approved ADR-007 behaviour: stateless sessions, no denylist or token version. HttpOnly stops scripts from reading the token; the short lifetime bounds the risk. |
+| ISS-09 | Rate-limit counters (`express-rate-limit` memory store) are per process and reset on restart. **With several instances, each keeps its own counters, so the effective limit multiplies by the instance count.** | Correct for the single-instance assessment deployment. A multi-instance deployment would need a shared store (e.g. Redis), which is out of scope. |
+| ISS-10 | No pagination or client-chosen sorting on list/search. | AMB-20, confirmed by the developer in Phase 5. |
+
+### Closed
+| ID | Issue | Closed by |
+|---|---|---|
+| ISS-11 | FR-AUTH-03/04 per-route 401/403 tests. | Phases 5–6: table-driven tests for every event and booking route. |
+| ISS-12 | Booking a deleted event → 404; bookings of deleted events stay listed (backend part of FR-EVT-06). | Phase 6 (tests passing). The UI label is ISS-02. |
+| ISS-13 | `returnSeats` was added in `5e1a577` before anything used it. | Confirmed 2026-12-11: its only production use is the cancellation transaction (`bookings.service.ts`, after the conditional cancel). No change needed. |
 
 ## Known Issues / notes
 - Port 5173 is currently used by another local project of the developer; our Vite config uses `strictPort`, so `npm run dev` fails clearly while that runs (use `npx vite --port 5174` temporarily; same-origin proxy is unaffected).
@@ -139,5 +157,5 @@ Phase 4 ends with `docs: document authentication and record Phase 4 status` (see
 Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; current session `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl`. Copy unchanged to `prompts/sessions/` after the session ends. ChatGPT exports: developer provides.
 
 ## Next Recommended Task
-1. Developer reviews the Phase 6 commits.
-2. Phase 7 — Frontend: the API client must send `X-CSRF-Token` from the `tb_csrf` cookie on POST/PUT/DELETE; pages for login/register, events list and search, booking, My Bookings (label "Event removed" when `event.removed`; cancel button only when `cancellable`), admin event management and add-seats.
+1. Phase 6 approved 2026-12-11; issue tracker reviewed.
+2. Phase 7 — Frontend (ISS-01..04): the API client must send `X-CSRF-Token` from the `tb_csrf` cookie on POST/PUT/DELETE; pages for login/register, events list and search, booking, My Bookings (label "Event removed" when `event.removed`; cancel button only when `cancellable`), admin event management and add-seats.
