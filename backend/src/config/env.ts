@@ -1,17 +1,57 @@
 import { z } from 'zod';
 
+const secret = z.string().min(32, 'must be at least 32 characters');
+const positiveInt = (fallback: number) => z.coerce.number().int().min(1).default(fallback);
+
+/** An exact browser origin: http(s)://host[:port] with nothing after it (ADR-014). */
+const origin = z.string().refine((value) => {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === value;
+  } catch {
+    return false;
+  }
+}, 'must be an origin such as http://localhost:5173');
+
 /**
- * Environment configuration, validated once at startup (architecture §7).
- * Later phases extend this schema (JWT/CSRF secrets, cookie settings, limits).
+ * Environment configuration, validated once at startup (architecture section 7).
+ * Later phases extend this schema with their defensive limits (ADR-015).
  */
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
-  DATABASE_URL: z.url({
-    protocol: /^postgres(ql)?$/,
-    error: 'must be a postgresql:// connection URL',
-  }),
-});
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+    DATABASE_URL: z.url({
+      protocol: /^postgres(ql)?$/,
+      error: 'must be a postgresql:// connection URL',
+    }),
+    JWT_SECRET: secret,
+    CSRF_SECRET: secret,
+    APP_ORIGIN: origin,
+    COOKIE_SECURE: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
+    BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
+    AUTH_RATE_LIMIT_MAX: positiveInt(10),
+    API_RATE_LIMIT_MAX: positiveInt(300),
+  })
+  .superRefine((env, ctx) => {
+    if (env.CSRF_SECRET === env.JWT_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CSRF_SECRET'],
+        message: 'must differ from JWT_SECRET',
+      });
+    }
+    if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['COOKIE_SECURE'],
+        message: 'must be true in production',
+      });
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 
