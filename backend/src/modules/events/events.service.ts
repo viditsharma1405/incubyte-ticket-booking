@@ -10,6 +10,7 @@ export interface EventsService {
   listUpcoming(): Promise<EventRecord[]>;
   search(query: SearchEventsQuery): Promise<EventRecord[]>;
   update(id: string, changes: UpdateEventInput): Promise<EventRecord>;
+  remove(id: string): Promise<void>;
 }
 
 export const eventNotFound = () => new AppError(404, 'EVENT_NOT_FOUND', 'Event not found.');
@@ -65,6 +66,11 @@ export function createEventsService({
         if (!current || current.deletedAt) throw eventNotFound();
         throw eventStarted();
       }
+    },
+
+    // Soft delete (ADR-006): bookings stay confirmed, the code stays reserved, past events too.
+    async remove(id) {
+      if (!(await events.softDelete(id, clock.now()))) throw eventNotFound();
     },
   };
 }

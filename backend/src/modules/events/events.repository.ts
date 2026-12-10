@@ -18,6 +18,8 @@ export interface EventsRepository {
    * `now`; rejects with P2025 otherwise and P2002 for a code that is taken.
    */
   updateIfEditable(id: string, changes: UpdateEventInput, now: Date): Promise<EventRecord>;
+  /** Sets deleted_at if the event is not deleted yet; returns whether a row changed. */
+  softDelete(id: string, now: Date): Promise<boolean>;
 }
 
 /**
@@ -56,5 +58,12 @@ export function createEventsRepository(db: Database): EventsRepository {
     findById: (id) => db.event.findUnique({ where: { id } }),
     updateIfEditable: (id, changes, now) =>
       db.event.update({ where: { id, deletedAt: null, startsAt: { gt: now } }, data: changes }),
+    softDelete: async (id, now) => {
+      const { count } = await db.event.updateMany({
+        where: { id, deletedAt: null },
+        data: { deletedAt: now },
+      });
+      return count === 1;
+    },
   };
 }

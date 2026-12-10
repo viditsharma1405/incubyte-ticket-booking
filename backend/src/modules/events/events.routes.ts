@@ -42,5 +42,10 @@ export function createEventsRouter({
     res.json({ data: toEventDto(event) });
   });
 
+  router.delete('/:id', ...admin, async (req, res) => {
+    await events.remove(parseId(req.params['id'], eventNotFound));
+    res.status(204).end();
+  });
+
   return router;
 }
