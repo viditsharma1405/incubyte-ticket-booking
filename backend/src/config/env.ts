@@ -35,6 +35,8 @@ const envSchema = z
     BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
     AUTH_RATE_LIMIT_MAX: positiveInt(10),
     API_RATE_LIMIT_MAX: positiveInt(300),
+    // Defensive capacity limit (ADR-015); its ceiling equals events_seats_available_chk.
+    MAX_SEATS_PER_EVENT: z.coerce.number().int().min(1).max(1_000_000_000).default(1_000_000),
   })
   .superRefine((env, ctx) => {
     if (env.CSRF_SECRET === env.JWT_SECRET) {
