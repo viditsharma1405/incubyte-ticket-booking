@@ -48,7 +48,14 @@ describe('parseEnv', () => {
       AUTH_RATE_LIMIT_MAX: 10,
       API_RATE_LIMIT_MAX: 300,
       MAX_SEATS_PER_EVENT: 1_000_000,
+      MAX_TICKETS_PER_BOOKING: 100_000,
     });
+  });
+
+  it('accepts MAX_TICKETS_PER_BOOKING up to the database ceiling of 1 000 000 (ADR-015)', () => {
+    expect(
+      parseEnv({ ...validEnv, MAX_TICKETS_PER_BOOKING: '1000000' }).MAX_TICKETS_PER_BOOKING,
+    ).toBe(1_000_000);
   });
 
   it('accepts MAX_SEATS_PER_EVENT up to the database ceiling of 1 000 000 000 (ADR-015)', () => {
@@ -141,6 +148,21 @@ describe('parseEnv', () => {
       'MAX_SEATS_PER_EVENT is not a whole number',
       { ...validEnv, MAX_SEATS_PER_EVENT: '10.5' },
       'MAX_SEATS_PER_EVENT',
+    ],
+    [
+      'MAX_TICKETS_PER_BOOKING is zero',
+      { ...validEnv, MAX_TICKETS_PER_BOOKING: '0' },
+      'MAX_TICKETS_PER_BOOKING',
+    ],
+    [
+      'MAX_TICKETS_PER_BOOKING is above the database ceiling',
+      { ...validEnv, MAX_TICKETS_PER_BOOKING: '1000001' },
+      'MAX_TICKETS_PER_BOOKING',
+    ],
+    [
+      'MAX_TICKETS_PER_BOOKING is not a whole number',
+      { ...validEnv, MAX_TICKETS_PER_BOOKING: '2.5' },
+      'MAX_TICKETS_PER_BOOKING',
     ],
     ['PORT is not a number', { ...validEnv, PORT: 'abc' }, 'PORT'],
     ['PORT is out of range', { ...validEnv, PORT: '70000' }, 'PORT'],
