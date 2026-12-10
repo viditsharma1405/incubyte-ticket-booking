@@ -7,6 +7,7 @@ import type { CreateEventInput } from './events.schemas.js';
 
 export interface EventsService {
   create(input: CreateEventInput): Promise<EventRecord>;
+  listUpcoming(): Promise<EventRecord[]>;
 }
 
 function codeTaken(code: string): AppError {
@@ -36,5 +37,8 @@ export function createEventsService({
         throw error;
       }
     },
+
+    // "Upcoming" means starting strictly after now (AMB-03).
+    listUpcoming: () => events.listUpcoming(clock.now()),
   };
 }

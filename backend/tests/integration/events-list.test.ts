@@ -50,10 +50,10 @@ describe('GET /api/events (FR-EVT-03)', () => {
 
   it('orders events with the same start time by name', async () => {
     const startsAt = inFuture(DAY);
-    await createEvent(prisma, { code: 'B', name: 'Beta', startsAt });
-    await createEvent(prisma, { code: 'A', name: 'Alpha', startsAt });
+    await createEvent(prisma, { code: 'BETA', name: 'Beta', startsAt });
+    await createEvent(prisma, { code: 'ALPHA', name: 'Alpha', startsAt });
 
-    expect(codes(await list())).toEqual(['A', 'B']);
+    expect(codes(await list())).toEqual(['ALPHA', 'BETA']);
   });
 
   it('includes sold-out events (EC-LST-04)', async () => {
