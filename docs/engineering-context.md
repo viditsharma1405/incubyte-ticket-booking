@@ -4,63 +4,58 @@
 Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (authoritative). Project rules: `CLAUDE.md`.
 
 ## Current Status
-- Current phase: between phases — Phase 2 not started (waiting for developer go-ahead)
-- Completed phases: **Phase 1 — Requirement Analysis: reviewed and approved by the developer, 2026-12-10**
-- Next phase: Phase 2 — Architecture & database design (`prompts/phase-prompts/phase-02-architecture.md`)
+- Current phase: between phases — Phase 3 not started (waiting for developer go-ahead)
+- Completed phases: Phase 1 — Requirement Analysis (approved 2026-12-10); **Phase 2 — Architecture & database design (reviewed and approved 2026-12-10; all ADR-001…015 Accepted)**
+- Next phase: Phase 3 — Foundation (`prompts/phase-prompts/phase-03-foundation.md`)
 
-## Phase 1 outputs
-- `docs/requirements.md` — FR/NFR/process requirements (source-tagged A/C/R) + traceability matrix
-- `docs/business-rules.md` — BR-01…BR-18 + DB invariants
-- `docs/edge-cases.md` — edge-case matrix per module (★ = mandatory tests)
-- `docs/assumptions.md` — AMB-01…AMB-22; essential ones decided, others default accepted
+## Documents
+- Phase 1 (approved): `requirements.md` (+ traceability matrix), `business-rules.md`, `edge-cases.md`, `assumptions.md`
+- Phase 2 (approved): `architecture.md`, `database-design.md`, `api-design.md`, `testing-strategy.md`, `engineering-decisions.md` (ADR-001…015, all Accepted)
 
-## Approved decisions (2026-12-10)
-- AMB-01: all event endpoints, including list and search, require a JWT.
-- AMB-02: admins created only by an idempotent seed script from `ADMIN_EMAIL` / `ADMIN_PASSWORD` env vars; registration always creates USER.
-- AMB-07: events are soft-deleted (`deletedAt`); booking history preserved; My Bookings flags removed events.
-- AMB-17: AI commits end with two empty lines then `Co-authored-by: Claude Code <AI@users.noreply.github.com>`; only when AI actually contributed.
-- AMB-22: `prompts/phase-prompts/` = hand-written phase prompts (moved); `prompts/sessions/` = unedited exports of every Claude Code and ChatGPT session.
-- All other AMB items: documented defaults accepted.
+## Approved decisions
+- Phase 1: AMB-01 all event endpoints need a session; AMB-02 admin via seed script from env; AMB-07 soft delete; AMB-17 trailer `Co-authored-by: Claude Code <AI@users.noreply.github.com>` after two blank lines (`git commit --cleanup=verbatim`); AMB-22 `prompts/phase-prompts/` + `prompts/sessions/`.
+- Phase 2 review: modular monolith; modules auth/users/events/inventory/bookings; routes → controller → service → repository; `SELECT … FOR UPDATE`; Decimal money + price snapshot; soft delete with codes reserved permanently; bookings of deleted events stay confirmed and owners can cancel before start (seats return to the hidden event); 409 for conflicts; Express 5; PostgreSQL in Docker on 5433; optional health endpoint.
 
-## Technology Stack (from CLAUDE.md; nothing installed yet)
-- Backend: Node.js, TypeScript, Express, Prisma, Zod
-- Database: PostgreSQL
-- Frontend: React, TypeScript, Tailwind CSS
+## Key Phase 2 decisions (Accepted)
+- ADR-007: JWT only in cookie `tb_session` (HttpOnly, Secure, SameSite=Strict, Path=/api, 1 h). No localStorage, no token in bodies. Supporting endpoints `GET /api/auth/me`, `POST /api/auth/logout`.
+- ADR-014: CSRF = SameSite=Strict + signed double-submit (`tb_csrf` = r.HMAC-SHA256(CSRF_SECRET, r.jti), sent as `X-CSRF-Token` on authenticated POST/PUT/DELETE; verified with timingSafeEqual against the verified session's jti) + Origin check (present `Origin` must exactly equal required config `APP_ORIGIN`) on all state-changing methods. Same-origin deployment (Vite proxy in dev); no CORS.
+- ADR-003: lock order always event → booking. Booking checks deleted/started/seats under the event lock + conditional decrement `WHERE seats_available >= n`. Cancel: read event_id → BEGIN → lock event → lock booking → revalidate owner/status/deletion/start → conditional cancel (`WHERE status='confirmed'`, must hit 1 row) → only then increment seats → COMMIT.
+- ADR-004/010–013: seat counter on event row; integration tests on real PostgreSQL; factory DI; injectable clock; malformed IDs → 404.
+- ADR-015: configurable limits `MAX_TICKETS_PER_BOOKING` (default 100 000, max 1e6) and `MAX_SEATS_PER_EVENT` (capacity, default 1e6, max 1e9), each matched by a DB CHECK ceiling.
+- ADR-005 fix: `total_price numeric(16,2)` (the old `numeric(12,2)` could overflow).
+
+## Endpoints
+11 from the assessment + optional `GET /api/health` (12th) + 2 supporting auth endpoints (`/api/auth/me`, `/api/auth/logout`) required by cookie sessions = 14 total.
+
+## Technology Stack (nothing installed yet)
+- Backend: Node.js ≥ 22 (dev machine: 25), TypeScript, Express 5, Prisma, Zod, jsonwebtoken, bcryptjs, helmet, cookie-parser, express-rate-limit (no cors)
+- Database: PostgreSQL 16 via Docker Compose on host port 5433 (local PG14 occupies 5432)
+- Frontend: React, TypeScript, Tailwind, Vite (dev proxy `/api`), React Router
 - Testing: Vitest, Supertest, React Testing Library, Playwright
 
-## Architecture Decisions
-Modular monolith (CLAUDE.md). Details pending Phase 2.
-
 ## Database Design
-Pending Phase 2. Required invariants: unique event code, seats ≥ 0, tickets ≥ 1, status enum, FKs, unique email, `events.deleted_at`.
-Open for Phase 2: event-code uniqueness for soft-deleted events (BR-18); whether bookings of removed events remain cancellable.
+- `users`(id, name, email unique lowercase, password_hash, role user|admin, timestamps)
+- `events`(id, code unique incl. deleted, name, venue, category enum, starts_at, ticket_price numeric(10,2) ≥ 0, seats_available int 0..1e9, timestamps, deleted_at)
+- `bookings`(id, user_id FK RESTRICT, event_id FK RESTRICT, tickets 1..1e6, unit_price numeric(10,2), total_price numeric(16,2) = unit_price × tickets, status confirmed|cancelled, booked_at, cancelled_at iff cancelled)
+- CHECKs and partial indexes added by migration SQL.
+
+## Key Business Invariants
+Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking of started or deleted events; price snapshot; atomic book/cancel/add-seats; no overselling; owner-only cancel before start, exactly once; capacity (seats + Σ confirmed) changes only via add-seats and stays ≤ MAX_SEATS_PER_EVENT.
 
 ## Implemented Modules
 None. No application code exists.
 
-## API Contracts (from assignment; payload details pending Phase 2)
-- POST /api/auth/register, POST /api/auth/login (public)
-- All others require JWT:
-  - POST/GET /api/events, GET /api/events/search, PUT/DELETE /api/events/:id (create/update/delete admin only)
-  - POST /api/events/:id/book `{tickets}`, POST /api/events/:id/add-seats `{seats}` (admin)
-  - GET /api/bookings/me, POST /api/bookings/:id/cancel (owner only)
-
-## Key Business Invariants
-Unique event code; tickets integer ≥1 and ≤ seats; no booking of started events; price snapshot in totalPrice; booking + cancellation atomic, no overselling; only owner cancels, only before start, never twice; cancel restores seats once; events soft-deleted only.
-
-## AI session preservation
-- Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`. Current session: `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl`. Copy unchanged into `prompts/sessions/` after each session ends.
-- ChatGPT sessions: developer must export them and save unchanged into `prompts/sessions/`.
-- Redact only credentials, personal info (e.g. email addresses) and local paths.
-
 ## Tests
-- Tests written: none. Tests executed: none (no code yet).
+None written or executed (no code yet). Strategy in `testing-strategy.md`.
 
 ## Known Issues
-- None. Git repository initialised 2026-12-10 (branch `main`).
+- None. Phase 1 edge cases updated to cookie auth (EC-AUTH-10, EC-MW-01/02/08, new EC-MW-09/10, EC-X-06) and resolved "decide in Phase 2" notes; assessment requirement lines unchanged.
 
 ## Latest Git Commit
-First commit: `docs: add approved project requirements and planning` (see `git log`; a commit cannot contain its own hash).
+Phase 2 commit: `docs: add approved architecture, database, API and testing design` (see `git log`; a commit cannot contain its own hash). Previous: `7c21845` docs: add approved project requirements and planning.
+
+## AI session preservation
+Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; current session `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl`. Copy unchanged to `prompts/sessions/` after the session ends. ChatGPT exports: developer provides.
 
 ## Next Recommended Task
-1. Phase 2 — Architecture & database design, after developer approval.
+1. Phase 3 — Foundation, after developer go-ahead.

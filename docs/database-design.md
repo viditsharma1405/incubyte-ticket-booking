@@ -1,0 +1,281 @@
+# Database Design
+
+**Phase:** 2. Status: **reviewed and approved by the developer (2026-12-10)**.
+**Engine:** PostgreSQL 16 (compatible with ≥ 14). **Access:** Prisma ORM; constraints Prisma can't express are added as raw SQL in the migration.
+
+---
+
+## 1. Entities
+
+Three tables: `users`, `events`, `bookings`.
+
+Entities considered and **rejected** (YAGNI):
+
+| Candidate | Why not |
+|---|---|
+| `categories` table | Four fixed categories (AMB-06). A PostgreSQL enum is simpler and still enforced by the database. |
+| `seats` / `inventory` table | Seats are a count, not numbered places. A counter on the event row, guarded by CHECKs and a row lock, is the simplest correct model (ADR-004). |
+| Seat-adjustment ledger | Not required; bookings already record every booking and cancellation. |
+| `sessions` / `refresh_tokens` | Not required. Sessions are stateless JWTs in an HttpOnly cookie; server-side revocation is out of scope (ADR-007). |
+| `payments` | Out of scope. |
+
+## 2. ER diagram
+
+```mermaid
+erDiagram
+    USERS ||--o{ BOOKINGS : "makes"
+    EVENTS ||--o{ BOOKINGS : "is booked in"
+
+    USERS {
+        uuid id PK
+        varchar name
+        varchar email UK "lowercase"
+        text password_hash
+        user_role role "user or admin"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    EVENTS {
+        uuid id PK
+        varchar code UK "uppercase, reserved permanently, incl. deleted"
+        varchar name
+        varchar venue
+        event_category category "concert, conference, sports, theatre"
+        timestamptz starts_at
+        numeric ticket_price "10,2 between 0 and 99999999.99"
+        integer seats_available "between 0 and 1000000000"
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at "null means active"
+    }
+
+    BOOKINGS {
+        uuid id PK
+        uuid user_id FK "RESTRICT"
+        uuid event_id FK "RESTRICT"
+        integer tickets "between 1 and 1000000"
+        numeric unit_price "10,2 price snapshot"
+        numeric total_price "16,2 = unit_price x tickets"
+        booking_status status "confirmed or cancelled"
+        timestamptz booked_at
+        timestamptz cancelled_at "set if and only if cancelled"
+    }
+```
+
+Relationships: a user has 0..n bookings; an event has 0..n bookings; each booking belongs to exactly one user and one event. Soft-deleted events keep their row, so their bookings always resolve to the event.
+
+## 3. Tables
+
+Naming: snake_case in SQL, camelCase in Prisma/TypeScript (`@map` / `@@map`). Enum values are lowercase to match the API and the assignment wording.
+
+### 3.1 Enums
+
+```sql
+CREATE TYPE user_role       AS ENUM ('user', 'admin');
+CREATE TYPE event_category  AS ENUM ('concert', 'conference', 'sports', 'theatre');
+CREATE TYPE booking_status  AS ENUM ('confirmed', 'cancelled');
+```
+
+### 3.2 `users`
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| id | uuid | no | `gen_random_uuid()` | PK |
+| name | varchar(100) | no | | trimmed, 1–100 chars |
+| email | varchar(254) | no | | stored lowercased |
+| password_hash | text | no | | bcrypt hash |
+| role | user_role | no | `'user'` | |
+| created_at | timestamptz | no | `now()` | |
+| updated_at | timestamptz | no | `now()` | Prisma `@updatedAt` |
+
+Constraints:
+- `users_pkey` PRIMARY KEY (id)
+- `users_email_key` UNIQUE (email)
+- `users_email_lowercase_chk` CHECK (email = lower(email))
+- `users_name_not_blank_chk` CHECK (length(trim(name)) > 0)
+
+### 3.3 `events`
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| id | uuid | no | `gen_random_uuid()` | PK |
+| code | varchar(30) | no | | normalised uppercase |
+| name | varchar(150) | no | | |
+| venue | varchar(150) | no | | |
+| category | event_category | no | | |
+| starts_at | timestamptz | no | | UTC |
+| ticket_price | numeric(10,2) | no | | max 99 999 999.99 |
+| seats_available | integer | no | | changed only by the inventory module after creation |
+| created_at | timestamptz | no | `now()` | |
+| updated_at | timestamptz | no | `now()` | |
+| deleted_at | timestamptz | yes | null | soft-delete marker |
+
+Constraints:
+- `events_pkey` PRIMARY KEY (id)
+- `events_code_key` UNIQUE (code) — **full, not partial**: a deleted event's code stays reserved permanently; no new event can reuse it (ADR-006)
+- `events_code_format_chk` CHECK (code ~ '^[A-Z0-9-]{2,30}$')
+- `events_name_not_blank_chk`, `events_venue_not_blank_chk` CHECK (length(trim(x)) > 0)
+- `events_ticket_price_chk` CHECK (ticket_price >= 0)
+- `events_seats_available_chk` CHECK (seats_available BETWEEN 0 AND 1000000000) — lower bound: oversell backstop; upper bound: hard ceiling for the configurable capacity limit (§6.4)
+
+Indexes:
+- `events_upcoming_idx` ON (starts_at) WHERE deleted_at IS NULL — upcoming list and date-range search.
+- `events_category_starts_at_idx` ON (category, starts_at) WHERE deleted_at IS NULL — category filter.
+- Name/venue `ILIKE '%term%'` uses a sequential scan at kata scale; a `pg_trgm` GIN index is the upgrade path if data grows (not added now).
+
+### 3.4 `bookings`
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| id | uuid | no | `gen_random_uuid()` | PK |
+| user_id | uuid | no | | FK → users.id |
+| event_id | uuid | no | | FK → events.id; never changes |
+| tickets | integer | no | | |
+| unit_price | numeric(10,2) | no | | ticket price at booking time |
+| total_price | numeric(16,2) | no | | unit_price × tickets |
+| status | booking_status | no | `'confirmed'` | |
+| booked_at | timestamptz | no | | from the application clock |
+| cancelled_at | timestamptz | yes | null | |
+
+Constraints:
+- `bookings_pkey` PRIMARY KEY (id)
+- `bookings_user_id_fkey` FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT
+- `bookings_event_id_fkey` FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE RESTRICT ON UPDATE RESTRICT
+- `bookings_tickets_chk` CHECK (tickets BETWEEN 1 AND 1000000) — 1 is the assessment rule; 1 000 000 is the hard ceiling for the configurable ticket limit (§6.4)
+- `bookings_unit_price_chk` CHECK (unit_price >= 0)
+- `bookings_total_price_chk` CHECK (total_price = unit_price * tickets)
+- `bookings_cancelled_at_chk` CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL))
+
+**Precision check:** the largest possible total is 99 999 999.99 × 1 000 000 = 99 999 999 990 000.00 (14 integer digits). `numeric(16,2)` holds up to 99 999 999 999 999.99, so no valid booking can overflow. (The earlier draft's `numeric(12,2)` could overflow; fixed in this revision.)
+
+Indexes:
+- `bookings_user_id_booked_at_idx` ON (user_id, booked_at DESC) — my bookings, newest first.
+- `bookings_event_id_status_idx` ON (event_id, status) — FK lookups and the confirmed-tickets sum used by add-seats.
+
+### 3.5 Referential deletion behaviour
+
+| Relationship | ON DELETE | Reason |
+|---|---|---|
+| bookings → users | RESTRICT | Booking history must never disappear. There is no user deletion feature. |
+| bookings → events | RESTRICT | Events are only soft-deleted; RESTRICT makes an accidental hard delete fail instead of silently losing history. |
+
+## 4. Constraints Prisma can't express
+
+Added by editing the generated migration (`prisma migrate dev --create-only`, then append SQL):
+- all `CHECK` constraints in §3
+- partial indexes (`WHERE deleted_at IS NULL`)
+
+Integration tests insert rows that violate each constraint directly through Prisma and assert that the database rejects them (NFR-11), so a forgotten constraint fails a test.
+
+## 5. Booking history and price preservation
+- The booking transaction reads `ticket_price` **while holding the event row lock** and stores it as `bookings.unit_price`, with `total_price = unit_price × tickets`.
+- Later price edits never touch existing bookings.
+- Money is `numeric` in SQL and `Prisma.Decimal` in TypeScript, never a JS `number`; serialised as two-decimal strings (`"59.97"`) (ADR-005).
+- Soft-deleted events keep their row, so a booking always shows the event's name, venue and date.
+
+## 6. Inventory invariants and transactions
+
+### 6.1 Invariants
+1. `0 <= seats_available <= 1 000 000 000` (DB CHECK).
+2. **Conservation:** `seats_available + Σ tickets of confirmed bookings` (the event's *capacity*) changes only through add-seats. Booking moves seats from available to confirmed; cancelling moves them back.
+3. Capacity ≤ `MAX_SEATS_PER_EVENT` (configurable, ≤ 1 000 000 000), enforced at creation and at add-seats. Because of (2), cancellation can never push `seats_available` above it.
+4. A booking moves `confirmed → cancelled` at most once and never back.
+5. `total_price = unit_price × tickets` (DB CHECK).
+
+### 6.2 Booking (ADR-003)
+
+```sql
+BEGIN;  -- READ COMMITTED
+SELECT id, starts_at, ticket_price, seats_available, deleted_at
+  FROM events WHERE id = $eventId FOR UPDATE;
+-- assertCanBook (pure, injected now), all on the locked row:
+--   no row or deleted_at IS NOT NULL → 404 EVENT_NOT_FOUND
+--   starts_at <= now                 → 409 EVENT_STARTED
+--   tickets > seats_available        → 409 INSUFFICIENT_SEATS
+UPDATE events
+   SET seats_available = seats_available - $tickets, updated_at = now()
+ WHERE id = $eventId AND deleted_at IS NULL AND seats_available >= $tickets;
+-- must affect exactly 1 row; 0 rows → throw INSUFFICIENT_SEATS → ROLLBACK (safeguard)
+INSERT INTO bookings (user_id, event_id, tickets, unit_price, total_price, status, booked_at)
+VALUES ($userId, $eventId, $tickets, $lockedPrice, $lockedPrice * $tickets, 'confirmed', $now);
+COMMIT;
+```
+
+The conditional `WHERE seats_available >= $tickets` duplicates the check made under the lock on purpose. If the locking were ever removed or bypassed by a future change, this update still could not make inventory negative, and the CHECK constraint is a third layer.
+
+### 6.3 Cancellation
+
+```sql
+-- outside the transaction: identify the event (booking.event_id never changes)
+SELECT event_id FROM bookings WHERE id = $bookingId;             -- none → 404 BOOKING_NOT_FOUND
+
+BEGIN;
+SELECT id, starts_at, deleted_at FROM events WHERE id = $eventId FOR UPDATE;            -- lock 1
+SELECT id, user_id, event_id, tickets, status FROM bookings WHERE id = $bookingId FOR UPDATE;  -- lock 2
+-- assertCanCancel (pure), all on locked rows:
+--   booking missing (defensive) → 404 BOOKING_NOT_FOUND
+--   booking.user_id <> caller    → 403 NOT_BOOKING_OWNER
+--   status <> 'confirmed'        → 409 BOOKING_ALREADY_CANCELLED
+--   event deleted                → allowed; reported as event.removed (ADR-006)
+--   starts_at <= now             → 409 EVENT_STARTED
+UPDATE bookings SET status = 'cancelled', cancelled_at = $now
+ WHERE id = $bookingId AND status = 'confirmed';
+-- must affect exactly 1 row; 0 rows → throw 409 → ROLLBACK (safeguard)
+UPDATE events SET seats_available = seats_available + $tickets, updated_at = now()
+ WHERE id = $eventId;          -- no deleted_at filter: seats return to the hidden event
+COMMIT;
+```
+
+Seats are restored exactly once: the increment runs only after the conditional status change affected one row, in the same transaction.
+
+### 6.4 Add seats and defensive limits
+
+```sql
+BEGIN;
+SELECT id, starts_at, seats_available, deleted_at FROM events WHERE id = $eventId FOR UPDATE;
+--   none or deleted → 404; starts_at <= now → 409 EVENT_STARTED
+SELECT COALESCE(SUM(tickets), 0) FROM bookings WHERE event_id = $eventId AND status = 'confirmed';
+--   seats_available + confirmed + $n > MAX_SEATS_PER_EVENT → 409 SEAT_LIMIT_EXCEEDED
+UPDATE events SET seats_available = seats_available + $n, updated_at = now() WHERE id = $eventId;
+COMMIT;
+```
+
+Defensive limits are **configurable validation limits, not assessment requirements**. Each has a hard ceiling enforced by a DB CHECK, and config validation at startup refuses values above the ceiling, so configuration can never conflict with the database:
+
+| Setting | Default | Allowed config range | Applies to | DB ceiling |
+|---|---|---|---|---|
+| `MAX_TICKETS_PER_BOOKING` | 100 000 | 1 – 1 000 000 | `tickets` in a booking request | `bookings_tickets_chk` ≤ 1 000 000 |
+| `MAX_SEATS_PER_EVENT` | 1 000 000 | 1 – 1 000 000 000 | `seatsAvailable` at creation; capacity after add-seats; `seats` per add-seats request | `events_seats_available_chk` ≤ 1 000 000 000 |
+| Ticket price | — (fixed) | 0 – 99 999 999.99 | `ticketPrice` | `numeric(10,2)` |
+
+Why they exist: to reject absurd input with a clear 400/409 instead of an integer overflow or numeric overflow error from PostgreSQL (EC-BKG-20, EC-SEAT-06).
+
+### 6.5 Why this is safe under concurrency
+- **Last seat, two buyers:** the first locks the event row; the second waits at `FOR UPDATE`, then re-reads the committed row, sees 0 seats, and gets 409. Exactly one succeeds.
+- **Double cancel:** the second waits for both locks, then sees `status = 'cancelled'` and gets 409; seats are restored once.
+- **Booking vs. add-seats vs. price update vs. delete:** all write the same event row and are serialised by its lock; the booking snapshots whichever price was committed when it got the lock; a booking that gets the lock after a delete sees `deleted_at` and gets 404.
+- **Deadlocks:** every transaction locks the event row before any booking row, so no wait cycle can form.
+- **Lock scope:** one event row; different events never block each other.
+- **Defence in depth:** row lock → conditional updates → CHECK constraints.
+
+### 6.6 Implementation notes for Phases 5–6
+- Prisma's query builder has no `FOR UPDATE`; `lockEvent` (inventory repository) and `lockBooking` (bookings repository) use `tx.$queryRaw` tagged templates (parameterised). These are the only raw queries.
+- Conditional updates use `tx.$executeRaw` or `updateMany` and check the affected row count.
+- Interactive transaction options: `maxWait` 5 s, `timeout` 10 s.
+- Prisma pool (`connection_limit`) ≥ 5 in tests so concurrency tests really run in parallel.
+- `P2002` → 409 `EVENT_CODE_TAKEN` / `EMAIL_TAKEN`; no pre-check query (the unique index is the only race-free check).
+
+## 7. Soft delete
+- `DELETE /api/events/:id` → `UPDATE events SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL` (0 rows → 404). Allowed for past and future events.
+- **Deleting an event does not cancel existing bookings.** They stay `confirmed`. Their owners can cancel them under the normal rules (before the event's start time, once), and the seats are restored to the hidden event, so the conservation invariant holds for deleted events too.
+- The event's code stays reserved permanently (full unique index).
+- Events-module queries and the booking/add-seats paths treat `deleted_at IS NOT NULL` as not found. Bookings join events **without** that filter so My Bookings shows removed events (`event.removed = true`).
+
+## 8. Time
+- All timestamps `timestamptz` (UTC). Business decisions use the injected application clock, passed into SQL as a parameter (ADR-012).
+- `created_at` / `updated_at` may use DB `now()` (audit only).
+
+## 9. Seed data
+- `seed-admin.ts`: upserts the admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (≥ 12 chars) / optional `ADMIN_NAME`.
+- Optional `seed-demo.ts` (development only): sample upcoming events for screenshots and manual testing. Never used by tests.

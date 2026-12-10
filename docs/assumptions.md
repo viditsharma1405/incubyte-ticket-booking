@@ -100,6 +100,7 @@ Each item lists the issue, possible interpretations, the recommended default, an
 **Default.** 403 `You can only cancel your own bookings.` Clear and matches the wording. (404 would hide that the booking exists; acceptable but less clear for the assessment.)
 
 ### AMB-14 Add-seats limits and past events
+*Phase 2 update:* the numeric limit is superseded by ADR-015 (configurable `MAX_SEATS_PER_EVENT` applied to total capacity); the started-event rule below is unchanged.
 **Default.** Integer from 1 to 100 000 per call (prevents overflow). Rejected with 409 for started events, because the seats could never be sold. Allowed for sold-out events (that is the main use).
 
 ### AMB-15 Registration fields
@@ -115,7 +116,7 @@ Each item lists the issue, possible interpretations, the recommended default, an
 - `429` rate limited; `500` unexpected
 
 Body: `{ "error": { "code": "INSUFFICIENT_SEATS", "message": "Only 3 seats left.", "details": [...] } }`.
-Some teams use 422 for business-rule failures; 409 is chosen for consistency. Final in Phase 2.
+Some teams use 422 for business-rule failures; 409 is chosen for consistency. Confirmed in Phase 2 (ADR-009); the final code list is in `api-design.md` §1.2.
 
 ### AMB-17 AI co-author trailer identity — **Essential (before the first commit)**
 **Issue.** The assignment shows `Co-authored-by: AI Tool Name <AI@users.noreply.github.com>` and `CLAUDE.md` asks for "the actual AI tool identity accepted by the assessment". The identity must be honest and consistent.

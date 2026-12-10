@@ -1,5 +1,7 @@
 # Edge-Case Matrix
 
+Authentication is cookie-based (ADR-007): "token" in this matrix means the JWT carried in the HttpOnly `tb_session` cookie, not an `Authorization` header.
+
 Expected outcomes use the default status codes proposed in `docs/assumptions.md` (AMB-16): `400` invalid input, `401` unauthenticated, `403` forbidden, `404` not found, `409` conflict with current state, `429` rate limited, `500` unexpected. They are finalised in Phase 2.
 
 "State unchanged" means: no row created, updated or deleted, and seats available identical before and after.
@@ -21,7 +23,7 @@ Every row is a candidate test. Rows marked ★ are mandatory tests because they 
 | EC-AUTH-07 ★ | Payload includes `role: "ADMIN"` | Created as USER (or 400); never ADMIN |
 | EC-AUTH-08 | Unknown extra fields | Ignored / stripped |
 | EC-AUTH-09 | Malformed JSON body | 400, not 500 |
-| EC-AUTH-10 ★ | Login with correct credentials | 200 with token and user (incl. role) |
+| EC-AUTH-10 ★ | Login with correct credentials | 200 with user (incl. role); JWT set only in the HttpOnly `tb_session` cookie plus the `tb_csrf` cookie; no token in the body (ADR-007) |
 | EC-AUTH-11 | Wrong password | 401, generic message |
 | EC-AUTH-12 | Unknown email | 401, same generic message as wrong password (no user enumeration) |
 | EC-AUTH-13 | Repeated failed logins beyond limit | 429 |
@@ -31,14 +33,16 @@ Every row is a candidate test. Rows marked ★ are mandatory tests because they 
 
 | ID | Scenario | Expected |
 |---|---|---|
-| EC-MW-01 ★ | No `Authorization` header | 401 |
-| EC-MW-02 | Header not in `Bearer <token>` form | 401 |
+| EC-MW-01 ★ | No `tb_session` session cookie | 401 |
+| EC-MW-02 | Session cookie value is not a well-formed JWT | 401 |
 | EC-MW-03 | Token signed with a different secret / tampered payload | 401 |
 | EC-MW-04 | Expired token | 401 |
 | EC-MW-05 | Token valid but user since deleted | 401 |
 | EC-MW-06 ★ | Regular user calls admin-only route | 403 |
 | EC-MW-07 | Token with `alg: none` | 401 (algorithm pinned) |
-| EC-MW-08 | Role in token is stale (user demoted) | Role is read from DB on each request, or tokens are short-lived (decide in Phase 2) |
+| EC-MW-08 | Role in token is stale (user demoted) | Role is read from the DB on each request (ADR-007); the demotion applies immediately |
+| EC-MW-09 ★ | Authenticated POST/PUT/DELETE without `X-CSRF-Token`, with a header ≠ `tb_csrf` cookie, or with a token signed for another session | 403 `CSRF_REJECTED`, state unchanged (ADR-014) |
+| EC-MW-10 | State-changing request with an `Origin` other than the configured frontend origin | 403 `CSRF_REJECTED`, state unchanged (ADR-014) |
 
 ## 3. Events — create / update / delete
 
@@ -60,7 +64,7 @@ Every row is a candidate test. Rows marked ★ are mandatory tests because they 
 | EC-EVT-14 ★ | Update to another event's code | 409, state unchanged |
 | EC-EVT-15 ★ | Update keeping its own code | 200 |
 | EC-EVT-16 | Update non-existent ID | 404 |
-| EC-EVT-17 | Malformed ID (not a UUID) | 400 (or 404; decide in Phase 2) |
+| EC-EVT-17 | Malformed ID (not a UUID) | 404 `EVENT_NOT_FOUND` (ADR-013) |
 | EC-EVT-18 | Update price after bookings exist | 200; existing bookings keep old total price |
 | EC-EVT-19 | Update seats directly via PUT | Per AMB-12 (not allowed via PUT) |
 | EC-EVT-20 | Update date of an event to the past | 400 |
@@ -70,7 +74,7 @@ Every row is a candidate test. Rows marked ★ are mandatory tests because they 
 | EC-EVT-24 | Delete twice | Second → 404 |
 | EC-EVT-25 | Update or add seats to a deleted event | 404 |
 | EC-EVT-26 | Deleted event in list/search | Never returned |
-| EC-EVT-27 | New event reuses code of a deleted event | Decided in Phase 2 (BR-18) |
+| EC-EVT-27 | New event reuses code of a deleted event | 409 `EVENT_CODE_TAKEN`; deleted events' codes are reserved permanently (ADR-006) |
 
 ## 4. Events — list / search
 
@@ -189,4 +193,4 @@ Every row is a candidate test. Rows marked ★ are mandatory tests because they 
 | EC-X-03 | Prisma unique-violation reaching the HTTP layer | Mapped to 409, not 500 |
 | EC-X-04 | Oversized request body | 413 |
 | EC-X-05 | Missing required env var (DB URL, JWT secret) at startup | App refuses to start with a clear message |
-| EC-X-06 | CORS from the frontend origin | Allowed; other origins rejected |
+| EC-X-06 | Request from another origin | No CORS headers are sent (same-origin deployment), so browsers block cross-origin reads; state-changing requests from another origin → 403 (ADR-014) |

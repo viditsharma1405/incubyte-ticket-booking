@@ -102,7 +102,7 @@ Every event has: unique ID, event code, name, venue, category, date and time, ti
 - `DELETE /api/events/:id` sets `deletedAt`; the row and all its bookings stay in the database.
 - A deleted event is treated as not found (404) by list, search, update, delete, book and add-seats.
 - Bookings of a deleted event remain in the owner's My Bookings, flagged as removed. They are not auto-cancelled.
-- Enforced: S + repository (every event query filters `deletedAt IS NULL`). Unique code: settled in Phase 2 (the code of a deleted event either stays reserved or the unique index is partial on non-deleted rows).
+- Enforced: S + repository (every event query filters `deletedAt IS NULL`). Unique code: a deleted event's code stays reserved permanently (full unique index; ADR-006).
 
 ---
 

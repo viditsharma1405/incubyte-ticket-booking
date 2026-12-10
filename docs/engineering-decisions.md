@@ -1,0 +1,136 @@
+# Engineering Decision Log (ADRs)
+
+Format: Context → Decision → Alternatives → Consequences. Superseded decisions are kept and marked, never deleted.
+
+Status: **all ADRs Accepted** — Phase 2 reviewed and approved by the developer on 2026-12-10. Later changes must be recorded as new ADRs that supersede these.
+
+| ADR | Title | Status |
+|---|---|---|
+| 001 | Modular monolith with layered modules | Accepted |
+| 002 | Stack: Express 5, Prisma, PostgreSQL in Docker on 5433, Zod, Vite | Accepted |
+| 003 | Event row lock + revalidation inside the transaction + conditional updates | Accepted |
+| 004 | Seats as a counter on the event row | Accepted |
+| 005 | Price snapshot and exact money handling | Accepted |
+| 006 | Soft delete: codes reserved permanently; bookings stay confirmed and cancellable | Accepted |
+| 007 | JWT in HttpOnly, Secure, SameSite=Strict cookie (supersedes localStorage) | Accepted |
+| 008 | Admin provisioning by seed script | Accepted |
+| 009 | Response envelope; 409 for state conflicts | Accepted |
+| 010 | Test against real PostgreSQL; no ORM mocks; injectable clock | Accepted |
+| 011 | Manual dependency injection via factories | Accepted |
+| 012 | Application clock is the source of "now" | Accepted |
+| 013 | Non-UUID path IDs return 404 | Accepted |
+| 014 | CSRF protection and same-origin deployment | Accepted |
+| 015 | Configurable defensive limits aligned with DB ceilings | Accepted |
+
+---
+
+## ADR-001 Modular monolith with layered modules — Accepted
+**Context.** Small domain, single team, strong consistency needs across events and bookings; `CLAUDE.md` forbids premature microservices.
+**Decision.** One Express app; modules auth, users, events, inventory, bookings, shared; routes → controller → service → repository, plus pure rules. Public `index.ts` per module; deep imports blocked by ESLint; atomic cross-module work shares a transaction client.
+**Alternatives.** Layer-first folders (scatters features); microservices (distributed transactions); NestJS (heavier, more framework concepts).
+**Consequences.** Clear, enforced boundaries; one deployable; slight per-module boilerplate.
+
+## ADR-002 Stack — Accepted
+**Decision.** Express 5 (async errors reach the error handler natively), Prisma, Zod, Vite, PostgreSQL 16 in Docker Compose on host port 5433. Libraries: `jsonwebtoken`, `bcryptjs`, `helmet`, `cookie-parser`, `express-rate-limit`. No `cors` package (same origin, ADR-014). CSRF uses Node's built-in `crypto` (HMAC); no CSRF library (the well-known `csurf` is deprecated).
+**Alternatives.** Express 4 + async wrappers; argon2 / native bcrypt (native builds can fail on reviewers' machines).
+**Consequences.** Reviewers need only Node and Docker. Versions pinned in Phase 3.
+
+## ADR-003 Event row lock + revalidation inside the transaction + conditional updates — Accepted
+**Context.** No overselling; consistent price snapshot; cancellation must restore seats exactly once; all critical checks must hold at commit time.
+**Decision.**
+- **Booking:** BEGIN → `SELECT … FROM events … FOR UPDATE` → check deletion state, start time and seat availability on the locked row → `UPDATE events SET seats_available = seats_available − n WHERE id = $1 AND deleted_at IS NULL AND seats_available >= n` (must affect 1 row, else rollback + 409) → INSERT booking with the locked price → COMMIT.
+- **Cancellation:** read the booking's `event_id` (no lock; it never changes) → BEGIN → lock event row → lock booking row (`FOR UPDATE`) → revalidate ownership, booking status, event deletion state (allowed, reported) and start time on the locked rows → `UPDATE bookings SET status = 'cancelled' … WHERE id = $1 AND status = 'confirmed'` (must affect 1 row) → increment seats → COMMIT.
+- **Add seats:** BEGIN → lock event row → deletion/start/capacity checks → increment → COMMIT.
+- Lock order is always event → booking. READ COMMITTED. CHECK constraints as the final layer.
+**Alternatives.**
+- *Single conditional update only:* correct, but rules move into SQL and the cause of a 0-row result needs a second query. Kept as the **safeguard** layer instead.
+- *Ownership/status checks before the transaction (previous draft):* gave the right result but relied on the conditional update for correctness; the revision puts every critical check on locked rows, which is easier to reason about and to review.
+- *Optimistic version column + retry; SERIALIZABLE + retry; application mutex:* rejected (retries, spurious conflicts, single-process only).
+**Consequences.** Three layers of protection (lock + revalidation, conditional updates, CHECK constraints). Bookings for the same event are serialised for a few milliseconds each. Raw SQL is limited to two parameterised `FOR UPDATE` queries.
+
+## ADR-004 Seats as a counter on the event row — Accepted
+**Decision.** `events.seats_available integer`, CHECK `0..1 000 000 000`. No inventory table, no seat rows, no capacity column. Capacity (= available + confirmed tickets) is computed when needed (add-seats).
+**Alternatives.** Per-seat rows (needed only for seat maps); separate inventory table (extra join and lock target); stored capacity column (redundant state that could drift).
+**Consequences.** Simplest correct model. Inventory module owns the column; PUT can't modify it.
+
+## ADR-005 Price snapshot and exact money handling — Accepted
+**Decision.** `bookings.unit_price numeric(10,2)` and `total_price numeric(16,2)`, with CHECK `total_price = unit_price * tickets`. Arithmetic with `Prisma.Decimal`; money in JSON as two-decimal strings; input as number or numeric string with ≤ 2 decimals.
+**Revision.** `total_price` widened from `numeric(12,2)` to `numeric(16,2)`: the maximum price (99 999 999.99) × the ticket ceiling (1 000 000) = 99 999 999 990 000.00 must fit. The earlier precision could overflow with the old 100 000-ticket bound.
+**Alternatives.** Integer cents (exact but less readable API); JS `number` (inexact).
+**Consequences.** Exact arithmetic end to end; historic bookings immune to price edits.
+
+## ADR-006 Soft delete — Accepted
+**Decision.**
+1. `DELETE /api/events/:id` sets `deleted_at`. The event disappears from list/search and can't be booked, updated, given seats or deleted again (404).
+2. **A deleted event's code stays reserved permanently**: the unique constraint covers all rows; a new event can't reuse it (409 `EVENT_CODE_TAKEN`).
+3. **Deleting an event does not cancel its bookings.** They remain `confirmed`. Owners can cancel them before the event's start time, under the normal rules (owner only, once). Seats are restored to the hidden event, which keeps the conservation invariant true for every event.
+4. My Bookings shows such bookings with `event.removed = true` ("Event removed").
+**Alternatives.** Partial unique index (code reuse, ambiguous history); blocking cancellation of removed events (users stuck with bookings for an event that won't happen); auto-cancel on delete (changes users' bookings without their action).
+**Consequences.** Uniform cancellation rules; history preserved; admins pick a new code if needed.
+
+## ADR-007 JWT in an HttpOnly, Secure, SameSite=Strict cookie — Accepted
+**Supersedes** the earlier draft that stored the token in `localStorage`.
+**Context.** The assessment requires token-based authentication (e.g. JWT). The developer required that the JWT not be stored in `localStorage`.
+**Decision.**
+- Login issues an HS256 JWT (`sub`, `role`, `jti`, `exp` 1 h; algorithm pinned on verify; `JWT_SECRET` ≥ 32 chars) **only** as cookie `tb_session`: `HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=3600`. The token is never in a response body.
+- `authenticate` reads the cookie, verifies it, loads the user and uses the DB role.
+- Supporting endpoints: `GET /api/auth/me` (the SPA can't read the cookie to know who is logged in) and `POST /api/auth/logout` (only the server can clear an HttpOnly cookie).
+- `COOKIE_SECURE` defaults to true; `false` is accepted only outside production (for browsers that refuse `Secure` cookies on `http://localhost`).
+**Trade-offs.**
+- (+) XSS can't steal the token, and it never touches JS storage.
+- (−) Cookies are sent automatically, so **CSRF protection becomes necessary** (ADR-014).
+- (−) Two extra endpoints, and frontend and API must share an origin (ADR-014).
+- (−) Logout clears the cookie but doesn't revoke the JWT server-side; a token copied before logout stays valid until expiry (≤ 1 h). HttpOnly makes copying it hard. A server-side denylist or per-user token version was rejected as unnecessary state for this kata.
+- (−) XSS can still act as the user while the page is open; XSS prevention remains essential.
+**Alternatives.** `localStorage` bearer token (rejected by the developer: readable by any script); in-memory token + refresh cookie (more moving parts, refresh tokens out of scope); server-side sessions table (stateful, more infrastructure).
+**Consequences.** Tests send cookies and the CSRF header explicitly (`testing-strategy.md` §3.2). curl usage needs a cookie jar plus the header (README).
+
+## ADR-008 Admin provisioning by seed script — Accepted
+**Decision.** `prisma/seed-admin.ts` upserts an admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (≥ 12 chars) / optional `ADMIN_NAME`. Registration always creates `user`. No credentials in code or Git.
+
+## ADR-009 Response envelope; 409 for state conflicts — Accepted
+**Decision.** `{ data }` / `{ error: { code, message, details? } }`; codes per `api-design.md` §1.2; conflicts with current state → 409. Typed domain errors mapped by one error-handling middleware (also Zod errors, `P2002`, body-parser errors, CSRF failures, unknown → 500 without stack in production).
+**Alternatives.** Bare resources; RFC 9457 problem+json; 422 for rule failures.
+
+## ADR-010 Test against real PostgreSQL; no ORM mocks; injectable clock — Accepted
+**Decision.** Integration tests run the real app against a dedicated `_test` database with real migrations; pure rules are unit-tested; time is injected.
+**Alternatives.** Mocking Prisma (can't detect constraint, locking or transaction bugs); SQLite (no `FOR UPDATE`, different SQL); Testcontainers (heavier).
+**Consequences.** Docker (or a local PostgreSQL) is needed for integration tests.
+
+## ADR-011 Manual dependency injection via factories — Accepted
+**Decision.** `createApp(deps)` and `createXService(deps)`; wiring in `server.ts` and test helpers. No DI container.
+
+## ADR-012 Application clock is the source of "now" — Accepted
+**Decision.** Business rules use `clock.now()`, passed into SQL as a parameter; audit timestamps may use DB `now()`.
+
+## ADR-013 Non-UUID path IDs return 404 — Accepted
+**Decision.** A malformed `:id` returns the resource's 404 code; the ID is checked before any query.
+
+## ADR-014 CSRF protection and same-origin deployment — Accepted
+**Context.** Cookie authentication (ADR-007) means the browser attaches the session to every request to the API, including requests triggered by other sites.
+**Decision — three layers:**
+1. **`SameSite=Strict`** on both cookies: modern browsers don't send them on any cross-site request.
+2. **Signed double-submit token, cryptographically bound to the session.** At login (and from `/auth/me` if missing) the server sets `tb_csrf = <r>.<HMAC-SHA256(CSRF_SECRET, r + "." + jti)>`, where `r` is 32 bytes from `crypto.randomBytes` (base64url) and `jti` is the unique ID of the current session JWT. The cookie is readable by JS. Every authenticated POST/PUT/DELETE must send it in `X-CSRF-Token`. The server (a) requires the header, (b) compares header and cookie with `crypto.timingSafeEqual`, (c) recomputes the HMAC with the `jti` of the session verified by `authenticate` and compares it in constant time. A token from another session, a forged token or a missing token → 403 `CSRF_REJECTED`. Binding to the session stops an attacker from planting their own CSRF cookie (cookie tossing). `CSRF_SECRET` (≥ 32 chars) is separate from `JWT_SECRET`.
+3. **Origin check** on every state-changing method (POST/PUT/PATCH/DELETE): `APP_ORIGIN` (the frontend origin, e.g. `http://localhost:5173`) is required configuration, validated at startup as an exact `scheme://host[:port]` origin. A present `Origin` header that doesn't exactly equal it → 403 `CSRF_REJECTED`. Requests without `Origin` (non-browser clients) pass this layer only; authenticated ones still need layer 2. This also protects register and login, which have no session yet (blocks login CSRF).
+- **Same-origin deployment:** Vite proxies `/api` in development; in production the backend serves the SPA, or a reverse proxy routes `/api` on the same domain. **No CORS middleware.**
+**Alternatives.**
+- *SameSite only:* relies entirely on browser behaviour, with no protection for older browsers or same-site attackers on sibling subdomains.
+- *Synchronizer token stored server-side:* needs session state in the DB.
+- *Custom-header-only check:* depends on a perfect CORS setup.
+- *Cross-site deployment* (e.g. frontend and API on unrelated domains): needs `SameSite=None`, CORS with credentials and more care; rejected for this project.
+**Consequences.** The frontend's fetch wrapper adds one header; tests cover every layer. Any optional deployment must keep one origin (a platform rewrite of `/api`, or the backend serving the SPA).
+
+## ADR-015 Configurable defensive limits aligned with DB ceilings — Accepted
+**Context.** Absurd input (e.g. `tickets: 1e12`) should get a clear 400/409, not a PostgreSQL overflow → 500. These limits are **not assessment requirements**, and they must never conflict with database constraints.
+**Decision.**
+
+| Setting | Default | Config range (validated at startup) | DB ceiling |
+|---|---|---|---|
+| `MAX_TICKETS_PER_BOOKING` | 100 000 | 1 – 1 000 000 | `CHECK (tickets BETWEEN 1 AND 1000000)` |
+| `MAX_SEATS_PER_EVENT` (capacity = available + confirmed) | 1 000 000 | 1 – 1 000 000 000 | `CHECK (seats_available BETWEEN 0 AND 1000000000)` |
+| Ticket price | fixed | 0 – 99 999 999.99 | `numeric(10,2)`; totals `numeric(16,2)` |
+
+- The capacity limit counts confirmed tickets, so cancellations can never push `seats_available` above it.
+- Config values above the ceiling stop the app at startup, so a valid request can never violate a CHECK.
+**Alternatives.** Hard-coded limits (not tunable); no limits (DB overflow errors surface as 500); `bigint` seats (Prisma returns `BigInt`, which doesn't serialise to JSON and complicates the code).
+**Consequences.** Two env settings documented in `.env.example`; boundary tests at limit and limit + 1.
