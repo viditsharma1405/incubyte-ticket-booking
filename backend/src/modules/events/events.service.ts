@@ -10,6 +10,8 @@ export interface EventsService {
   create(input: CreateEventInput): Promise<EventRecord>;
   listUpcoming(): Promise<EventRecord[]>;
   search(query: SearchEventsQuery): Promise<EventRecord[]>;
+  /** A non-deleted event, started or not (the details page). */
+  get(id: string): Promise<EventRecord>;
   update(id: string, changes: UpdateEventInput): Promise<EventRecord>;
   remove(id: string): Promise<void>;
 }
@@ -47,6 +49,12 @@ export function createEventsService({
 
     // Search is always restricted to upcoming events (AMB-04).
     search: (query) => events.search(query, clock.now()),
+
+    async get(id) {
+      const event = await events.findById(id);
+      if (!event || event.deletedAt) throw eventNotFound();
+      return event;
+    },
 
     async update(id, changes) {
       const now = clock.now();

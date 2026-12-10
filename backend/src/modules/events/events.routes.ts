@@ -37,6 +37,12 @@ export function createEventsRouter({
     res.status(201).json({ data: toEventDto(event) });
   });
 
+  // Registered after /search, so "search" is never taken for an id.
+  router.get('/:id', authenticate, async (req, res) => {
+    const event = await events.get(parseId(req.params['id'], eventNotFound));
+    res.json({ data: toEventDto(event) });
+  });
+
   router.put('/:id', ...admin, async (req, res) => {
     const changes = parseInput(updateEventSchema, req.body);
     const event = await events.update(parseId(req.params['id'], eventNotFound), changes);
