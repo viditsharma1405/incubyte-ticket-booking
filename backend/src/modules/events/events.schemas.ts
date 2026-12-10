@@ -65,6 +65,7 @@ export const updateEventSchema = z
         path: ['seatsAvailable'],
         message: 'cannot be changed here; use POST /api/events/:id/add-seats',
       });
+      return; // the seats message is the useful one; don't also say "no fields"
     }
     if (
       Object.keys(editableFields).every((key) => input[key as keyof typeof input] === undefined)
