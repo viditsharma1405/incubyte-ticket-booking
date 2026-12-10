@@ -1,12 +1,10 @@
 import { createPrismaClient } from '../../src/shared/db/prisma.js';
+import { assertTestDatabaseUrl } from './test-database-guard.js';
 
 /** Prisma client connected to the test database (DATABASE_URL is the _test URL in this project). */
 export function createTestPrisma() {
-  const url = process.env['DATABASE_URL'];
-  if (!url?.includes('_test')) {
-    throw new Error('Integration tests must run against the _test database.');
-  }
-  return createPrismaClient(url);
+  // In the integration project DATABASE_URL is set to TEST_DATABASE_URL (vitest.config.ts).
+  return createPrismaClient(assertTestDatabaseUrl(process.env['DATABASE_URL']));
 }
 
 /** Silent logger for tests that deliberately trigger errors. */
