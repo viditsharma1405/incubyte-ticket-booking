@@ -3,7 +3,14 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestApp } from '../helpers/app.js';
 import { createUser, loginAs, type Session } from '../helpers/auth.js';
 import { createTestPrisma, resetDatabase } from '../helpers/database.js';
-import { DAY, NOW, createConfirmedBooking, createEvent, inFuture } from '../helpers/events.js';
+import {
+  DAY,
+  NOW,
+  capacityOf as capacityOfEvent,
+  createConfirmedBooking,
+  createEvent,
+  inFuture,
+} from '../helpers/events.js';
 import { detailFields, expectError } from '../helpers/http.js';
 
 const prisma = createTestPrisma();
@@ -25,13 +32,7 @@ const addSeats = (id: string, body: unknown, session: Session = admin) =>
     .send(body as object);
 const seatsOf = async (id = event.id) =>
   (await prisma.event.findUniqueOrThrow({ where: { id } })).seatsAvailable;
-const capacityOf = async (id = event.id) => {
-  const { _sum } = await prisma.booking.aggregate({
-    _sum: { tickets: true },
-    where: { eventId: id, status: 'confirmed' },
-  });
-  return (await seatsOf(id)) + (_sum.tickets ?? 0);
-};
+const capacityOf = async (id = event.id) => (await capacityOfEvent(prisma, id)).capacity;
 
 beforeEach(async () => {
   await resetDatabase(prisma);

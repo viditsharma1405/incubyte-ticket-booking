@@ -42,7 +42,7 @@ export async function createEvent(
   });
 }
 
-/** Inserts a confirmed booking directly (bookings are implemented in Phase 6). */
+/** Inserts a confirmed booking directly, bypassing the API (for setting up states). */
 export async function createConfirmedBooking(
   db: Database,
   {
@@ -63,4 +63,14 @@ export async function createConfirmedBooking(
       bookedAt: NOW,
     },
   });
+}
+
+/** Seats available and capacity (available + confirmed tickets, ADR-004) of an event. */
+export async function capacityOf(db: Database, eventId: string) {
+  const event = await db.event.findUniqueOrThrow({ where: { id: eventId } });
+  const { _sum } = await db.booking.aggregate({
+    _sum: { tickets: true },
+    where: { eventId, status: 'confirmed' },
+  });
+  return { seats: event.seatsAvailable, capacity: event.seatsAvailable + (_sum.tickets ?? 0) };
 }

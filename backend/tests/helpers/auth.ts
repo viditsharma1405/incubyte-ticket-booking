@@ -1,4 +1,5 @@
 import type { Express } from 'express';
+import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { expect } from 'vitest';
 import type { UserRole } from '../../src/generated/prisma/enums.js';
@@ -52,4 +53,13 @@ export async function loginAs(
       'X-CSRF-Token': csrfToken,
     },
   };
+}
+
+/** A well-formed session JWT signed with a secret the server doesn't know. */
+export function forgedSessionToken(role: UserRole = 'admin'): string {
+  return jwt.sign({ role }, 'not-the-server-secret-not-the-server-secret', {
+    subject: '3f0b1d9e-8a43-4c7e-9a52-1d2f6b7c8e90',
+    jwtid: 'jti',
+    expiresIn: 3600,
+  });
 }

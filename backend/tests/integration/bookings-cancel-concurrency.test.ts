@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestApp } from '../helpers/app.js';
 import { createUser, loginAs, type Session } from '../helpers/auth.js';
 import { createTestPrisma, resetDatabase } from '../helpers/database.js';
-import { NOW, createEvent } from '../helpers/events.js';
+import { NOW, capacityOf as capacityOfEvent, createEvent } from '../helpers/events.js';
 
 /*
  * Concurrent cancellations (Phase 6 prompt §4 Scenario C, EC-CAN-08/09). Seats must come back
@@ -31,14 +31,7 @@ const cancel = (bookingId: string, session: Session = owner) =>
 const statuses = (results: { status: number }[]) =>
   results.map((res) => res.status).sort((a, b) => a - b);
 
-async function capacityOf(eventId: string) {
-  const event = await prisma.event.findUniqueOrThrow({ where: { id: eventId } });
-  const { _sum } = await prisma.booking.aggregate({
-    _sum: { tickets: true },
-    where: { eventId, status: 'confirmed' },
-  });
-  return { seats: event.seatsAvailable, capacity: event.seatsAvailable + (_sum.tickets ?? 0) };
-}
+const capacityOf = (eventId: string) => capacityOfEvent(prisma, eventId);
 
 beforeAll(async () => {
   await resetDatabase(prisma);

@@ -1,8 +1,7 @@
-import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createSettableClock, createTestApp } from '../helpers/app.js';
-import { createUser, loginAs, type Session } from '../helpers/auth.js';
+import { createUser, forgedSessionToken, loginAs, type Session } from '../helpers/auth.js';
 import { createTestPrisma, resetDatabase } from '../helpers/database.js';
 import { NOW, createEvent } from '../helpers/events.js';
 import { expectError } from '../helpers/http.js';
@@ -84,20 +83,16 @@ async function expectNothingChanged() {
   });
 }
 
-const forgedToken = () =>
-  jwt.sign({ role: 'admin' }, 'not-the-server-secret-not-the-server-secret', {
-    subject: '3f0b1d9e-8a43-4c7e-9a52-1d2f6b7c8e90',
-    jwtid: 'jti',
-    expiresIn: 3600,
-  });
-
 describe.each([0, 1, 2, 3, 4, 5])('event route #%i', (index) => {
   const route = () => routes[index] as Route;
 
   it.each([
     ['no session cookie', () => ({})],
     ['a session cookie that is not a JWT', () => ({ Cookie: 'tb_session=garbage' })],
-    ['a token signed with another secret', () => ({ Cookie: `tb_session=${forgedToken()}` })],
+    [
+      'a token signed with another secret',
+      () => ({ Cookie: `tb_session=${forgedSessionToken('admin')}` }),
+    ],
     ['an expired session', () => expired.headers],
     ['the session of a deleted user', () => deletedUser.headers],
   ])('answers 401 UNAUTHENTICATED for %s', async (_case, headers) => {
