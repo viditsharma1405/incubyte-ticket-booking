@@ -1,9 +1,34 @@
 /**
  * The single place where the SPA talks to the backend (architecture §8).
  * Requests are same-origin, so the browser attaches the HttpOnly session cookie itself;
- * the JWT is never visible to JavaScript (ADR-007). Later phases add the X-CSRF-Token
- * header for state-changing requests here (ADR-014).
+ * the JWT is never visible to JavaScript (ADR-007). State-changing requests echo the
+ * readable tb_csrf cookie in the X-CSRF-Token header (ADR-014).
  */
+
+const CSRF_COOKIE = 'tb_csrf';
+const UNSAFE_METHODS = new Set(['POST', 'PUT', 'DELETE']);
+
+function readCookie(name: string): string | undefined {
+  for (const part of document.cookie.split(';')) {
+    const [key, ...rest] = part.trim().split('=');
+    if (key === name) return decodeURIComponent(rest.join('='));
+  }
+  return undefined;
+}
+
+type SessionListener = () => void;
+const sessionListeners = new Set<SessionListener>();
+
+/**
+ * Subscribes to "the server no longer accepts our session" (401 UNAUTHENTICATED on any
+ * request). The auth provider uses it to log the user out of the UI. Returns unsubscribe.
+ */
+export function onSessionExpired(listener: SessionListener): () => void {
+  sessionListeners.add(listener);
+  return () => {
+    sessionListeners.delete(listener);
+  };
+}
 
 export interface ApiErrorDetail {
   field: string;
@@ -57,12 +82,14 @@ async function readJson(response: Response): Promise<unknown> {
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET';
   const hasBody = options.body !== undefined;
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (hasBody) headers['Content-Type'] = 'application/json';
+  const csrfToken = UNSAFE_METHODS.has(method) ? readCookie(CSRF_COOKIE) : undefined;
+  if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
   const init: RequestInit = {
     method,
     credentials: 'same-origin',
-    headers: hasBody
-      ? { Accept: 'application/json', 'Content-Type': 'application/json' }
-      : { Accept: 'application/json' },
+    headers,
     ...(hasBody ? { body: JSON.stringify(options.body) } : {}),
   };
 
@@ -85,6 +112,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
   if (isErrorEnvelope(payload)) {
     const { code, message, details } = payload.error;
+    if (response.status === 401 && code === 'UNAUTHENTICATED') {
+      sessionListeners.forEach((listener) => listener());
+    }
     throw new ApiError(response.status, code, message, details);
   }
   throw new ApiError(

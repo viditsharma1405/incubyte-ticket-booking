@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, apiRequest, onSessionExpired } from './client';
 
 function stubFetch(response: Response | Error) {
-  const fetchMock = vi.fn(() =>
+  const fetchMock = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) =>
     response instanceof Error ? Promise.reject(response) : Promise.resolve(response),
   );
   vi.stubGlobal('fetch', fetchMock);
