@@ -3,7 +3,7 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import type { Env } from './config/env.js';
 import {
-  createAuthenticate,
+  createAuthMiddleware,
   createAuthRouter,
   createAuthService,
   createCsrfTokens,
@@ -40,7 +40,7 @@ export function createApp({
   const sessions = createSessionTokens({ secret: config.JWT_SECRET, clock });
   const csrf = createCsrfTokens(config.CSRF_SECRET);
   const auth = createAuthService({ users, hasher, sessions, csrf });
-  const authenticate = createAuthenticate({ sessions, users });
+  const { authenticate } = createAuthMiddleware({ sessions, csrf, users });
 
   const app = express();
   app.disable('x-powered-by');
