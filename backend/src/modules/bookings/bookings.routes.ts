@@ -32,5 +32,11 @@ export function createBookingsRouter({
     res.status(201).json({ data: toBookingDto(booking, clock.now()) });
   });
 
+  router.get('/bookings/me', authenticate, async (req, res) => {
+    const list = await bookings.listMine(currentAuth(req).user.id);
+    const now = clock.now();
+    res.json({ data: list.map((booking) => toBookingDto(booking, now)) });
+  });
+
   return router;
 }

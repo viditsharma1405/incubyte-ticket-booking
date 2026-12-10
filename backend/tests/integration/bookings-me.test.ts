@@ -88,8 +88,9 @@ describe('GET /api/bookings/me (FR-BKG-03, EC-ME-01..07)', () => {
     const booking = await book(event.id, 1);
 
     clock.set(inFuture(2 * DAY));
+    const later = await loginAs(app, 'user@example.com'); // the first session expired after 1 h
 
-    expect(await myBookings()).toMatchObject([
+    expect(await myBookings(later)).toMatchObject([
       { id: booking.id, status: 'confirmed', cancellable: false },
     ]);
   });

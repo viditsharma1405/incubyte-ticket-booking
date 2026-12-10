@@ -8,6 +8,8 @@ import { assertCanBook } from './bookings.rules.js';
 
 export interface BookingsService {
   book(userId: string, eventId: string, tickets: number): Promise<BookingRecord>;
+  /** The user's bookings, both statuses, removed events included, newest first. */
+  listMine(userId: string): Promise<BookingRecord[]>;
 }
 
 export function createBookingsService({
@@ -47,5 +49,7 @@ export function createBookingsService({
           bookedAt: now,
         });
       }),
+
+    listMine: (userId) => bookings.listForUser(userId),
   };
 }
