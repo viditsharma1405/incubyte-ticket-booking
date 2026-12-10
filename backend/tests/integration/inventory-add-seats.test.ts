@@ -110,6 +110,22 @@ describe('POST /api/events/:id/add-seats (FR-BKG-02)', () => {
     });
   });
 
+  it('never exceeds the capacity limit when additions race (the event row lock)', async () => {
+    // 40 available + 60 confirmed = 100; each request alone fits (100 + 500 <= 1000), both don't.
+    await createConfirmedBooking(prisma, { userId: buyerId, eventId: event.id, tickets: 60 });
+
+    for (let round = 0; round < 5; round += 1) {
+      await prisma.event.update({ where: { id: event.id }, data: { seatsAvailable: 40 } });
+      const results = await Promise.all([
+        addSeats(event.id, { seats: 500 }),
+        addSeats(event.id, { seats: 500 }),
+      ]);
+
+      expect(results.map((res) => res.status).sort()).toEqual([200, 409]);
+      await expect(capacityOf()).resolves.toBe(600);
+    }
+  });
+
   it('applies concurrent additions without losing any (EC-SEAT-07)', async () => {
     const results = await Promise.all(
       Array.from({ length: 10 }, () => addSeats(event.id, { seats: 3 })),
