@@ -3,16 +3,50 @@ import { ConfigError, parseEnv } from './env.js';
 
 const validEnv = {
   DATABASE_URL: 'postgresql://user:secret@localhost:5433/ticket_booking?schema=public',
+  JWT_SECRET: 'j'.repeat(32),
+  CSRF_SECRET: 'c'.repeat(32),
+  APP_ORIGIN: 'http://localhost:5173',
 };
 
 describe('parseEnv', () => {
-  it('applies defaults for NODE_ENV and PORT', () => {
+  it('accepts an https origin with a port and explicit settings', () => {
+    const env = parseEnv({
+      ...validEnv,
+      NODE_ENV: 'production',
+      APP_ORIGIN: 'https://tickets.example.com:8443',
+      COOKIE_SECURE: 'true',
+      BCRYPT_ROUNDS: '10',
+      AUTH_RATE_LIMIT_MAX: '5',
+      API_RATE_LIMIT_MAX: '1000',
+    });
+
+    expect(env).toMatchObject({
+      APP_ORIGIN: 'https://tickets.example.com:8443',
+      COOKIE_SECURE: true,
+      BCRYPT_ROUNDS: 10,
+      AUTH_RATE_LIMIT_MAX: 5,
+      API_RATE_LIMIT_MAX: 1000,
+    });
+  });
+
+  it('allows COOKIE_SECURE=false outside production (local http development)', () => {
+    expect(parseEnv({ ...validEnv, COOKIE_SECURE: 'false' }).COOKIE_SECURE).toBe(false);
+  });
+
+  it('applies defaults for optional settings', () => {
     const env = parseEnv(validEnv);
 
     expect(env).toEqual({
       NODE_ENV: 'development',
       PORT: 3000,
       DATABASE_URL: validEnv.DATABASE_URL,
+      JWT_SECRET: validEnv.JWT_SECRET,
+      CSRF_SECRET: validEnv.CSRF_SECRET,
+      APP_ORIGIN: 'http://localhost:5173',
+      COOKIE_SECURE: true,
+      BCRYPT_ROUNDS: 12,
+      AUTH_RATE_LIMIT_MAX: 10,
+      API_RATE_LIMIT_MAX: 300,
     });
   });
 
@@ -22,7 +56,7 @@ describe('parseEnv', () => {
 
   it('accepts the postgres:// scheme', () => {
     const url = 'postgres://user:secret@localhost:5433/db';
-    expect(parseEnv({ DATABASE_URL: url }).DATABASE_URL).toBe(url);
+    expect(parseEnv({ ...validEnv, DATABASE_URL: url }).DATABASE_URL).toBe(url);
   });
 
   it('ignores unrelated variables', () => {
@@ -30,13 +64,61 @@ describe('parseEnv', () => {
   });
 
   it.each([
-    ['DATABASE_URL is missing', {}, 'DATABASE_URL'],
+    ['DATABASE_URL is missing', { ...validEnv, DATABASE_URL: undefined }, 'DATABASE_URL'],
     [
       'DATABASE_URL is not PostgreSQL',
-      { DATABASE_URL: 'mysql://u:p@localhost/db' },
+      { ...validEnv, DATABASE_URL: 'mysql://u:p@localhost/db' },
       'DATABASE_URL',
     ],
-    ['DATABASE_URL is not a URL', { DATABASE_URL: 'not a url' }, 'DATABASE_URL'],
+    ['DATABASE_URL is not a URL', { ...validEnv, DATABASE_URL: 'not a url' }, 'DATABASE_URL'],
+    ['JWT_SECRET is missing', { ...validEnv, JWT_SECRET: undefined }, 'JWT_SECRET'],
+    [
+      'JWT_SECRET is shorter than 32 characters',
+      { ...validEnv, JWT_SECRET: 'j'.repeat(31) },
+      'JWT_SECRET',
+    ],
+    ['CSRF_SECRET is missing', { ...validEnv, CSRF_SECRET: undefined }, 'CSRF_SECRET'],
+    [
+      'CSRF_SECRET is shorter than 32 characters',
+      { ...validEnv, CSRF_SECRET: 'c'.repeat(31) },
+      'CSRF_SECRET',
+    ],
+    [
+      'CSRF_SECRET equals JWT_SECRET',
+      { ...validEnv, CSRF_SECRET: validEnv.JWT_SECRET },
+      'CSRF_SECRET',
+    ],
+    ['APP_ORIGIN is missing', { ...validEnv, APP_ORIGIN: undefined }, 'APP_ORIGIN'],
+    [
+      'APP_ORIGIN has a path',
+      { ...validEnv, APP_ORIGIN: 'http://localhost:5173/app' },
+      'APP_ORIGIN',
+    ],
+    [
+      'APP_ORIGIN has a trailing slash',
+      { ...validEnv, APP_ORIGIN: 'http://localhost:5173/' },
+      'APP_ORIGIN',
+    ],
+    ['APP_ORIGIN is not http(s)', { ...validEnv, APP_ORIGIN: 'ftp://localhost' }, 'APP_ORIGIN'],
+    ['APP_ORIGIN is not a URL', { ...validEnv, APP_ORIGIN: 'localhost:5173' }, 'APP_ORIGIN'],
+    ['COOKIE_SECURE is not true/false', { ...validEnv, COOKIE_SECURE: 'yes' }, 'COOKIE_SECURE'],
+    [
+      'COOKIE_SECURE is false in production',
+      { ...validEnv, NODE_ENV: 'production', COOKIE_SECURE: 'false' },
+      'COOKIE_SECURE',
+    ],
+    ['BCRYPT_ROUNDS is below 4', { ...validEnv, BCRYPT_ROUNDS: '3' }, 'BCRYPT_ROUNDS'],
+    ['BCRYPT_ROUNDS is above 15', { ...validEnv, BCRYPT_ROUNDS: '16' }, 'BCRYPT_ROUNDS'],
+    [
+      'AUTH_RATE_LIMIT_MAX is zero',
+      { ...validEnv, AUTH_RATE_LIMIT_MAX: '0' },
+      'AUTH_RATE_LIMIT_MAX',
+    ],
+    [
+      'API_RATE_LIMIT_MAX is not a number',
+      { ...validEnv, API_RATE_LIMIT_MAX: 'many' },
+      'API_RATE_LIMIT_MAX',
+    ],
     ['PORT is not a number', { ...validEnv, PORT: 'abc' }, 'PORT'],
     ['PORT is out of range', { ...validEnv, PORT: '70000' }, 'PORT'],
     ['NODE_ENV is unknown', { ...validEnv, NODE_ENV: 'staging' }, 'NODE_ENV'],
@@ -46,7 +128,11 @@ describe('parseEnv', () => {
   });
 
   it('never echoes secret values in the error message', () => {
-    const source = { DATABASE_URL: 'mysql://user:topsecret@localhost/db' };
+    const source = {
+      ...validEnv,
+      DATABASE_URL: 'mysql://user:topsecret@localhost/db',
+      JWT_SECRET: 'short-topsecret',
+    };
     expect(() => parseEnv(source)).toThrow(
       expect.objectContaining({
         message: expect.not.stringContaining('topsecret') as unknown,
