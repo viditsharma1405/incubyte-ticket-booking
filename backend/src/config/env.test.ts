@@ -47,7 +47,14 @@ describe('parseEnv', () => {
       BCRYPT_ROUNDS: 12,
       AUTH_RATE_LIMIT_MAX: 10,
       API_RATE_LIMIT_MAX: 300,
+      MAX_SEATS_PER_EVENT: 1_000_000,
     });
+  });
+
+  it('accepts MAX_SEATS_PER_EVENT up to the database ceiling of 1 000 000 000 (ADR-015)', () => {
+    expect(parseEnv({ ...validEnv, MAX_SEATS_PER_EVENT: '1000000000' }).MAX_SEATS_PER_EVENT).toBe(
+      1_000_000_000,
+    );
   });
 
   it('coerces PORT from a string', () => {
@@ -119,6 +126,21 @@ describe('parseEnv', () => {
       'API_RATE_LIMIT_MAX is not a number',
       { ...validEnv, API_RATE_LIMIT_MAX: 'many' },
       'API_RATE_LIMIT_MAX',
+    ],
+    [
+      'MAX_SEATS_PER_EVENT is zero',
+      { ...validEnv, MAX_SEATS_PER_EVENT: '0' },
+      'MAX_SEATS_PER_EVENT',
+    ],
+    [
+      'MAX_SEATS_PER_EVENT is above the database ceiling',
+      { ...validEnv, MAX_SEATS_PER_EVENT: '1000000001' },
+      'MAX_SEATS_PER_EVENT',
+    ],
+    [
+      'MAX_SEATS_PER_EVENT is not a whole number',
+      { ...validEnv, MAX_SEATS_PER_EVENT: '10.5' },
+      'MAX_SEATS_PER_EVENT',
     ],
     ['PORT is not a number', { ...validEnv, PORT: 'abc' }, 'PORT'],
     ['PORT is out of range', { ...validEnv, PORT: '70000' }, 'PORT'],
