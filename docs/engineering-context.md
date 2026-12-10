@@ -110,6 +110,12 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Manual smoke: compiled server `/api/health` 200; invalid DATABASE_URL → exit 1 without echoing values; backend + Vite together → `/api/health` 200 through the proxy.
 - TDD cycles run (RED confirmed before GREEN): env config; HTTP foundation; schema constraints (backend); API client; app shell (frontend). Each red/green commit was re-verified in a clean worktree of that commit.
 
+## Phase 7 progress (in progress, stopped 2026-12-11 at a usage limit)
+- Done (TDD, committed): backend `GET /api/events/:id` (ISS-04 resolved: needed by the details page; non-deleted events incl. started; 404 otherwise); API client CSRF header + `onSessionExpired` (ISS-03 client side; missing/invalid/valid token unit tests); typed endpoints, money/date formatting (`VITE_CURRENCY`, default INR), display rules; AuthProvider, guards, Login/Register, header nav; design system (`components/ui`); event discovery with search/filters in the URL; booking dialog; event details page.
+- Remaining: My Bookings page (historical prices, cancelled status, "Event removed" label from `event.removed`, cancel confirmation dialog) — ISS-01/02; admin dashboard, create/edit form, delete confirmation, add-seats dialog; route table for admin sub-pages; Playwright setup (critical journeys, invalid/missing CSRF in a real browser, 375/768/1280 screenshots); README screenshots and docs; requirements matrix FR-FE rows; full checks and Phase 7 report.
+- Test helpers: `src/test/{fixtures.ts,render.tsx,api-mocks.ts}`; page tests mock `api/*` modules with `vi.mock` and fix the clock with `vi.useFakeTimers({ toFake: ['Date'] })`.
+- Frontend gate used before each green commit: `tsc -b && eslint . && prettier --check . && vitest run`.
+
 ## Issue tracker (reviewed 2026-12-11, after Phase 6; developer decisions applied)
 Statuses: **Open** = to be done in the named phase; **Deferred** = consciously postponed to the named phase; **Accepted** = permanent limitation, documented, no work planned; **Closed** = done and verified. Deferred items are not resolved until their phase closes them.
 
@@ -119,7 +125,7 @@ Statuses: **Open** = to be done in the named phase; **Deferred** = consciously p
 | ISS-01 | Frontend booking, My Bookings and cancellation screens do not exist (backend complete). | Build them in Phase 7 on the existing endpoints; no backend change. | RTL component tests; E2E where appropriate. |
 | ISS-02 | My Bookings must show "Event removed" for bookings of soft-deleted events. | Render the label from the existing `event.removed` field of `GET /api/bookings/me`; cancel button driven by `cancellable` only. | Component test with a removed-event booking. |
 | ISS-03 | The SPA cannot call protected POST/PUT/DELETE endpoints until it sends the CSRF token. **Mandatory.** | API client reads the `tb_csrf` cookie and sends `X-CSRF-Token` on every POST/PUT/DELETE; same-origin requests with cookies. | Tests for a missing token (403 `CSRF_REJECTED` surfaced), an invalid token (403) and a valid token (success). |
-| ISS-04 | `GET /api/events/:id` was not built (developer decision, Phase 5). | Add only if a Phase 7 page genuinely needs it, test-first, and report it; otherwise close as not needed. | Decision recorded at the end of Phase 7. |
+| ISS-04 | `GET /api/events/:id` was not built (developer decision, Phase 5). | **Resolved in Phase 7** (`3984ea1`, `c13fb61`): the event details page needs it for direct links and reloads. | 7 integration tests. |
 
 ### Deferred (Phase 8)
 | ID | Issue | Resolution plan | Constraint |
