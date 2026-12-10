@@ -37,6 +37,7 @@ const envSchema = z
     API_RATE_LIMIT_MAX: positiveInt(300),
     // Defensive capacity limit (ADR-015); its ceiling equals events_seats_available_chk.
     MAX_SEATS_PER_EVENT: z.coerce.number().int().min(1).max(1_000_000_000).default(1_000_000),
+    MAX_TICKETS_PER_BOOKING: z.coerce.number().int().min(1).max(1_000_000).default(100_000),
   })
   .superRefine((env, ctx) => {
     if (env.CSRF_SECRET === env.JWT_SECRET) {
