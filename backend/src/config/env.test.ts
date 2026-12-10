@@ -100,7 +100,8 @@ describe('parseEnv', () => {
       'APP_ORIGIN',
     ],
     ['APP_ORIGIN is not http(s)', { ...validEnv, APP_ORIGIN: 'ftp://localhost' }, 'APP_ORIGIN'],
-    ['APP_ORIGIN is not a URL', { ...validEnv, APP_ORIGIN: 'localhost:5173' }, 'APP_ORIGIN'],
+    ['APP_ORIGIN has no scheme', { ...validEnv, APP_ORIGIN: 'localhost:5173' }, 'APP_ORIGIN'],
+    ['APP_ORIGIN is not a URL', { ...validEnv, APP_ORIGIN: 'not a url' }, 'APP_ORIGIN'],
     ['COOKIE_SECURE is not true/false', { ...validEnv, COOKIE_SECURE: 'yes' }, 'COOKIE_SECURE'],
     [
       'COOKIE_SECURE is false in production',

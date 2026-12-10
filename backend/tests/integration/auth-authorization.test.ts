@@ -39,6 +39,8 @@ probe.use(cookieParser());
 probe.get('/admin-page', authenticate, requireRole('admin'), change);
 probe.post('/admin-action', authenticate, requireCsrf, requireRole('admin'), change);
 probe.post('/user-action', authenticate, requireCsrf, change);
+// A programming mistake: requireRole without authenticate must fail closed.
+probe.get('/misconfigured', requireRole('admin'), change);
 probe.use(createErrorHandler(silentLogger));
 
 beforeEach(async () => {
@@ -192,5 +194,16 @@ describe('order of checks (api-design 1.2): session, then CSRF, then role', () =
 
     expect((await request(probe).post('/admin-action').set(admin.headers)).status).toBe(200);
     expect(changes).toBe(1);
+  });
+});
+
+describe('misconfigured route', () => {
+  it('fails closed with a generic 500 when requireRole runs without authenticate', async () => {
+    const admin = await loginAs(app, 'admin@example.com');
+
+    const res = await request(probe).get('/misconfigured').set(admin.headers);
+
+    expectError(res, 500, 'INTERNAL_ERROR');
+    expect(changes).toBe(0);
   });
 });

@@ -138,6 +138,12 @@ describe('session tokens', () => {
     expect(tokens.verify(token)).toBeNull();
   });
 
+  it('rejects a correctly signed token whose payload is a plain string', () => {
+    const { tokens } = setup();
+
+    expect(tokens.verify(jwt.sign(USER_ID, SECRET, { algorithm: 'HS256' }))).toBeNull();
+  });
+
   it.each(['', 'not-a-jwt', 'a.b.c'])('rejects the malformed value %j', (value) => {
     const { tokens } = setup();
 
