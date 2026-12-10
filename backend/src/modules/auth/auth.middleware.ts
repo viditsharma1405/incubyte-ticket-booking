@@ -1,5 +1,5 @@
 import type { Request, RequestHandler } from 'express';
-import { AppError } from '../../shared/errors/app-error.js';
+import { AppError, csrfRejected } from '../../shared/errors/app-error.js';
 import type { UserRecord, UsersRepository } from '../users/index.js';
 import { CSRF_COOKIE, SESSION_COOKIE } from './auth.cookies.js';
 import type { CsrfTokens } from './csrf-token.js';
@@ -65,9 +65,7 @@ export function createAuthMiddleware({
         cookie: readCookie(req, CSRF_COOKIE),
         jti: currentAuth(req).jti,
       });
-      if (!valid) {
-        throw new AppError(403, 'CSRF_REJECTED', 'The request was rejected by CSRF protection.');
-      }
+      if (!valid) throw csrfRejected();
       next();
     },
 

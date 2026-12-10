@@ -19,3 +19,8 @@ export class AppError extends Error {
     this.name = 'AppError';
   }
 }
+
+/** CSRF layers 2 and 3 (ADR-014) answer identically, so a client cannot tell which one failed. */
+export function csrfRejected(): AppError {
+  return new AppError(403, 'CSRF_REJECTED', 'The request was rejected by CSRF protection.');
+}
