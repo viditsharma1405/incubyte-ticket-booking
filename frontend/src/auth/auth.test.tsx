@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as auth from '../api/auth';
+import * as bookingsApi from '../api/bookings';
 import { ApiError } from '../api/client';
 import * as client from '../api/client';
 import * as events from '../api/events';
@@ -16,6 +17,7 @@ vi.mock('../api/health');
 beforeEach(() => {
   vi.mocked(events.listEvents).mockResolvedValue([]);
   vi.mocked(events.searchEvents).mockResolvedValue([]);
+  vi.mocked(bookingsApi.getMyBookings).mockResolvedValue([]);
 });
 
 describe('login (FR-FE-02)', () => {
