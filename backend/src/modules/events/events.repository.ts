@@ -1,6 +1,6 @@
 import type { Event } from '../../generated/prisma/client.js';
 import type { Database } from '../../shared/db/prisma.js';
-import type { CreateEventInput } from './events.schemas.js';
+import type { CreateEventInput, SearchEventsQuery } from './events.schemas.js';
 
 export type EventRecord = Event;
 
@@ -9,6 +9,17 @@ export interface EventsRepository {
   create(input: CreateEventInput): Promise<EventRecord>;
   /** Not deleted and starting strictly after `now`, soonest first. */
   listUpcoming(now: Date): Promise<EventRecord[]>;
+  /** Upcoming, not deleted, matching every given filter; same order as the list. */
+  search(query: SearchEventsQuery, now: Date): Promise<EventRecord[]>;
+}
+
+/**
+ * Prisma's `contains` becomes ILIKE '%term%' without escaping LIKE wildcards, so a search for
+ * "%" would match everything. Escape them (and the escape character) to match literally.
+ */
+function literal(term: string | undefined) {
+  if (term === undefined) return undefined;
+  return { contains: term.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const };
 }
 
 /** Deterministic order for list and search: start time, then name, then id. */
@@ -21,6 +32,18 @@ export function createEventsRepository(db: Database): EventsRepository {
     listUpcoming: (now) =>
       db.event.findMany({
         where: { deletedAt: null, startsAt: { gt: now } },
+        orderBy: [...upcomingOrder],
+      }),
+    search: (query, now) =>
+      db.event.findMany({
+        where: {
+          deletedAt: null,
+          startsAt: { gt: now, gte: query.from, lte: query.to },
+          name: literal(query.name),
+          venue: literal(query.venue),
+          category: query.category,
+          ticketPrice: { gte: query.minPrice, lte: query.maxPrice },
+        },
         orderBy: [...upcomingOrder],
       }),
   };

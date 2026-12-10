@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { parseInput } from '../../shared/http/validation.js';
 import type { AuthMiddleware } from '../auth/index.js';
 import { toEventDto } from './events.mapper.js';
-import { createEventSchema } from './events.schemas.js';
+import { createEventSchema, searchEventsSchema } from './events.schemas.js';
 import type { EventsService } from './events.service.js';
 
 export function createEventsRouter({
@@ -22,6 +22,12 @@ export function createEventsRouter({
   router.get('/', authenticate, async (_req, res) => {
     const upcoming = await events.listUpcoming();
     res.json({ data: upcoming.map(toEventDto) });
+  });
+
+  // Registered before any '/:id' route so "search" is never taken for an id (EC-SRC-12).
+  router.get('/search', authenticate, async (req, res) => {
+    const found = await events.search(parseInput(searchEventsSchema, req.query));
+    res.json({ data: found.map(toEventDto) });
   });
 
   router.post('/', ...admin, async (req, res) => {

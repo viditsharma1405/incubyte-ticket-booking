@@ -3,11 +3,12 @@ import { isUniqueViolation } from '../../shared/db/errors.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import { fieldError } from '../../shared/http/validation.js';
 import type { EventRecord, EventsRepository } from './events.repository.js';
-import type { CreateEventInput } from './events.schemas.js';
+import type { CreateEventInput, SearchEventsQuery } from './events.schemas.js';
 
 export interface EventsService {
   create(input: CreateEventInput): Promise<EventRecord>;
   listUpcoming(): Promise<EventRecord[]>;
+  search(query: SearchEventsQuery): Promise<EventRecord[]>;
 }
 
 function codeTaken(code: string): AppError {
@@ -40,5 +41,8 @@ export function createEventsService({
 
     // "Upcoming" means starting strictly after now (AMB-03).
     listUpcoming: () => events.listUpcoming(clock.now()),
+
+    // Search is always restricted to upcoming events (AMB-04).
+    search: (query) => events.search(query, clock.now()),
   };
 }

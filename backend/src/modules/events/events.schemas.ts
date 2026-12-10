@@ -44,3 +44,25 @@ export function createEventSchema(maxSeatsPerEvent: number) {
 }
 
 export type CreateEventInput = z.output<ReturnType<typeof createEventSchema>>;
+
+/** Query parameters of GET /api/events/search; all optional and combined with AND. */
+export const searchEventsSchema = z
+  .object({
+    name: text(150).optional(),
+    venue: text(150).optional(),
+    category: category.optional(),
+    from: dateTime.optional(),
+    to: dateTime.optional(),
+    minPrice: moneySchema.optional(),
+    maxPrice: moneySchema.optional(),
+  })
+  .superRefine((query, ctx) => {
+    if (query.from && query.to && query.from > query.to) {
+      ctx.addIssue({ code: 'custom', path: ['to'], message: 'must not be before from' });
+    }
+    if (query.minPrice && query.maxPrice && Number(query.minPrice) > Number(query.maxPrice)) {
+      ctx.addIssue({ code: 'custom', path: ['maxPrice'], message: 'must not be below minPrice' });
+    }
+  });
+
+export type SearchEventsQuery = z.output<typeof searchEventsSchema>;
