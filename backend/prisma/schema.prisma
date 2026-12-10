@@ -1,0 +1,11 @@
+// Database schema - see docs/database-design.md.
+// CHECK constraints are added in migration SQL because Prisma cannot express them.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
