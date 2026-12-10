@@ -6,6 +6,7 @@ import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { MyBookingsPage } from './pages/bookings/MyBookingsPage';
+import { EventDetailsPage } from './pages/events/EventDetailsPage';
 import { EventsPage } from './pages/events/EventsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
@@ -29,6 +30,7 @@ export const routes: RouteObject[] = [
             element: <RequireAuth />,
             children: [
               { index: true, element: <EventsPage /> },
+              { path: 'events/:id', element: <EventDetailsPage /> },
               { path: 'bookings', element: <MyBookingsPage /> },
               {
                 path: 'admin',

@@ -1,11 +1,13 @@
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { listEvents, searchEvents } from '../../api/events';
-import type { EventFilters as ApiFilters } from '../../api/types';
+import type { EventFilters as ApiFilters, TicketEvent } from '../../api/types';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { LoadingState } from '../../components/ui/Spinner';
+import { BookingDialog } from '../../features/bookings/BookingDialog';
 import { EventCard } from '../../features/events/EventCard';
 import { EventFilters } from '../../features/events/EventFilters';
 import { FILTER_FIELDS, type FilterValues } from '../../features/events/filters';
@@ -36,7 +38,8 @@ export function EventsPage() {
   const query = params.toString();
   const values = readFilters(params);
   const filtering = query !== '';
-  const { state, reload } = useAsyncData(
+  const [booking, setBooking] = useState<TicketEvent | null>(null);
+  const { state, reload, setData } = useAsyncData(
     () => (filtering ? searchEvents(toApiFilters(values)) : listEvents()),
     [query],
   );
@@ -95,12 +98,28 @@ export function EventsPage() {
             </p>
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {state.data.map((event) => (
-                <EventCard key={event.id} event={event} now={new Date()} />
+                <EventCard key={event.id} event={event} now={new Date()} onBook={setBooking} />
               ))}
             </div>
           </>
         )}
       </div>
+      {booking && (
+        <BookingDialog
+          event={booking}
+          onClose={() => setBooking(null)}
+          onBooked={(created) =>
+            setData((list) =>
+              list.map((e) =>
+                e.id === created.event.id || e.id === booking.id
+                  ? { ...e, seatsAvailable: e.seatsAvailable - created.tickets }
+                  : e,
+              ),
+            )
+          }
+          onConflict={reload}
+        />
+      )}
     </>
   );
 }
