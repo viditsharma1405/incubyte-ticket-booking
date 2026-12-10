@@ -25,6 +25,13 @@ export function setSessionCookies(
   res.cookie(CSRF_COOKIE, tokens.csrfToken, options.csrf);
 }
 
+/** Expires both cookies, with the same paths they were set on (otherwise browsers keep them). */
+export function clearSessionCookies(res: Response, secure: boolean): void {
+  const options = cookieOptions(secure);
+  res.cookie(SESSION_COOKIE, '', { ...options.session, maxAge: 0 });
+  res.cookie(CSRF_COOKIE, '', { ...options.csrf, maxAge: 0 });
+}
+
 export function setCsrfCookie(res: Response, csrfToken: string, secure: boolean): void {
   res.cookie(CSRF_COOKIE, csrfToken, cookieOptions(secure).csrf);
 }

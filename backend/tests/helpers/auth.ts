@@ -12,7 +12,11 @@ export const TEST_PASSWORD = 'correct horse battery';
 /** Creates a user directly in the database (factories may set states the API forbids). */
 export async function createUser(
   db: Database,
-  { email = 'user@example.com', role = 'user' as UserRole, name = 'Test User' } = {},
+  {
+    email = 'user@example.com',
+    role = 'user',
+    name = 'Test User',
+  }: { email?: string; role?: UserRole; name?: string } = {},
 ) {
   return db.user.create({
     data: { email, role, name, passwordHash: await hasher.hash(TEST_PASSWORD) },

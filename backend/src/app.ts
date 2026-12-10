@@ -1,7 +1,9 @@
+import cookieParser from 'cookie-parser';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import type { Env } from './config/env.js';
 import {
+  createAuthenticate,
   createAuthRouter,
   createAuthService,
   createCsrfTokens,
@@ -37,14 +39,19 @@ export function createApp({
   const sessions = createSessionTokens({ secret: config.JWT_SECRET, clock });
   const csrf = createCsrfTokens(config.CSRF_SECRET);
   const auth = createAuthService({ users, hasher, sessions, csrf });
+  const authenticate = createAuthenticate({ sessions, users });
 
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(express.json({ limit: '10kb' }));
+  app.use(cookieParser());
 
   app.use('/api', createHealthRouter(db, logger));
-  app.use('/api/auth', createAuthRouter({ auth, secureCookies: config.COOKIE_SECURE }));
+  app.use(
+    '/api/auth',
+    createAuthRouter({ auth, csrf, authenticate, secureCookies: config.COOKIE_SECURE }),
+  );
   // Events, inventory and bookings are mounted here in later phases.
 
   app.use(notFoundHandler);

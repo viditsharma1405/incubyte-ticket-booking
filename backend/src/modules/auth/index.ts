@@ -1,3 +1,4 @@
+export { currentAuth, createAuthenticate, type AuthContext } from './auth.middleware.js';
 export { createAuthRouter } from './auth.routes.js';
 export { createAuthService, type AuthService } from './auth.service.js';
 export { createCsrfTokens, type CsrfTokens } from './csrf-token.js';

@@ -12,7 +12,7 @@ const prisma = createTestPrisma();
 const START = new Date('2027-01-15T10:00:00.000Z');
 const clock = createSettableClock(START);
 const app = createTestApp(prisma, { clock });
-const { JWT_SECRET, CSRF_SECRET } = testConfig();
+const { CSRF_SECRET } = testConfig();
 const csrf = createCsrfTokens(CSRF_SECRET);
 
 const me = (cookie?: string) => {
