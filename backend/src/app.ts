@@ -21,6 +21,11 @@ import {
   createInventoryRouter,
   createInventoryService,
 } from './modules/inventory/index.js';
+import {
+  createBookingsRepository,
+  createBookingsRouter,
+  createBookingsService,
+} from './modules/bookings/index.js';
 import { createUsersRepository } from './modules/users/index.js';
 import { systemClock, type Clock } from './shared/clock/clock.js';
 import type { Database } from './shared/db/prisma.js';
@@ -55,11 +60,18 @@ export function createApp({
   const authMiddleware = createAuthMiddleware({ sessions, csrf, users });
   const { authenticate } = authMiddleware;
   const events = createEventsService({ events: createEventsRepository(db), clock });
+  const inventoryRepository = createInventoryRepository();
   const inventory = createInventoryService({
     db,
-    inventory: createInventoryRepository(),
+    inventory: inventoryRepository,
     clock,
     maxSeatsPerEvent: config.MAX_SEATS_PER_EVENT,
+  });
+  const bookings = createBookingsService({
+    db,
+    bookings: createBookingsRepository(db),
+    inventory: inventoryRepository,
+    clock,
   });
 
   const app = express();
@@ -103,7 +115,15 @@ export function createApp({
       presentEvent: toEventDto,
     }),
   );
-  // Bookings are mounted here in Phase 6.
+  app.use(
+    '/api',
+    createBookingsRouter({
+      bookings,
+      auth: authMiddleware,
+      clock,
+      maxTicketsPerBooking: config.MAX_TICKETS_PER_BOOKING,
+    }),
+  );
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));
