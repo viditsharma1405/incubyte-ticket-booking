@@ -170,6 +170,7 @@ describe('POST /api/events', () => {
       ['a code with an underscore', { code: 'ROCK_2027' }, 'code'],
       ['a code longer than 30 characters', { code: 'A'.repeat(31) }, 'code'],
       ['a blank code', { code: '   ' }, 'code'],
+      ['a code that is not a string', { code: 42 }, 'code'],
       ['a blank name (EC-EVT-06)', { name: '   ' }, 'name'],
       ['a name longer than 150 characters', { name: 'a'.repeat(151) }, 'name'],
       ['a blank venue', { venue: '' }, 'venue'],
