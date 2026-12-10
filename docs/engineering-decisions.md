@@ -52,6 +52,7 @@ Status: **all ADRs Accepted** — Phase 2 reviewed and approved by the developer
 **Decision.** `events.seats_available integer`, CHECK `0..1 000 000 000`. No inventory table, no seat rows, no capacity column. Capacity (= available + confirmed tickets) is computed when needed (add-seats).
 **Alternatives.** Per-seat rows (needed only for seat maps); separate inventory table (extra join and lock target); stored capacity column (redundant state that could drift).
 **Consequences.** Simplest correct model. Inventory module owns the column; PUT can't modify it.
+**Phase 5 confirmation (2026-12-11).** The Phase 5 prompt speaks of "total seats" and requires add-seats to raise total and available seats by N with `0 <= available <= total`. The developer chose to keep this ADR: *total seats* is the computed capacity (available + confirmed tickets). Add-seats raises both by exactly N, and the invariant holds by construction, because available can't go below 0 (CHECK) and confirmed tickets are ≥ 0. No column and no `totalSeats` field were added; tests assert capacity before and after add-seats.
 
 ## ADR-005 Price snapshot and exact money handling — Accepted
 **Decision.** `bookings.unit_price numeric(10,2)` and `total_price numeric(16,2)`, with CHECK `total_price = unit_price * tickets`. Arithmetic with `Prisma.Decimal`; money in JSON as two-decimal strings; input as number or numeric string with ≤ 2 decimals.

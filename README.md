@@ -4,9 +4,9 @@ A full-stack event ticket booking application built for the Incubyte TDD kata (`
 Users register, log in, browse and search upcoming events, book tickets and cancel their bookings;
 administrators manage events and seat inventory.
 
-> **Status:** project foundation (Phase 3). Authentication, events, booking and the full UI are built
-> in later phases. This README grows with the project; screenshots and the test report are added at
-> the end.
+> **Status:** backend authentication (Phase 4) and event management with seat inventory (Phase 5)
+> are implemented. Booking and cancellation come in Phase 6, and the full UI in Phase 7. This
+> README grows with the project; screenshots and the test report are added at the end.
 
 ## Tech stack
 
@@ -64,6 +64,12 @@ password), updates the password, or changes nothing. It never prints the passwor
 CSRF token in a readable `tb_csrf` cookie; every authenticated POST/PUT/DELETE must echo that token
 in the `X-CSRF-Token` header. See [docs/authentication.md](docs/authentication.md) for the
 complete flow and curl examples.
+
+**Events.** Every event endpoint requires a session. Admins create, update and soft-delete events
+and add seats with `POST /api/events/:id/add-seats`; deleted events disappear from list and search,
+but their codes stay reserved. An event's capacity (available seats plus confirmed tickets) may not
+exceed `MAX_SEATS_PER_EVENT` (default 1 000 000). The contracts are in
+[docs/api-design.md](docs/api-design.md) §4–5.
 
 Check it: `curl http://localhost:3000/api/health` → `{"data":{"status":"ok"}}`.
 

@@ -4,14 +4,15 @@
 Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (authoritative). Project rules: `CLAUDE.md`.
 
 ## Current Status
-- Current phase: **Phase 4 — Authentication & authorization: approved 2026-12-11**
+- Current phase: **Phase 5 — Event management: implemented, awaiting developer review**
 - Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11)
 - Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`
-- Next phase: Phase 5 — Events (`prompts/phase-prompts/phase-05-events.md`), only after Phase 4 approval
+- Next phase: Phase 6 — Booking (`prompts/phase-prompts/phase-06-booking.md`), only after Phase 5 approval
 
 ## Documents
 - Phase 1 (approved): `requirements.md` (+ traceability matrix), `business-rules.md`, `edge-cases.md`, `assumptions.md`
 - Phase 2 (approved): `architecture.md`, `database-design.md`, `api-design.md`, `testing-strategy.md`, `engineering-decisions.md` (ADR-001…015, all Accepted)
+- Phase 5: `api-design.md` §4–5 implementation notes (wildcard escaping, conditional UPDATEs, events-with-bookings deletion policy, add-seats transaction); ADR-004 Phase 5 confirmation (computed capacity = "total seats"); AMB-20 confirmation (no pagination); requirements matrix statuses; README status and events note
 - Phase 4: `authentication.md` (flow, cookies, middleware order, seed, curl, test map); `api-design.md` §1.6 rate limits added (old §1.6 is now §1.7); ADR-008 implementation note; requirements matrix statuses updated (also Phase 3 rows FR-PLT-01, NFR-11)
 
 ## Approved decisions
@@ -27,6 +28,7 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 - ADR-005 fix: `total_price numeric(16,2)` (the old `numeric(12,2)` could overflow).
 
 ## Endpoints
+Implemented: health, auth (register, login, me, logout), events (`GET /api/events`, `GET /api/events/search`, `POST /api/events`, `PUT /api/events/:id`, `DELETE /api/events/:id`), inventory (`POST /api/events/:id/add-seats`). Phase 6: book, my bookings, cancel.
 11 from the assessment + optional `GET /api/health` (12th) + 2 supporting auth endpoints (`/api/auth/me`, `/api/auth/logout`) required by cookie sessions = 14 total.
 
 ## Technology Stack (installed in Phase 3; exact versions pinned in package.json)
@@ -46,6 +48,18 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 ## Key Business Invariants
 Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking of started or deleted events; price snapshot; atomic book/cancel/add-seats; no overselling; owner-only cancel before start, exactly once; capacity (seats + Σ confirmed) changes only via add-seats and stays ≤ MAX_SEATS_PER_EVENT.
 
+## Phase 5 developer decisions (2026-12-11)
+- No pagination or client sorting (AMB-20 kept): list/search return all matches ordered by startsAt, name, id; plain `{ data: Event[] }`.
+- ADR-004 kept: no `total_seats` column / `totalSeats` field; "total seats" = available + Σ confirmed tickets; add-seats raises both by N (tested).
+- No `GET /api/events/:id` now; add in Phase 7 only if a page needs it.
+
+## Implemented in Phase 5 (events, inventory)
+- Config: `MAX_SEATS_PER_EVENT` (1..1e9, default 1e6).
+- shared: `money/money.ts` (`moneySchema`: number or string, ≤ 2 decimals, 0..99999999.99 → exact "x.yy" string; `formatMoney`), `http/ids.ts` (`parseId` → resource 404 for non-UUIDs), `http/validation.ts` (+ `fieldError`, `requiredString`, `wholeNumber`), `db/errors.ts` (+ `isRecordNotFound` P2025), `db/transaction.ts` (`inTransaction`, maxWait 5 s, timeout 10 s), `errors/event-errors.ts` (`eventNotFound`, `eventStarted` shared by events/inventory/bookings).
+- events module: schemas (create, partial update rejecting `seatsAvailable` and empty bodies, search with from ≤ to and min ≤ max), repository (create, listUpcoming, search with LIKE-wildcard escaping, findById, `updateIfEditable` = one conditional UPDATE, `softDelete` = conditional updateMany), service (future-start check on create/update, P2002 → 409 EVENT_CODE_TAKEN, P2025 diagnosed into 404/409 EVENT_STARTED), routes (all `authenticate`; writes `authenticate → requireCsrf → requireRole('admin')`), `toEventDto` (no deletedAt, price string).
+- inventory module: `assertCanAddSeats` (pure: 404 missing/deleted, 409 started incl. start == now, 409 SEAT_LIMIT_EXCEEDED when available + confirmed + n > max), repository (`lockEvent` via `$queryRaw … FOR UPDATE`, `confirmedTickets`, atomic increment), service (one transaction: lock → count → rule → increment), router (gets `presentEvent` injected from `createApp`, so inventory does not import events).
+- Test helpers: `tests/helpers/events.ts` (NOW, DAY, inFuture, createEvent, createConfirmedBooking).
+
 ## Implemented in Phase 4 (auth, users)
 - Config (`config/env.ts`): JWT_SECRET, CSRF_SECRET (≥ 32, must differ), APP_ORIGIN (exact http(s) origin), COOKIE_SECURE (default true; false refused in production), BCRYPT_ROUNDS (4–15, default 12), AUTH_RATE_LIMIT_MAX (10/min), API_RATE_LIMIT_MAX (300/15 min). `parseConfig` shared helper.
 - `createApp({ db, config, clock?, logger? })`; middleware order: helmet → API rate limit → origin check → json → cookie-parser → routes.
@@ -61,6 +75,12 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Prisma: schema (users, events, bookings, 3 enums), migration `20261210182618_init` incl. hand-written CHECK constraints; partial indexes via preview feature `partialIndexes` (so Prisma won't drop them; drift check produced an empty migration). Generated client in `backend/src/generated/prisma` (gitignored, `postinstall` regenerates).
 - Frontend: app shell (AppLayout, HomePage placeholder, NotFoundPage, ApiStatus indicator), `api/client.ts` (same-origin fetch, envelope → data / ApiError incl. NETWORK_ERROR, UNEXPECTED_RESPONSE), `routes.tsx` shared by browser and memory routers; Vite proxy `/api` → `API_PROXY_TARGET` (default http://localhost:3000), port 5173 strict.
 - README: initial setup and scripts; initial `## My AI Usage` section.
+
+## Tests (actual results, 2026-12-11, end of Phase 5)
+- See the final Phase 5 report; summary of the backend run before the docs commit: **437/437 passing** (24 files). Event/inventory files ≥ 95 % lines.
+- Phase 5 TDD cycles (red commit → green commit): MAX_SEATS config, money, create, list, search, update, delete, add-seats rule (unit), add-seats endpoint. Extra tests that passed at once are labelled so in their commits (lock race test, verified to fail without FOR UPDATE; table-driven authorization; coverage gap tests).
+- Corrections during GREEN, stated in commits: list test codes 'A'/'B' violated the code CHECK (changed to ALPHA/BETA, constraint untouched); search '%' matched everything until wildcards were escaped; `27029bc` was committed with 1 failing test (seats-only update produced two details) and fixed in `a326480`.
+- Manual smoke (compiled build, NODE_ENV=production, test DB, then truncated): create (code uppercased, +05:30 → UTC, "49.9" → "49.90"), duplicate 409, list, search, update, PUT seats 400, add-seats 120 → 150, user add-seats 403, delete 204, list empty, reuse deleted code 409.
 
 ## Tests (actual results, 2026-12-11, end of Phase 4)
 - Backend: **207/207 passing** (14 files; unit 70, integration 137). Coverage: 99.06 % lines, 98.01 % branches; every file in modules/auth and modules/users 100 % lines and branches. Uncovered: `consoleLogger` body, error-handler default branch (both Phase 3). Seed CLI excluded from coverage (tested end to end in a child process).
@@ -83,7 +103,10 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 | Rate-limit counters (`express-rate-limit` memory store) are per process and reset on restart. Correct for the single-deployable architecture; a shared store (e.g. Redis) would be needed for several instances. | **Accepted** limitation | — |
 | Behind a reverse proxy / hosting platform, Express `trust proxy` must be configured (exact hop count or proxy address, never blanket `true`) so `req.ip` is the client IP; otherwise all clients share one rate-limit counter. | **Required** | Phase 8 |
 | The frontend API client must read the `tb_csrf` cookie and send it as `X-CSRF-Token` on POST/PUT/DELETE; until then the SPA cannot call protected unsafe endpoints. | **Pending** | Phase 7 |
-| FR-AUTH-03/04 per-route 401/403 tests | Events in Phase 5, bookings in Phase 6 | 5, 6 |
+| FR-AUTH-03/04 per-route 401/403 tests | **Done for event routes** (Phase 5, table-driven); bookings pending | 6 |
+| Pagination / sorting from the Phase 5 prompt | **Intentionally not done** (AMB-20, developer decision 2026-12-11) | — |
+| `GET /api/events/:id` | **Deferred**; only if a Phase 7 page needs it | 7 |
+| Booking a deleted event → 404; "event removed" flag in My Bookings (FR-EVT-06 remainder) | **Pending** | 6 |
 
 ## Known Issues / notes
 - Port 5173 is currently used by another local project of the developer; our Vite config uses `strictPort`, so `npm run dev` fails clearly while that runs (use `npx vite --port 5174` temporarily; same-origin proxy is unaffected).
@@ -92,11 +115,12 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Phase 3 commits were created after review, in the order the work happened, with current timestamps (not backdated); Prettier formatting is folded into each file's first commit.
 
 ## Latest Git Commit
+Phase 5 starts at `6fb4c1e` and ends with `docs: record Phase 5 event management status` (see `git log`).
 Phase 4 ends with `docs: document authentication and record Phase 4 status` (see `git log`); Phase 4 starts at `87d4203`. Phase 3: `d212cee`…`6910a4f`. Phase 2: `b036852`.
 
 ## AI session preservation
 Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; current session `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl`. Copy unchanged to `prompts/sessions/` after the session ends. ChatGPT exports: developer provides.
 
 ## Next Recommended Task
-1. Developer reviews the Phase 4 commits.
-2. Phase 5 — Events (create, list, search, update, soft delete), using `authenticate` / `requireCsrf` / `requireRole('admin')` and adding the table-driven per-route 401/403 tests.
+1. Developer reviews the Phase 5 commits.
+2. Phase 6 — Booking: book (lock event → check deleted/started/seats via shared event errors → conditional decrement → price snapshot), my bookings (with event-removed flag), cancel (ADR-003 lock order event → booking); reuse `inTransaction`, `parseId`, `wholeNumber`, the inventory module for seat changes; add booking routes to the table-driven authorization test.

@@ -139,6 +139,7 @@ The trailer is added only to commits where Claude Code actually contributed. If 
 
 ### AMB-20 Pagination
 **Default.** Not implemented (YAGNI); a sensible result limit can be added later. The assignment says "a list of all upcoming events".
+**Confirmed (2026-12-11, Phase 5).** The Phase 5 prompt asked for pagination and sorting; the developer chose to keep this approved decision. List and search return every match, ordered by start time, then name, then id.
 
 ### AMB-21 PUT: full replace or partial
 **Default.** Accept any non-empty subset of editable fields (code, name, venue, category, startsAt, ticketPrice) and validate each provided field. Slightly less REST-pure than full replacement, but simpler for the admin form and for manual testing.

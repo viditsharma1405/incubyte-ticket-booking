@@ -174,6 +174,12 @@ Deleted events are never returned by event endpoints.
 
 ## 4. Events
 
+**Implemented in Phase 5** (`backend/src/modules/events`). Notes:
+- No pagination and no client-chosen sorting (AMB-20, confirmed 2026-12-11): list and search return every match, ordered by `startsAt`, then `name`, then `id`. There is no `GET /api/events/:id` (developer decision 2026-12-11: add it only if a frontend page needs it).
+- Search escapes the LIKE wildcards `%` and `_` (and `\`), because Prisma's `contains` doesn't. All queries are parameterised.
+- Update and delete are single conditional `UPDATE`s (`WHERE id = $1 AND deleted_at IS NULL [AND starts_at > now]`), so the deleted and started checks can't race with the write. If nothing matched, a lookup chooses between 404 and 409.
+- Validation (400) runs before any lookup; a malformed `:id` is a 404 before any query (ADR-013).
+
 All require a valid session (401 otherwise). Unsafe methods also require the CSRF token.
 
 ### 4. `GET /api/events` — FR-EVT-03
@@ -209,6 +215,8 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 - 200: `{ "data": Event }`.
 
 ### 7. `DELETE /api/events/:id` — FR-EVT-06
+
+**Events with bookings (Phase 5 review of the assignment).** The assignment only says "delete an event". It also requires every booking to be stored with its user, event and price, and only the owner may cancel a booking. A hard delete would either break the bookings' foreign key (`ON DELETE RESTRICT` makes it fail) or erase booking history. So deletion is a soft delete (AMB-07, ADR-006): the event row stays with `deleted_at` set, no booking is changed or cancelled, and owners can still cancel before the start time (Phase 6).
 - Role: admin. CSRF token required.
 - Soft delete; allowed for past and future events. **Existing bookings are not cancelled**: they stay `confirmed`, owners may cancel them before the start time, and seats return to the hidden event. The event's code stays reserved permanently.
 - 204.
@@ -217,6 +225,8 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 ---
 
 ## 5. Inventory
+
+**Implemented in Phase 5** (`backend/src/modules/inventory`): one transaction that locks the event row (`SELECT … FOR UPDATE`), sums its confirmed tickets, runs the pure `assertCanAddSeats` on the locked row, then runs `UPDATE … SET seats_available = seats_available + n`. "Total seats" is the computed capacity (ADR-004, Phase 5 confirmation). A concurrency test shows the lock keeps racing additions within `MAX_SEATS_PER_EVENT`; with the lock removed, the same test failed.
 
 ### 9. `POST /api/events/:id/add-seats` — FR-BKG-02
 - Role: admin. CSRF token required.
