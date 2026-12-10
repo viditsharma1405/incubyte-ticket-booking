@@ -165,9 +165,10 @@ flowchart TB
 
 ```
 backend/
-  prisma/ schema.prisma, migrations/, seed-admin.ts
+  prisma/ schema.prisma, migrations/
   src/
     server.ts                 # starts HTTP server (and serves the SPA build in production)
+    scripts/seed-admin.ts     # admin seed CLI (Phase 4: under src/ so it is type-checked and compiled)
     app.ts                    # createApp(deps)
     config/env.ts             # Zod-validated environment, including defensive limits
     shared/ db/ clock/ errors/ http/ money/
@@ -306,10 +307,10 @@ The limit is on the event's **total capacity** (available + confirmed), so cance
 | Passwords | bcrypt (`bcryptjs`) cost 12 (`BCRYPT_ROUNDS`, lowered only in tests). 8–72 chars. Never logged or returned. |
 | Login enumeration | Same 401 `INVALID_CREDENTIALS` for unknown email and wrong password; dummy hash compare for unknown emails. |
 | Logout | Clears `tb_session` and `tb_csrf`. The JWT stays cryptographically valid until expiry; with HttpOnly cookies it can't be read by scripts, and the 1-hour expiry bounds the risk. Server-side revocation is out of scope (documented trade-off). |
-| Admin creation | Only `prisma/seed-admin.ts` from `ADMIN_EMAIL` / `ADMIN_PASSWORD`; registration strips `role` (ADR-008). |
+| Admin creation | Only the seed script (`src/scripts/seed-admin.ts`, `npm run seed:admin`) from `ADMIN_EMAIL` / `ADMIN_PASSWORD`; registration strips `role` (ADR-008). |
 | Input validation | Zod on every body, path and query param; unknown fields stripped; body ≤ 10 kb; malformed JSON → 400. Defensive limits are configurable (ADR-015). |
 | SQL injection | Prisma parameterised queries; raw SQL only via tagged `$queryRaw` (parameterised). |
-| Rate limiting | `express-rate-limit`: auth routes 10 req/min/IP; all API 300 req/15 min/IP; configurable. |
+| Rate limiting | `express-rate-limit`: register + login together 10 req/min/IP (`AUTH_RATE_LIMIT_MAX`); all API 300 req/15 min/IP (`API_RATE_LIMIT_MAX`); in-memory, single process. |
 | Headers / CORS | `helmet` defaults. **No CORS middleware**: same-origin only, so browsers block cross-origin reads by default. |
 | Cookies in development | `COOKIE_SECURE=true` by default. Chrome and Firefox accept `Secure` cookies on `http://localhost`; `COOKIE_SECURE=false` is allowed only for local development and refused at startup when `NODE_ENV=production`. |
 | Errors | Central handler; unknown errors → 500 `INTERNAL_ERROR` without stack in production. |

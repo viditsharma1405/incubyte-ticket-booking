@@ -143,12 +143,12 @@ Planned test levels: **U** = unit (Vitest), **I** = API integration against a re
 
 | Req ID | Acceptance criterion | Module | Planned test cases | Status |
 |---|---|---|---|---|
-| FR-AUTH-01 | Valid registration returns 201 with user data (no password hash); duplicate email returns 409; invalid email or weak/missing password returns 400. | auth, users | I: register success; I: duplicate email 409; I: invalid payload 400; I: response never contains password/hash | Not started |
-| FR-AUTH-02 | Correct credentials return 200 and set the JWT in an HttpOnly session cookie (ADR-007); wrong password or unknown email return the same 401 message. | auth | I: login success sets session + CSRF cookies, no token in body; I: wrong password 401; I: unknown email 401 with identical message | Not started |
-| FR-AUTH-03 | Every event/booking endpoint returns 401 without a token, with a malformed token, with a bad signature, or with an expired token. | auth (middleware) | U: token verify valid/expired/tampered; I: each protected route × no token → 401 (table-driven) | Not started |
-| FR-AUTH-04 | Admin-only endpoints return 403 for a regular user and succeed for an admin. | auth (middleware) | I: POST/PUT/DELETE events, add-seats × user → 403; × admin → success | Not started |
-| FR-AUTH-05 | Registration ignores/rejects a `role` field; a newly registered user is always `USER`. Admin exists only via seed/provisioning. | auth, users | I: register with `role: "ADMIN"` → user is USER (or 400); U: seed creates admin from env | Not started |
-| FR-AUTH-06 | Stored password differs from plaintext and verifies with the hashing library. | auth | U/I: stored hash ≠ password and verifies | Not started |
+| FR-AUTH-01 | Valid registration returns 201 with user data (no password hash); duplicate email returns 409; invalid email or weak/missing password returns 400. | auth, users | I: register success; I: duplicate email 409; I: invalid payload 400; I: response never contains password/hash | Done (tests passing, Phase 4) |
+| FR-AUTH-02 | Correct credentials return 200 and set the JWT in an HttpOnly session cookie (ADR-007); wrong password or unknown email return the same 401 message. | auth | I: login success sets session + CSRF cookies, no token in body; I: wrong password 401; I: unknown email 401 with identical message | Done (tests passing, Phase 4) |
+| FR-AUTH-03 | Every event/booking endpoint returns 401 without a token, with a malformed token, with a bad signature, or with an expired token. | auth (middleware) | U: token verify valid/expired/tampered; I: each protected route × no token → 401 (table-driven) | In progress (middleware done and tested on /auth/me and probe routes; per-route tests come with the event/booking routes) |
+| FR-AUTH-04 | Admin-only endpoints return 403 for a regular user and succeed for an admin. | auth (middleware) | I: POST/PUT/DELETE events, add-seats × user → 403; × admin → success | In progress (requireRole done and tested on probe routes; per-route tests come with the admin routes) |
+| FR-AUTH-05 | Registration ignores/rejects a `role` field; a newly registered user is always `USER`. Admin exists only via seed/provisioning. | auth, users | I: register with `role: "ADMIN"` → user is USER (or 400); U: seed creates admin from env | Done (tests passing, Phase 4) |
+| FR-AUTH-06 | Stored password differs from plaintext and verifies with the hashing library. | auth | U/I: stored hash ≠ password and verifies | Done (tests passing, Phase 4) |
 
 ### 4.2 Events
 
@@ -195,22 +195,22 @@ Planned test levels: **U** = unit (Vitest), **I** = API integration against a re
 
 | Req ID | Acceptance criterion | Module | Planned check | Status |
 |---|---|---|---|---|
-| FR-PLT-01 | Backend runs as an Express + TypeScript server exposing the endpoints under `/api`. | backend | I: health/smoke test via Supertest | Not started |
+| FR-PLT-01 | Backend runs as an Express + TypeScript server exposing the endpoints under `/api`. | backend | I: health/smoke test via Supertest | Done (tests passing, Phase 3) |
 | FR-PLT-02 | Data persists in PostgreSQL across server restarts; tests run against a real PostgreSQL test database, not in-memory. | database | I: integration suite uses PostgreSQL; M: restart check | Not started |
 | FR-PLT-03 | Frontend is a React SPA styled with Tailwind; client-side routing without full page reloads. | frontend | C: router renders pages; M: review | Not started |
 | FR-FE-14 | Admin navigation and controls are absent for role USER. | fe: admin | C: role-based rendering | Not started |
 | FR-FE-15 | API error messages are shown to the user verbatim and accessibly. | fe: all | C: error banner shows server message | Not started |
 | NFR-04 | Same as FR-FE-13. | frontend | E: viewport tests | Not started |
-| NFR-05, NFR-06 | See FR-AUTH-03/04/06; JWT secret read from env; startup fails without it. | auth, config | U: config validation; I: auth tests | Not started |
+| NFR-05, NFR-06 | See FR-AUTH-03/04/06; JWT secret read from env; startup fails without it. | auth, config | U: config validation; I: auth tests | In progress (config and auth tests pass; per-route checks follow FR-AUTH-03/04) |
 | NFR-10, NFR-12 | See FR-BKG-08 and the concurrency row; forced failure mid-transaction leaves no partial state. | bookings | I: injected failure → rollback verified | Not started |
 | NFR-14 | Forms have labels; buttons are keyboard-operable. | frontend | C: queries by label/role (RTL) | Not started |
 | NFR-01 | Git history shows test commits preceding implementation commits for backend features. | process | M: `git log` review | Not started |
 | NFR-02 | Coverage report generated; backend service coverage ≥ target. | all | Vitest coverage report | Not started |
 | NFR-03, NFR-13 | Lint passes; modules separated into routes/controllers, services, repositories. | all | Lint/typecheck in CI script; M: review | Not started |
-| NFR-07 | Every endpoint validates input; malformed JSON → 400. | all | I: malformed JSON body → 400 | Not started |
-| NFR-08 | Exceeding the auth rate limit → 429. | auth | I: N+1 login attempts → 429 | Not started |
-| NFR-09 | Unexpected errors return a generic 500 body without stack trace when `NODE_ENV=production`. | http | I: forced error → 500 generic body | Not started |
-| NFR-11 | Constraints exist in migrations (unique code, FKs, check seats ≥ 0, check tickets ≥ 1, status enum). | database | I: direct DB insert violating each constraint fails | Not started |
+| NFR-07 | Every endpoint validates input; malformed JSON → 400. | all | I: malformed JSON body → 400 | In progress (auth endpoints done) |
+| NFR-08 | Exceeding the auth rate limit → 429. | auth | I: N+1 login attempts → 429 | Done (tests passing, Phase 4) |
+| NFR-09 | Unexpected errors return a generic 500 body without stack trace when `NODE_ENV=production`. | http | I: forced error → 500 generic body | Done (tests passing; the handler is generic in every environment) |
+| NFR-11 | Constraints exist in migrations (unique code, FKs, check seats ≥ 0, check tickets ≥ 1, status enum). | database | I: direct DB insert violating each constraint fails | Done (tests passing, Phase 3) |
 | PRC-01…03 | Frequent commits; AI trailer on each AI-assisted commit with two blank lines before it. | process | M: `git log --format=%B` review | Not started |
 | PRC-04…08 | README has explanation, setup (backend + frontend), screenshots, `## My AI Usage`, test report. | docs | M: checklist in Phase 9 | Not started |
 | PRC-09 | `prompts/sessions/` contains the unedited export of every Claude Code and ChatGPT session used; only credentials, personal data and local paths redacted. | process | M: session checklist in Phase 9 | In progress (folders created; exports pending) |

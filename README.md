@@ -42,12 +42,28 @@ screenshots/ Application screenshots (added at the end)
 
 ```bash
 cd backend
-cp .env.example .env          # then replace every placeholder password in .env
+cp .env.example .env          # then replace every placeholder (passwords, JWT_SECRET, CSRF_SECRET)
 npm install                   # also generates the Prisma client
 npm run db:up                 # starts PostgreSQL 16 on localhost:5433 (creates the dev and _test databases)
 npm run db:migrate:deploy     # applies the migrations to the development database
+npm run seed:admin            # creates the admin from ADMIN_EMAIL / ADMIN_PASSWORD (see below)
 npm run dev                   # API on http://localhost:3000
 ```
+
+Generate the two secrets with `openssl rand -base64 48` (each at least 32 characters; they must
+differ). The app refuses to start with a missing or weak secret, and names the variable without
+showing its value.
+
+**Admin account.** Public registration always creates normal users. The only way to get an admin is
+the seed script: set `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12+ characters) and optionally `ADMIN_NAME` in
+`backend/.env` (or in the shell for one run), then run `npm run seed:admin`. It is safe to run
+repeatedly: it creates the admin, promotes an existing account with that email (and replaces its
+password), updates the password, or changes nothing. It never prints the password.
+
+**Authentication.** Login sets the JWT in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie and a
+CSRF token in a readable `tb_csrf` cookie; every authenticated POST/PUT/DELETE must echo that token
+in the `X-CSRF-Token` header. See [docs/authentication.md](docs/authentication.md) for the
+complete flow and curl examples.
 
 Check it: `curl http://localhost:3000/api/health` → `{"data":{"status":"ok"}}`.
 
@@ -80,6 +96,7 @@ The Vite dev server proxies `/api` to the backend on port 3000, so the browser s
 | `npm run db:up` / `npm run db:down` | Start / stop the PostgreSQL container |
 | `npm run db:migrate` | Create and apply a migration in development |
 | `npm run db:migrate:deploy` / `npm run db:migrate:status` | Apply pending migrations / show status |
+| `npm run seed:admin` | Create or update the admin from environment variables (compiled: `seed:admin:prod`) |
 
 | Frontend (`cd frontend`) | |
 |---|---|

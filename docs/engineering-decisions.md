@@ -87,6 +87,7 @@ Status: **all ADRs Accepted** — Phase 2 reviewed and approved by the developer
 
 ## ADR-008 Admin provisioning by seed script — Accepted
 **Decision.** `prisma/seed-admin.ts` upserts an admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (≥ 12 chars) / optional `ADMIN_NAME`. Registration always creates `user`. No credentials in code or Git.
+**Implementation note (Phase 4, decision unchanged).** The script is `src/scripts/seed-admin.ts` (`npm run seed:admin`; compiled: `npm run seed:admin:prod`) so it is type-checked, linted and built with the app. "Upsert" is defined as: no account → create admin; normal user with that email → promote **and replace the password** (whoever registered the email first loses access); admin with another password → set the configured password; otherwise no change. It never prints the password.
 
 ## ADR-009 Response envelope; 409 for state conflicts — Accepted
 **Decision.** `{ data }` / `{ error: { code, message, details? } }`; codes per `api-design.md` §1.2; conflicts with current state → 409. Typed domain errors mapped by one error-handling middleware (also Zod errors, `P2002`, body-parser errors, CSRF failures, unknown → 500 without stack in production).

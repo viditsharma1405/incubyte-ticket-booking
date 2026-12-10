@@ -77,7 +77,7 @@ Error:
 | `tb_session` | JWT (`sub`, `role`, `jti`, `exp`) | `HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=3600` | No |
 | `tb_csrf` | `<random>.<HMAC(CSRF_SECRET, random + jti)>` | `Secure; SameSite=Strict; Path=/; Max-Age=3600` | Yes (by design) |
 
-- **Set** by `POST /api/auth/login`. `GET /api/auth/me` re-issues `tb_csrf` if it's missing for a valid session. **Cleared** by `POST /api/auth/logout` (both cookies, `Max-Age=0`).
+- **Set** by `POST /api/auth/login`. `GET /api/auth/me` re-issues `tb_csrf` if it's missing or not valid for the current session (e.g. left over from an earlier session). **Cleared** by `POST /api/auth/logout` (both cookies, `Max-Age=0`, on the same paths they were set on).
 - **Authenticated state-changing requests** (POST/PUT/DELETE except register/login/logout) must send `X-CSRF-Token: <value of tb_csrf>`. The server checks: header present; header equals cookie (`crypto.timingSafeEqual`); and `HMAC-SHA256(CSRF_SECRET, r + "." + jti)` recomputed with the `jti` of the session that `authenticate` just verified matches the token's signature (constant-time). A missing, mismatched, forged or other-session token → 403 `CSRF_REJECTED`, state unchanged.
 - **Origin check** on every POST/PUT/PATCH/DELETE (including register, login, logout): if an `Origin` header is present and not exactly equal to `APP_ORIGIN` (the configured frontend origin, required and validated at startup) → 403 `CSRF_REJECTED`. Requests without `Origin` (non-browser clients such as curl) pass this layer; they can't carry a victim's cookies cross-site anyway.
 - **GET requests never change state**, so they need no CSRF token.
@@ -92,7 +92,17 @@ UUIDs. A non-UUID returns the resource's 404 code (ADR-013).
 - Counts (`tickets`, `seats`, `seatsAvailable`): JSON integers only (AMB-11).
 - Request dates: ISO 8601 date-time **with** offset or `Z` (AMB-10).
 
-### 1.6 Configurable defensive limits (ADR-015)
+### 1.6 Rate limits (implemented in Phase 4)
+Per client IP, in memory (one process), with draft-8 `RateLimit` / `RateLimit-Policy` headers and `Retry-After` on 429:
+
+| Limiter | Applies to | Default | Setting |
+|---|---|---|---|
+| API | every `/api` request | 300 per 15 minutes | `API_RATE_LIMIT_MAX` |
+| Credentials | `POST /api/auth/register` and `POST /api/auth/login`, counted together | 10 per minute | `AUTH_RATE_LIMIT_MAX` |
+
+Behind a reverse proxy, Express's `trust proxy` must be set so the limit applies to the client's IP (Phase 8, deployment).
+
+### 1.7 Configurable defensive limits (ADR-015)
 These are **not assessment requirements**. They're configurable input-sanity limits whose maximum allowed values match database CHECK ceilings, so configuration can never conflict with the database.
 
 | Setting | Default | Allowed config range | Effect |
@@ -140,13 +150,13 @@ Deleted events are never returned by event endpoints.
 
 ### 1. `POST /api/auth/register` — FR-AUTH-01, FR-AUTH-05
 - Auth: none. Origin check. Rate limit: auth limiter.
-- Body: `name` (string, trimmed, 1–100), `email` (valid, ≤ 254, trimmed, lowercased), `password` (8–72 chars). Unknown fields, including `role`, are stripped; the user is always `role: "user"`.
+- Body: `name` (string, trimmed, 1–100), `email` (valid, ≤ 254, trimmed, lowercased), `password` (at least 8 characters and at most 72 **bytes** in UTF-8: bcrypt ignores everything after 72 bytes, EC-AUTH-06). Unknown fields, including `role`, are stripped; the user is always `role: "user"`.
 - 201: `{ "data": { "user": User } }`. Sets no cookies; the frontend logs in next.
 - Errors: 400 `VALIDATION_ERROR`/`INVALID_JSON`, 403 `CSRF_REJECTED` (bad Origin), 409 `EMAIL_TAKEN`, 429.
 
 ### 2. `POST /api/auth/login` — FR-AUTH-02, FR-AUTH-03
 - Auth: none. Origin check. Rate limit: auth limiter.
-- Body: `email`, `password` (1–72).
+- Body: `email` (same normalisation as register), `password` (1 character to 72 bytes).
 - 200: `{ "data": { "user": User, "expiresAt": "ISO" } }` and `Set-Cookie: tb_session=…`, `Set-Cookie: tb_csrf=…`. **No token in the body.**
 - Errors: 400, 401 `INVALID_CREDENTIALS`, 403 `CSRF_REJECTED` (bad Origin), 429.
 

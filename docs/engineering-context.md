@@ -4,13 +4,14 @@
 Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (authoritative). Project rules: `CLAUDE.md`.
 
 ## Current Status
-- Current phase: **Phase 3 — Project Foundation: complete and committed (20 commits, 2026-12-11), awaiting developer review**
-- Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted)
-- Next phase: Phase 4 — Authentication (`prompts/phase-prompts/phase-04-auth.md`), only after Phase 3 approval
+- Current phase: **Phase 4 — Authentication & authorization: complete and committed (2026-12-11), awaiting developer review**
+- Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11)
+- Next phase: Phase 5 — Events (`prompts/phase-prompts/phase-05-events.md`), only after Phase 4 approval
 
 ## Documents
 - Phase 1 (approved): `requirements.md` (+ traceability matrix), `business-rules.md`, `edge-cases.md`, `assumptions.md`
 - Phase 2 (approved): `architecture.md`, `database-design.md`, `api-design.md`, `testing-strategy.md`, `engineering-decisions.md` (ADR-001…015, all Accepted)
+- Phase 4: `authentication.md` (flow, cookies, middleware order, seed, curl, test map); `api-design.md` §1.6 rate limits added (old §1.6 is now §1.7); ADR-008 implementation note; requirements matrix statuses updated (also Phase 3 rows FR-PLT-01, NFR-11)
 
 ## Approved decisions
 - Phase 1: AMB-01 all event endpoints need a session; AMB-02 admin via seed script from env; AMB-07 soft delete; AMB-17 trailer `Co-authored-by: Claude Code <AI@users.noreply.github.com>` after two blank lines (`git commit --cleanup=verbatim`); AMB-22 `prompts/phase-prompts/` + `prompts/sessions/`.
@@ -29,7 +30,7 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Technology Stack (installed in Phase 3; exact versions pinned in package.json)
 - Backend: Node ≥ 22.12 (dev: 25.2), TypeScript 6.0.3 (not 7: typescript-eslint 8.75 supports < 6.1), Express 5.3.0, Zod 4.6.7, Prisma 7.10.1 + @prisma/adapter-pg + pg 8.23.1 (Prisma 7 requires a driver adapter), helmet 9.0.0. Dev: tsx, Vitest 5.1.2, Supertest 7.3.2, ESLint 10.16 + typescript-eslint 8.75, Prettier 3.10.2.
-- Not yet installed (added in their phases): jsonwebtoken, bcryptjs, cookie-parser, express-rate-limit.
+- Phase 4 added (exact pins): jsonwebtoken 9.0.3, bcryptjs 3.0.3, cookie-parser 1.4.7, express-rate-limit 8.7.6; dev: @types/jsonwebtoken, @types/cookie-parser.
 - npm `overrides`: `effect` 3.22.6 (fixes high-severity ReDoS advisory in Prisma CLI dependency, dev-only). `npm audit`: 0 vulnerabilities in both packages.
 - Prisma CLI `latest` tag is an RC (8.0.0-rc.42) — deliberately pinned to stable 7.10.1.
 - Database: PostgreSQL 16.16 (postgres:16-alpine) via `backend/docker-compose.yml`, bound to 127.0.0.1:5433; init script creates `<POSTGRES_DB>_test`.
@@ -44,14 +45,29 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 ## Key Business Invariants
 Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking of started or deleted events; price snapshot; atomic book/cancel/add-seats; no overselling; owner-only cancel before start, exactly once; capacity (seats + Σ confirmed) changes only via add-seats and stays ≤ MAX_SEATS_PER_EVENT.
 
-## Implemented (Phase 3 foundation, no business logic)
+## Implemented in Phase 4 (auth, users)
+- Config (`config/env.ts`): JWT_SECRET, CSRF_SECRET (≥ 32, must differ), APP_ORIGIN (exact http(s) origin), COOKIE_SECURE (default true; false refused in production), BCRYPT_ROUNDS (4–15, default 12), AUTH_RATE_LIMIT_MAX (10/min), API_RATE_LIMIT_MAX (300/15 min). `parseConfig` shared helper.
+- `createApp({ db, config, clock?, logger? })`; middleware order: helmet → API rate limit → origin check → json → cookie-parser → routes.
+- auth module: `password-hasher` (bcryptjs, dummy-hash compare for unknown users), `session-token` (HS256 pinned, 1 h from injected clock, null on any invalid token), `csrf-token` (r.HMAC bound to jti, timingSafeEqual), `auth.service` (register always role user; P2002 → 409 EMAIL_TAKEN; login → 401 INVALID_CREDENTIALS identical for unknown email/wrong password), `auth.cookies`, `auth.middleware` (`createAuthMiddleware` → authenticate [reloads user from DB every request], requireCsrf, requireRole; caller stored in a WeakMap, read with `currentAuth(req)`), routes register/login/me/logout.
+- users module: repository (explicit column selection; create/findByEmail/findById/update), `toUserDto` (no hash), `ensureAdmin` + `parseAdminSeedEnv`; CLI `src/scripts/seed-admin.ts` (`npm run seed:admin`, `seed:admin:prod`).
+- shared: `clock/clock.ts` (Clock, systemClock), `http/validation.ts` (`parseInput` → 400 VALIDATION_ERROR with field details), `http/origin-check.ts`, `http/rate-limit.ts`, `db/errors.ts` (isUniqueViolation), `errors/csrfRejected()`.
+- How later phases protect routes: `authenticate` → `requireCsrf` (POST/PUT/DELETE) → `requireRole('admin')` from `createAuthMiddleware` (already constructed in `createApp`; pass it to the new routers).
+- Test helpers: `tests/helpers/app.ts` (createTestApp, testConfig, createSettableClock), `auth.ts` (createUser, loginAs → explicit Cookie + X-CSRF-Token headers), `cookies.ts` (setCookies), `http.ts` (expectError, detailFields).
+
+## Implemented in Phase 3 (foundation)
 - Backend: `createApp(deps)` (helmet, JSON 10 kb, no CORS) / `server.ts` (env load via `process.loadEnvFile`, graceful shutdown); `config/env.ts` (Zod: NODE_ENV, PORT, DATABASE_URL); `shared/errors/AppError`; `shared/http/error-handler` (envelope; INVALID_JSON, PAYLOAD_TOO_LARGE, ROUTE_NOT_FOUND, generic 500); `shared/db/prisma.ts` (createPrismaClient with PrismaPg); `shared/health` (`GET /api/health` → 200 / 503 SERVICE_UNAVAILABLE); `shared/logger`.
 - Module folders auth/users/events/inventory/bookings and shared/clock, shared/money exist as empty placeholders (.gitkeep). ESLint `no-restricted-imports` regex enforces imports via other modules' `index.js` (verified with a temporary violation).
 - Prisma: schema (users, events, bookings, 3 enums), migration `20261210182618_init` incl. hand-written CHECK constraints; partial indexes via preview feature `partialIndexes` (so Prisma won't drop them; drift check produced an empty migration). Generated client in `backend/src/generated/prisma` (gitignored, `postinstall` regenerates).
 - Frontend: app shell (AppLayout, HomePage placeholder, NotFoundPage, ApiStatus indicator), `api/client.ts` (same-origin fetch, envelope → data / ApiError incl. NETWORK_ERROR, UNEXPECTED_RESPONSE), `routes.tsx` shared by browser and memory routers; Vite proxy `/api` → `API_PROXY_TARGET` (default http://localhost:3000), port 5173 strict.
 - README: initial setup and scripts; initial `## My AI Usage` section.
 
-## Tests (actual results, 2026-12-11)
+## Tests (actual results, 2026-12-11, end of Phase 4)
+- Backend: **207/207 passing** (14 files; unit 70, integration 137). Coverage: 99.06 % lines, 98.01 % branches; every file in modules/auth and modules/users 100 % lines and branches. Uncovered: `consoleLogger` body, error-handler default branch (both Phase 3). Seed CLI excluded from coverage (tested end to end in a child process).
+- Frontend: 10/10 (unchanged in Phase 4). Typecheck, lint, Prettier, build pass in both packages; `npm audit` 0 vulnerabilities in both.
+- Phase 4 TDD cycles (red commit → green commit): config, password hashing, session tokens, CSRF tokens, registration, login/cookies, me/logout, Origin check, CSRF/role middleware, rate limiting, admin seed. Test corrections made during GREEN are stated in the commit messages (rate-limit policy header).
+- Manual smoke (compiled build, NODE_ENV=production, test DB): seed created then unchanged; register with role admin → user; cross-site register 403; login cookies with exact attributes; /me with cookie jar 200; logout expires both; 8th of the 10-per-minute credential requests → 429 after earlier ones.
+
+## Tests at the end of Phase 3
 - Backend: 45/45 passing — unit 15 (env 11, error handler 4), integration 30 (app/HTTP 7, schema & constraints 23). Coverage: 95.7 % lines, 90.5 % branches.
 - Frontend: 10/10 passing (API client 7, app shell 3). Coverage: 97.6 % lines.
 - Typecheck, lint, Prettier, production build: pass in both packages. `prisma migrate status`: up to date.
@@ -60,17 +76,18 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - TDD cycles run (RED confirmed before GREEN): env config; HTTP foundation; schema constraints (backend); API client; app shell (frontend). Each red/green commit was re-verified in a clean worktree of that commit.
 
 ## Known Issues / notes
+- Security considerations carried forward: logout does not revoke the JWT server-side (≤ 1 h, accepted in ADR-007); rate-limit counters are in memory per process; behind a reverse proxy `trust proxy` must be configured (Phase 8); the frontend must still send `X-CSRF-Token` (Phase 7); FR-AUTH-03/04 per-route 401/403 tests follow when event and booking routes exist (Phases 5–6).
 - Port 5173 is currently used by another local project of the developer; our Vite config uses `strictPort`, so `npm run dev` fails clearly while that runs (use `npx vite --port 5174` temporarily; same-origin proxy is unaffected).
 - `partialIndexes` is a Prisma preview feature (documented in schema.prisma).
 - One test expectation was corrected during GREEN: a 31-char event code is rejected by the varchar(30) length (SQLSTATE 22001) before the CHECK (commit `fcea514`).
 - Phase 3 commits were created after review, in the order the work happened, with current timestamps (not backdated); Prettier formatting is folded into each file's first commit.
 
 ## Latest Git Commit
-Phase 3 ends with `docs: record Phase 3 foundation status in engineering context` (see `git log`); Phase 3 starts at `d212cee`. Phase 2: `b036852`.
+Phase 4 ends with `docs: document authentication and record Phase 4 status` (see `git log`); Phase 4 starts at `87d4203`. Phase 3: `d212cee`…`6910a4f`. Phase 2: `b036852`.
 
 ## AI session preservation
 Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; current session `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl`. Copy unchanged to `prompts/sessions/` after the session ends. ChatGPT exports: developer provides.
 
 ## Next Recommended Task
-1. Developer reviews the Phase 3 commits.
-2. Phase 4 — Authentication (register, login, me, logout, cookies, CSRF, rate limiting, admin seed).
+1. Developer reviews the Phase 4 commits.
+2. Phase 5 — Events (create, list, search, update, soft delete), using `authenticate` / `requireCsrf` / `requireRole('admin')` and adding the table-driven per-route 401/403 tests.
