@@ -4,8 +4,9 @@
 Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (authoritative). Project rules: `CLAUDE.md`.
 
 ## Current Status
-- Current phase: **Phase 4 — Authentication & authorization: complete and committed (2026-12-11), awaiting developer review**
-- Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11)
+- Current phase: **Phase 4 — Authentication & authorization: approved 2026-12-11**
+- Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11)
+- Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`
 - Next phase: Phase 5 — Events (`prompts/phase-prompts/phase-05-events.md`), only after Phase 4 approval
 
 ## Documents
@@ -75,8 +76,16 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Manual smoke: compiled server `/api/health` 200; invalid DATABASE_URL → exit 1 without echoing values; backend + Vite together → `/api/health` 200 through the proxy.
 - TDD cycles run (RED confirmed before GREEN): env config; HTTP foundation; schema constraints (backend); API client; app shell (frontend). Each red/green commit was re-verified in a clean worktree of that commit.
 
+## Accepted limitations and deferred work (recorded at Phase 4 review, 2026-12-11)
+| Item | Status | Owner phase |
+|---|---|---|
+| Logout clears both cookies but does not revoke the JWT server-side; a token copied before logout stays valid until expiry (≤ 1 h). HttpOnly prevents scripts from copying it. | **Accepted** (ADR-007); no denylist / token version | — |
+| Rate-limit counters (`express-rate-limit` memory store) are per process and reset on restart. Correct for the single-deployable architecture; a shared store (e.g. Redis) would be needed for several instances. | **Accepted** limitation | — |
+| Behind a reverse proxy / hosting platform, Express `trust proxy` must be configured (exact hop count or proxy address, never blanket `true`) so `req.ip` is the client IP; otherwise all clients share one rate-limit counter. | **Required** | Phase 8 |
+| The frontend API client must read the `tb_csrf` cookie and send it as `X-CSRF-Token` on POST/PUT/DELETE; until then the SPA cannot call protected unsafe endpoints. | **Pending** | Phase 7 |
+| FR-AUTH-03/04 per-route 401/403 tests | Events in Phase 5, bookings in Phase 6 | 5, 6 |
+
 ## Known Issues / notes
-- Security considerations carried forward: logout does not revoke the JWT server-side (≤ 1 h, accepted in ADR-007); rate-limit counters are in memory per process; behind a reverse proxy `trust proxy` must be configured (Phase 8); the frontend must still send `X-CSRF-Token` (Phase 7); FR-AUTH-03/04 per-route 401/403 tests follow when event and booking routes exist (Phases 5–6).
 - Port 5173 is currently used by another local project of the developer; our Vite config uses `strictPort`, so `npm run dev` fails clearly while that runs (use `npx vite --port 5174` temporarily; same-origin proxy is unaffected).
 - `partialIndexes` is a Prisma preview feature (documented in schema.prisma).
 - One test expectation was corrected during GREEN: a 31-char event code is rejected by the varchar(30) length (SQLSTATE 22001) before the CHECK (commit `fcea514`).

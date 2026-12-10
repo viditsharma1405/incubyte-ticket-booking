@@ -74,7 +74,12 @@ curl -s -b jar -X POST $B/auth/logout
 
 - Logout clears the cookies but does not revoke the JWT server-side; a copied token stays valid until
   it expires (≤ 1 h). HttpOnly makes copying it from the page impossible for scripts.
-- Rate-limit counters are in memory: they reset on restart and are per process.
+- Rate-limit counters are in memory: they reset on restart and are per process (accepted for one
+  deployable).
+- Behind a reverse proxy, Express `trust proxy` must be configured so `req.ip` is the client's
+  address; otherwise every client shares one rate-limit counter. Required for deployment (Phase 8).
+- Pending (Phase 7): the frontend API client must send the `tb_csrf` value as `X-CSRF-Token` on
+  POST/PUT/DELETE.
 
 ## Tests
 
