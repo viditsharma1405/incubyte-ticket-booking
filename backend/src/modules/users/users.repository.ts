@@ -22,6 +22,10 @@ export interface UsersRepository {
   create(user: NewUser): Promise<UserRecord>;
   findByEmail(email: string): Promise<UserRecord | null>;
   findById(id: string): Promise<UserRecord | null>;
+  update(
+    id: string,
+    changes: Partial<Pick<UserRecord, 'role' | 'passwordHash'>>,
+  ): Promise<UserRecord>;
 }
 
 const columns = {
@@ -38,5 +42,6 @@ export function createUsersRepository(db: Database): UsersRepository {
     create: (user) => db.user.create({ data: user, select: columns }),
     findByEmail: (email) => db.user.findUnique({ where: { email }, select: columns }),
     findById: (id) => db.user.findUnique({ where: { id }, select: columns }),
+    update: (id, changes) => db.user.update({ where: { id }, data: changes, select: columns }),
   };
 }

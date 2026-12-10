@@ -61,7 +61,15 @@ export class ConfigError extends Error {
 }
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
-  const result = envSchema.safeParse(source);
+  return parseConfig(envSchema, source);
+}
+
+/** Validates configuration; the error lists variable names only, never their values. */
+export function parseConfig<Schema extends z.ZodType>(
+  schema: Schema,
+  source: Record<string, string | undefined>,
+): z.output<Schema> {
+  const result = schema.safeParse(source);
   if (!result.success) {
     const problems = result.error.issues.map(
       (issue) =>
