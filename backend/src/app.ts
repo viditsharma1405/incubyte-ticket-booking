@@ -16,6 +16,7 @@ import type { Database } from './shared/db/prisma.js';
 import { createHealthRouter } from './shared/health/health.routes.js';
 import { createErrorHandler, notFoundHandler } from './shared/http/error-handler.js';
 import { createOriginCheck } from './shared/http/origin-check.js';
+import { createRateLimiter } from './shared/http/rate-limit.js';
 import { consoleLogger, type Logger } from './shared/logger.js';
 
 export interface AppDependencies {
@@ -45,6 +46,7 @@ export function createApp({
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
+  app.use('/api', createRateLimiter({ windowMs: 15 * 60_000, limit: config.API_RATE_LIMIT_MAX }));
   // First check of every request (api-design 1.2): cheap, and it needs no body or session.
   app.use(createOriginCheck(config.APP_ORIGIN));
   app.use(express.json({ limit: '10kb' }));
@@ -53,7 +55,17 @@ export function createApp({
   app.use('/api', createHealthRouter(db, logger));
   app.use(
     '/api/auth',
-    createAuthRouter({ auth, csrf, authenticate, secureCookies: config.COOKIE_SECURE }),
+    createAuthRouter({
+      auth,
+      csrf,
+      authenticate,
+      // Shared by register and login: slows down password guessing and mass sign-ups.
+      credentialsLimiter: createRateLimiter({
+        windowMs: 60_000,
+        limit: config.AUTH_RATE_LIMIT_MAX,
+      }),
+      secureCookies: config.COOKIE_SECURE,
+    }),
   );
   // Events, inventory and bookings are mounted here in later phases.
 

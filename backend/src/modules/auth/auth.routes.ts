@@ -16,22 +16,24 @@ export function createAuthRouter({
   auth,
   csrf,
   authenticate,
+  credentialsLimiter,
   secureCookies,
 }: {
   auth: AuthService;
   csrf: CsrfTokens;
   authenticate: RequestHandler;
+  credentialsLimiter: RequestHandler;
   secureCookies: boolean;
 }): Router {
   const router = Router();
 
-  router.post('/register', async (req, res) => {
+  router.post('/register', credentialsLimiter, async (req, res) => {
     const input = parseInput(registerSchema, req.body);
     const user = await auth.register(input);
     res.status(201).json({ data: { user: toUserDto(user) } });
   });
 
-  router.post('/login', async (req, res) => {
+  router.post('/login', credentialsLimiter, async (req, res) => {
     const input = parseInput(loginSchema, req.body);
     const result = await auth.login(input);
     setSessionCookies(res, result, secureCookies);

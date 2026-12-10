@@ -52,7 +52,8 @@ describe('auth rate limit (EC-AUTH-13)', () => {
   it('uses a one-minute window and announces the policy', async () => {
     const res = await request(authLimitedApp()).post('/api/auth/login').send(credentials);
 
-    expect(res.headers['ratelimit-policy']).toMatch(/^"?[^;]*"?;?\s*q=3;\s*w=60/);
+    // Both the API policy and the auth policy apply, so both are listed.
+    expect(res.headers['ratelimit-policy']).toMatch(/q=3; w=60\b/);
   });
 
   it('does not limit logout, current-user or health requests', async () => {
