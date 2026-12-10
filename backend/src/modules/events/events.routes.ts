@@ -1,10 +1,11 @@
 import { Router } from 'express';
+import { eventNotFound } from '../../shared/errors/event-errors.js';
 import { parseId } from '../../shared/http/ids.js';
 import { parseInput } from '../../shared/http/validation.js';
 import type { AuthMiddleware } from '../auth/index.js';
 import { toEventDto } from './events.mapper.js';
 import { createEventSchema, searchEventsSchema, updateEventSchema } from './events.schemas.js';
-import { eventNotFound, type EventsService } from './events.service.js';
+import type { EventsService } from './events.service.js';
 
 export function createEventsRouter({
   events,

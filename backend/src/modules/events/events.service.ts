@@ -1,6 +1,7 @@
 import type { Clock } from '../../shared/clock/clock.js';
 import { isRecordNotFound, isUniqueViolation } from '../../shared/db/errors.js';
 import { AppError } from '../../shared/errors/app-error.js';
+import { eventNotFound, eventStarted } from '../../shared/errors/event-errors.js';
 import { fieldError } from '../../shared/http/validation.js';
 import type { EventRecord, EventsRepository } from './events.repository.js';
 import type { CreateEventInput, SearchEventsQuery, UpdateEventInput } from './events.schemas.js';
@@ -12,10 +13,6 @@ export interface EventsService {
   update(id: string, changes: UpdateEventInput): Promise<EventRecord>;
   remove(id: string): Promise<void>;
 }
-
-export const eventNotFound = () => new AppError(404, 'EVENT_NOT_FOUND', 'Event not found.');
-export const eventStarted = () =>
-  new AppError(409, 'EVENT_STARTED', 'The event has already started and can no longer be changed.');
 
 function codeTaken(code: string): AppError {
   return new AppError(
@@ -64,7 +61,7 @@ export function createEventsService({
         if (!isRecordNotFound(error)) throw error;
         const current = await events.findById(id);
         if (!current || current.deletedAt) throw eventNotFound();
-        throw eventStarted();
+        throw eventStarted('it can no longer be changed');
       }
     },
 
