@@ -29,3 +29,9 @@ export function onlyFieldErrors(error: unknown, fields: readonly string[]): bool
     error.details!.every((detail) => fields.includes(detail.field))
   );
 }
+
+/** Like errorMessage, but lists validation details ("Max price must not be below minPrice"). */
+export function detailedErrorMessage(error: unknown): string {
+  const details = Object.values(fieldErrors(error));
+  return details.length > 0 ? details.join('. ') : errorMessage(error);
+}
