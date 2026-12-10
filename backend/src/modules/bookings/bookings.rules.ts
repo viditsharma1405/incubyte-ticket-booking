@@ -4,6 +4,8 @@ import { eventNotFound, eventStarted } from '../../shared/errors/event-errors.js
 type BookingStatus = 'confirmed' | 'cancelled';
 
 export const bookingNotFound = () => new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found.');
+export const bookingAlreadyCancelled = () =>
+  new AppError(409, 'BOOKING_ALREADY_CANCELLED', 'This booking has already been cancelled.');
 
 function insufficientSeats(seatsAvailable: number): AppError {
   const message =
@@ -54,13 +56,7 @@ export function assertCanCancel({
   if (booking.userId !== userId) {
     throw new AppError(403, 'NOT_BOOKING_OWNER', 'You can only cancel your own bookings.');
   }
-  if (booking.status !== 'confirmed') {
-    throw new AppError(
-      409,
-      'BOOKING_ALREADY_CANCELLED',
-      'This booking has already been cancelled.',
-    );
-  }
+  if (booking.status !== 'confirmed') throw bookingAlreadyCancelled();
   if (event.startsAt <= now) throw eventStarted('the booking can no longer be cancelled');
 }
 

@@ -4,12 +4,18 @@ import { inTransaction } from '../../shared/db/transaction.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import type { InventoryRepository } from '../inventory/index.js';
 import type { BookingRecord, BookingsRepository } from './bookings.repository.js';
-import { assertCanBook } from './bookings.rules.js';
+import {
+  assertCanBook,
+  assertCanCancel,
+  bookingAlreadyCancelled,
+  bookingNotFound,
+} from './bookings.rules.js';
 
 export interface BookingsService {
   book(userId: string, eventId: string, tickets: number): Promise<BookingRecord>;
   /** The user's bookings, both statuses, removed events included, newest first. */
   listMine(userId: string): Promise<BookingRecord[]>;
+  cancel(userId: string, bookingId: string): Promise<BookingRecord>;
 }
 
 export function createBookingsService({
@@ -51,5 +57,25 @@ export function createBookingsService({
       }),
 
     listMine: (userId) => bookings.listForUser(userId),
+
+    // database-design 6.3 / ADR-003: lock event, then booking; revalidate; conditional cancel;
+    // only then return the seats. One transaction, so neither write can happen alone.
+    async cancel(userId, bookingId) {
+      const eventId = await bookings.findEventId(bookingId);
+      if (!eventId) throw bookingNotFound();
+      return inTransaction(db, async (tx) => {
+        const event = await inventory.lockEvent(tx, eventId);
+        const booking = await bookings.lockBooking(tx, bookingId);
+        const now = clock.now();
+        // The FK (ON DELETE RESTRICT) keeps the event row; a missing one is treated like no booking.
+        if (!event) throw bookingNotFound();
+        assertCanCancel({ booking, event, userId, now });
+        const cancelled = await bookings.markCancelled(tx, bookingId, now);
+        // Unreachable while the booking row is locked; kept so seats can never return twice.
+        if (!cancelled) throw bookingAlreadyCancelled();
+        await inventory.returnSeats(tx, eventId, cancelled.tickets);
+        return cancelled;
+      });
+    },
   };
 }
