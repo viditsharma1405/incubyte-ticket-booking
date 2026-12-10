@@ -12,10 +12,7 @@ import {
 } from './events';
 import { getCurrentSession, login, logout, register } from './auth';
 
-vi.mock('./client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./client')>()),
-  apiRequest: vi.fn(),
-}));
+vi.mock('./client', () => ({ apiRequest: vi.fn() }));
 
 const request = vi.mocked(apiRequest);
 
