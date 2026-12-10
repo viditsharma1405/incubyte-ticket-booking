@@ -2,10 +2,90 @@
 // CHECK constraints are added in migration SQL because Prisma cannot express them.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  // Lets Prisma manage the partial indexes on events, so later migrations never drop them.
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+enum UserRole {
+  user
+  admin
+
+  @@map("user_role")
+}
+
+enum EventCategory {
+  concert
+  conference
+  sports
+  theatre
+
+  @@map("event_category")
+}
+
+enum BookingStatus {
+  confirmed
+  cancelled
+
+  @@map("booking_status")
+}
+
+model User {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name         String    @db.VarChar(100)
+  /// Stored lowercased (CHECK users_email_lowercase_chk).
+  email        String    @unique(map: "users_email_key") @db.VarChar(254)
+  passwordHash String    @map("password_hash")
+  role         UserRole  @default(user)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  bookings     Booking[]
+
+  @@map("users")
+}
+
+model Event {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Uppercase; unique across ALL events, including soft-deleted ones (ADR-006).
+  code           String        @unique(map: "events_code_key") @db.VarChar(30)
+  name           String        @db.VarChar(150)
+  venue          String        @db.VarChar(150)
+  category       EventCategory
+  startsAt       DateTime      @map("starts_at") @db.Timestamptz(3)
+  ticketPrice    Decimal       @map("ticket_price") @db.Decimal(10, 2)
+  /// Changed only by the inventory module after creation (ADR-004).
+  seatsAvailable Int           @map("seats_available")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Soft-delete marker; null means active (ADR-006).
+  deletedAt      DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  bookings       Booking[]
+
+  @@index([startsAt], map: "events_upcoming_idx", where: raw("deleted_at IS NULL"))
+  @@index([category, startsAt], map: "events_category_starts_at_idx", where: raw("deleted_at IS NULL"))
+  @@map("events")
+}
+
+model Booking {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  eventId     String        @map("event_id") @db.Uuid
+  tickets     Int
+  /// Ticket price at booking time (ADR-005).
+  unitPrice   Decimal       @map("unit_price") @db.Decimal(10, 2)
+  totalPrice  Decimal       @map("total_price") @db.Decimal(16, 2)
+  status      BookingStatus @default(confirmed)
+  bookedAt    DateTime      @map("booked_at") @db.Timestamptz(3)
+  cancelledAt DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "bookings_user_id_fkey")
+  event       Event         @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "bookings_event_id_fkey")
+
+  @@index([userId, bookedAt(sort: Desc)], map: "bookings_user_id_booked_at_idx")
+  @@index([eventId, status], map: "bookings_event_id_status_idx")
+  @@map("bookings")
 }
