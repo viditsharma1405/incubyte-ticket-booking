@@ -1,16 +1,12 @@
 import { z } from 'zod';
 import { EventCategory } from '../../generated/prisma/enums.js';
+import { requiredString, wholeNumber } from '../../shared/http/validation.js';
 import { moneySchema } from '../../shared/money/money.js';
 
 const text = (max: number) =>
-  z
-    .string({ error: (issue) => (issue.input === undefined ? 'is required' : 'must be a string') })
-    .trim()
-    .min(1, 'must not be blank')
-    .max(max, `must be at most ${max} characters`);
+  requiredString().trim().min(1, 'must not be blank').max(max, `must be at most ${max} characters`);
 
-const code = z
-  .string({ error: (issue) => (issue.input === undefined ? 'is required' : 'must be a string') })
+const code = requiredString()
   .trim()
   .toUpperCase()
   .regex(/^[A-Z0-9-]{2,30}$/, 'must be 2-30 letters, digits or hyphens');
@@ -24,13 +20,6 @@ export const dateTime = z.iso
   .datetime({ offset: true, error: 'must be an ISO 8601 date-time with a time zone' })
   .transform((value) => new Date(value));
 
-const seats = (max: number) =>
-  z
-    .number({ error: 'must be a whole number' })
-    .int('must be a whole number')
-    .min(0, 'must be at least 0')
-    .max(max, `must be at most ${max}`);
-
 export function createEventSchema(maxSeatsPerEvent: number) {
   return z.object({
     code,
@@ -39,7 +28,7 @@ export function createEventSchema(maxSeatsPerEvent: number) {
     category,
     startsAt: dateTime,
     ticketPrice: moneySchema,
-    seatsAvailable: seats(maxSeatsPerEvent),
+    seatsAvailable: wholeNumber(0, maxSeatsPerEvent),
   });
 }
 

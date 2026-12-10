@@ -1,4 +1,4 @@
-import type { z } from 'zod';
+import { z } from 'zod';
 import { AppError } from '../errors/app-error.js';
 
 /** A 400 VALIDATION_ERROR for one field, for rules checked outside the schema (e.g. against the clock). */
@@ -25,4 +25,20 @@ export function parseInput<Schema extends z.ZodType>(
       message: issue.message,
     })),
   );
+}
+
+/** A string field with the API's messages for a missing value and a wrong type. */
+export function requiredString() {
+  return z.string({
+    error: (issue) => (issue.input === undefined ? 'is required' : 'must be a string'),
+  });
+}
+
+/** A JSON integer (never a numeric string, AMB-11) within [min, max]. */
+export function wholeNumber(min: number, max: number) {
+  return z
+    .number({ error: 'must be a whole number' })
+    .int('must be a whole number')
+    .min(min, `must be at least ${min}`)
+    .max(max, `must be at most ${max}`);
 }

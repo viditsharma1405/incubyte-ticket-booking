@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Event } from '../../generated/prisma/client.js';
 import { eventNotFound } from '../../shared/errors/event-errors.js';
 import { parseId } from '../../shared/http/ids.js';
-import { parseInput } from '../../shared/http/validation.js';
+import { parseInput, wholeNumber } from '../../shared/http/validation.js';
 import type { AuthMiddleware } from '../auth/index.js';
 import type { InventoryService } from './inventory.service.js';
 
@@ -22,11 +22,7 @@ export function createInventoryRouter({
   const router = Router();
   const { authenticate, requireCsrf, requireRole } = auth;
   const addSeatsSchema = z.object({
-    seats: z
-      .number({ error: 'must be a whole number' })
-      .int('must be a whole number')
-      .min(1, 'must be at least 1')
-      .max(maxSeatsPerEvent, `must be at most ${maxSeatsPerEvent}`),
+    seats: wholeNumber(1, maxSeatsPerEvent),
   });
 
   router.post(

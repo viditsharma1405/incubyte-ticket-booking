@@ -1,11 +1,7 @@
 import { z } from 'zod';
+import { requiredString } from '../../shared/http/validation.js';
 
 const MAX_PASSWORD_BYTES = 72; // bcrypt ignores everything after 72 bytes
-
-const requiredString = () =>
-  z.string({
-    error: (issue) => (issue.input === undefined ? 'is required' : 'must be a string'),
-  });
 
 const email = requiredString()
   .trim()
