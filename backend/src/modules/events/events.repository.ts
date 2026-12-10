@@ -1,6 +1,6 @@
 import type { Event } from '../../generated/prisma/client.js';
 import type { Database } from '../../shared/db/prisma.js';
-import type { CreateEventInput, SearchEventsQuery } from './events.schemas.js';
+import type { CreateEventInput, SearchEventsQuery, UpdateEventInput } from './events.schemas.js';
 
 export type EventRecord = Event;
 
@@ -11,6 +11,13 @@ export interface EventsRepository {
   listUpcoming(now: Date): Promise<EventRecord[]>;
   /** Upcoming, not deleted, matching every given filter; same order as the list. */
   search(query: SearchEventsQuery, now: Date): Promise<EventRecord[]>;
+  /** Any event with this id, including deleted ones (used to explain a failed write). */
+  findById(id: string): Promise<EventRecord | null>;
+  /**
+   * One conditional UPDATE: applies only to an event that is not deleted and starts after
+   * `now`; rejects with P2025 otherwise and P2002 for a code that is taken.
+   */
+  updateIfEditable(id: string, changes: UpdateEventInput, now: Date): Promise<EventRecord>;
 }
 
 /**
@@ -46,5 +53,8 @@ export function createEventsRepository(db: Database): EventsRepository {
         },
         orderBy: [...upcomingOrder],
       }),
+    findById: (id) => db.event.findUnique({ where: { id } }),
+    updateIfEditable: (id, changes, now) =>
+      db.event.update({ where: { id, deletedAt: null, startsAt: { gt: now } }, data: changes }),
   };
 }

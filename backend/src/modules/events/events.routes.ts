@@ -1,9 +1,10 @@
 import { Router } from 'express';
+import { parseId } from '../../shared/http/ids.js';
 import { parseInput } from '../../shared/http/validation.js';
 import type { AuthMiddleware } from '../auth/index.js';
 import { toEventDto } from './events.mapper.js';
-import { createEventSchema, searchEventsSchema } from './events.schemas.js';
-import type { EventsService } from './events.service.js';
+import { createEventSchema, searchEventsSchema, updateEventSchema } from './events.schemas.js';
+import { eventNotFound, type EventsService } from './events.service.js';
 
 export function createEventsRouter({
   events,
@@ -33,6 +34,12 @@ export function createEventsRouter({
   router.post('/', ...admin, async (req, res) => {
     const event = await events.create(parseInput(createSchema, req.body));
     res.status(201).json({ data: toEventDto(event) });
+  });
+
+  router.put('/:id', ...admin, async (req, res) => {
+    const changes = parseInput(updateEventSchema, req.body);
+    const event = await events.update(parseId(req.params['id'], eventNotFound), changes);
+    res.json({ data: toEventDto(event) });
   });
 
   return router;

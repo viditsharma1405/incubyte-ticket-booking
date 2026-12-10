@@ -45,6 +45,41 @@ export function createEventSchema(maxSeatsPerEvent: number) {
 
 export type CreateEventInput = z.output<ReturnType<typeof createEventSchema>>;
 
+const editableFields = {
+  code,
+  name: text(150),
+  venue: text(150),
+  category,
+  startsAt: dateTime,
+  ticketPrice: moneySchema,
+};
+
+/** PUT body: any non-empty subset of the editable fields (AMB-21). Seats are not editable here. */
+export const updateEventSchema = z
+  .object({ ...editableFields, seatsAvailable: z.unknown() })
+  .partial()
+  .superRefine((input, ctx) => {
+    if (input.seatsAvailable !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['seatsAvailable'],
+        message: 'cannot be changed here; use POST /api/events/:id/add-seats',
+      });
+    }
+    if (
+      Object.keys(editableFields).every((key) => input[key as keyof typeof input] === undefined)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [],
+        message: 'must contain at least one field to update',
+      });
+    }
+  })
+  .transform(({ seatsAvailable: _ignored, ...changes }) => changes);
+
+export type UpdateEventInput = z.output<typeof updateEventSchema>;
+
 /** Query parameters of GET /api/events/search; all optional and combined with AND. */
 export const searchEventsSchema = z
   .object({

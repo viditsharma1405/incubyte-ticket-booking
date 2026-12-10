@@ -1,15 +1,20 @@
 import type { Clock } from '../../shared/clock/clock.js';
-import { isUniqueViolation } from '../../shared/db/errors.js';
+import { isRecordNotFound, isUniqueViolation } from '../../shared/db/errors.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import { fieldError } from '../../shared/http/validation.js';
 import type { EventRecord, EventsRepository } from './events.repository.js';
-import type { CreateEventInput, SearchEventsQuery } from './events.schemas.js';
+import type { CreateEventInput, SearchEventsQuery, UpdateEventInput } from './events.schemas.js';
 
 export interface EventsService {
   create(input: CreateEventInput): Promise<EventRecord>;
   listUpcoming(): Promise<EventRecord[]>;
   search(query: SearchEventsQuery): Promise<EventRecord[]>;
+  update(id: string, changes: UpdateEventInput): Promise<EventRecord>;
 }
+
+export const eventNotFound = () => new AppError(404, 'EVENT_NOT_FOUND', 'Event not found.');
+export const eventStarted = () =>
+  new AppError(409, 'EVENT_STARTED', 'The event has already started and can no longer be changed.');
 
 function codeTaken(code: string): AppError {
   return new AppError(
@@ -44,5 +49,22 @@ export function createEventsService({
 
     // Search is always restricted to upcoming events (AMB-04).
     search: (query) => events.search(query, clock.now()),
+
+    async update(id, changes) {
+      const now = clock.now();
+      if (changes.startsAt && changes.startsAt <= now) {
+        throw fieldError('startsAt', 'must be in the future');
+      }
+      try {
+        // Deleted/started are checked by the UPDATE itself, so no check-then-act race.
+        return await events.updateIfEditable(id, changes, now);
+      } catch (error) {
+        if (isUniqueViolation(error)) throw codeTaken(changes.code ?? '');
+        if (!isRecordNotFound(error)) throw error;
+        const current = await events.findById(id);
+        if (!current || current.deletedAt) throw eventNotFound();
+        throw eventStarted();
+      }
+    },
   };
 }
