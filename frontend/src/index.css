@@ -1,1 +1,36 @@
 @import 'tailwindcss';
+
+/*
+ * Design tokens. Brand: a deep indigo-violet; accent: coral for highlights and prices.
+ * Neutrals are Tailwind's slate. Fonts use the system UI stack (no web-font download).
+ */
+@theme {
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --color-brand-50: oklch(0.97 0.02 285);
+  --color-brand-100: oklch(0.94 0.04 285);
+  --color-brand-200: oklch(0.87 0.08 285);
+  --color-brand-300: oklch(0.78 0.13 285);
+  --color-brand-400: oklch(0.67 0.18 285);
+  --color-brand-500: oklch(0.57 0.22 285);
+  --color-brand-600: oklch(0.5 0.23 285);
+  --color-brand-700: oklch(0.43 0.21 285);
+  --color-brand-800: oklch(0.36 0.17 285);
+  --color-brand-900: oklch(0.29 0.12 285);
+  --color-brand-950: oklch(0.2 0.08 285);
+
+  --color-accent-400: oklch(0.75 0.16 35);
+  --color-accent-500: oklch(0.68 0.19 35);
+  --color-accent-600: oklch(0.6 0.2 35);
+}
+
+@layer base {
+  html {
+    @apply bg-slate-50 text-slate-900 antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-500;
+  }
+}

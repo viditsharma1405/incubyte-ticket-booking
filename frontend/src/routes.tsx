@@ -1,16 +1,45 @@
 import type { RouteObject } from 'react-router';
+import { GuestOnly, RequireAdmin, RequireAuth } from './auth/guards';
 import { AppLayout } from './components/layout/AppLayout';
-import { HomePage } from './pages/HomePage';
+import { Root } from './components/layout/Root';
+import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
+import { LoginPage } from './pages/auth/LoginPage';
+import { RegisterPage } from './pages/auth/RegisterPage';
+import { MyBookingsPage } from './pages/bookings/MyBookingsPage';
+import { EventsPage } from './pages/events/EventsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 /** Route table, shared by the browser router (main.tsx) and tests (memory router). */
 export const routes: RouteObject[] = [
   {
-    path: '/',
-    element: <AppLayout />,
+    element: <Root />,
     children: [
-      { index: true, element: <HomePage /> },
-      { path: '*', element: <NotFoundPage /> },
+      {
+        path: '/',
+        element: <AppLayout />,
+        children: [
+          {
+            element: <GuestOnly />,
+            children: [
+              { path: 'login', element: <LoginPage /> },
+              { path: 'register', element: <RegisterPage /> },
+            ],
+          },
+          {
+            element: <RequireAuth />,
+            children: [
+              { index: true, element: <EventsPage /> },
+              { path: 'bookings', element: <MyBookingsPage /> },
+              {
+                path: 'admin',
+                element: <RequireAdmin />,
+                children: [{ index: true, element: <AdminDashboardPage /> }],
+              },
+              { path: '*', element: <NotFoundPage /> },
+            ],
+          },
+        ],
+      },
     ],
   },
 ];

@@ -30,7 +30,7 @@ export function ApiStatus() {
   }, []);
 
   return (
-    <p role="status" className="flex items-center gap-2 text-sm text-slate-500">
+    <p className="flex items-center gap-2 text-sm text-slate-500" aria-live="polite">
       <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dotColours[status]}`} />
       {labels[status]}
     </p>

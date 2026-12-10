@@ -1,0 +1,102 @@
+import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
+import { useAuth } from '../../auth/auth-context';
+import { Alert } from '../../components/ui/Alert';
+import { Button } from '../../components/ui/Button';
+import { TextField } from '../../components/ui/Field';
+import { errorMessage, fieldErrors, onlyFieldErrors } from '../../lib/errors';
+import { AuthCard } from './AuthCard';
+
+const FIELDS = ['name', 'email', 'password'] as const;
+type Errors = Partial<Record<(typeof FIELDS)[number], string>>;
+
+// Light client-side checks for quick feedback; the server validates everything again.
+function validate(name: string, email: string, password: string): Errors {
+  const errors: Errors = {};
+  if (!name.trim()) errors.name = 'Enter your name.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    errors.email = 'Enter a valid email address.';
+  }
+  if (password.length < 8) errors.password = 'Use at least 8 characters.';
+  return errors;
+}
+
+export function RegisterPage() {
+  const { register } = useAuth();
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState<Errors>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const found = validate(name, email, password);
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+
+    setSubmitting(true);
+    setServerError(null);
+    try {
+      // On success GuestOnly redirects to the events page.
+      await register(name.trim(), email.trim(), password);
+    } catch (error) {
+      setErrors(fieldErrors(error));
+      setServerError(onlyFieldErrors(error, FIELDS) ? null : errorMessage(error));
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <AuthCard
+      title="Create your account"
+      subtitle="It takes less than a minute. Then book tickets straight away."
+      footer={
+        <>
+          Already have an account?{' '}
+          <Link to="/login" className="font-semibold text-brand-700 hover:underline">
+            Log in
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={(event) => void handleSubmit(event)} noValidate className="space-y-5">
+        {serverError && <Alert>{serverError}</Alert>}
+        <TextField
+          label="Name"
+          autoComplete="name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          error={errors.name}
+        />
+        <TextField
+          label="Email"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          error={errors.email}
+        />
+        <TextField
+          label="Password"
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          error={errors.password}
+          hint="At least 8 characters."
+        />
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full"
+          loading={submitting}
+          loadingLabel="Creating account…"
+        >
+          Create account
+        </Button>
+      </form>
+    </AuthCard>
+  );
+}
