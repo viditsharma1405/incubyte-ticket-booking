@@ -4,14 +4,15 @@
 Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (authoritative). Project rules: `CLAUDE.md`.
 
 ## Current Status
-- Current phase: **Phase 5 — Event management: implemented, awaiting developer review**
-- Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11)
+- Current phase: **Phase 6 — Booking management: implemented, awaiting developer review**
+- Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11); Phase 5 (approved 2026-12-11)
 - Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`
-- Next phase: Phase 6 — Booking (`prompts/phase-prompts/phase-06-booking.md`), only after Phase 5 approval
+- Next phase: Phase 7 — Frontend (`prompts/phase-prompts/phase-07-frontend.md`), only after Phase 6 approval
 
 ## Documents
 - Phase 1 (approved): `requirements.md` (+ traceability matrix), `business-rules.md`, `edge-cases.md`, `assumptions.md`
 - Phase 2 (approved): `architecture.md`, `database-design.md`, `api-design.md`, `testing-strategy.md`, `engineering-decisions.md` (ADR-001…015, all Accepted)
+- Phase 6: ADR-003 "Implementation and verification (Phase 6)" (transactions, isolation, pool, concurrency evidence, what each safety layer catches); `api-design.md` §6 implementation notes (check order, messages); requirements matrix statuses; README status and bookings section; `.env.example` MAX_TICKETS_PER_BOOKING
 - Phase 5: `api-design.md` §4–5 implementation notes (wildcard escaping, conditional UPDATEs, events-with-bookings deletion policy, add-seats transaction); ADR-004 Phase 5 confirmation (computed capacity = "total seats"); AMB-20 confirmation (no pagination); requirements matrix statuses; README status and events note
 - Phase 4: `authentication.md` (flow, cookies, middleware order, seed, curl, test map); `api-design.md` §1.6 rate limits added (old §1.6 is now §1.7); ADR-008 implementation note; requirements matrix statuses updated (also Phase 3 rows FR-PLT-01, NFR-11)
 
@@ -28,7 +29,7 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 - ADR-005 fix: `total_price numeric(16,2)` (the old `numeric(12,2)` could overflow).
 
 ## Endpoints
-Implemented: health, auth (register, login, me, logout), events (`GET /api/events`, `GET /api/events/search`, `POST /api/events`, `PUT /api/events/:id`, `DELETE /api/events/:id`), inventory (`POST /api/events/:id/add-seats`). Phase 6: book, my bookings, cancel.
+All 14 implemented: health, auth (register, login, me, logout), events (`GET /api/events`, `GET /api/events/search`, `POST /api/events`, `PUT /api/events/:id`, `DELETE /api/events/:id`), inventory (`POST /api/events/:id/add-seats`), bookings (`POST /api/events/:id/book`, `GET /api/bookings/me`, `POST /api/bookings/:id/cancel`).
 11 from the assessment + optional `GET /api/health` (12th) + 2 supporting auth endpoints (`/api/auth/me`, `/api/auth/logout`) required by cookie sessions = 14 total.
 
 ## Technology Stack (installed in Phase 3; exact versions pinned in package.json)
@@ -47,6 +48,13 @@ Implemented: health, auth (register, login, me, logout), events (`GET /api/event
 
 ## Key Business Invariants
 Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking of started or deleted events; price snapshot; atomic book/cancel/add-seats; no overselling; owner-only cancel before start, exactly once; capacity (seats + Σ confirmed) changes only via add-seats and stays ≤ MAX_SEATS_PER_EVENT.
+
+## Implemented in Phase 6 (bookings)
+- Config: `MAX_TICKETS_PER_BOOKING` (1..1e6, default 100 000).
+- inventory additions: `lockEvent` also returns `ticketPrice` (type `EventLock`); `takeSeats` (UPDATE … seats − n WHERE not deleted AND seats ≥ n → boolean); `returnSeats` (increment, no deleted filter).
+- bookings module: `bookings.rules` (pure `assertCanBook`, `assertCanCancel`, `isCancellable`; errors BOOKING_NOT_FOUND, NOT_BOOKING_OWNER, BOOKING_ALREADY_CANCELLED, INSUFFICIENT_SEATS), `bookings.repository` (create with event summary, `listForUser` bookedAt DESC then id, `findEventId`, `lockBooking` via `$queryRaw … FOR UPDATE`, `markCancelled` = conditional update → null when not confirmed), `bookings.service` (book: lock → now → rules → takeSeats → insert with locked price; cancel: findEventId → lock event → lock booking → now → rules → markCancelled → returnSeats; listMine), `bookings.mapper` (`toBookingDto(booking, now)`: price strings, cancellable, event summary with removed), `bookings.routes` mounted at `/api` (`authenticate` + `requireCsrf` on book/cancel; any role may book; ownership checked in the service on locked rows).
+- `app.ts`: one `inventoryRepository` shared by the inventory and bookings services.
+- Test helpers: `forgedSessionToken` (auth.ts), `capacityOf` (events.ts).
 
 ## Phase 5 developer decisions (2026-12-11)
 - No pagination or client sorting (AMB-20 kept): list/search return all matches ordered by startsAt, name, id; plain `{ data: Event[] }`.
@@ -76,6 +84,12 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Frontend: app shell (AppLayout, HomePage placeholder, NotFoundPage, ApiStatus indicator), `api/client.ts` (same-origin fetch, envelope → data / ApiError incl. NETWORK_ERROR, UNEXPECTED_RESPONSE), `routes.tsx` shared by browser and memory routers; Vite proxy `/api` → `API_PROXY_TARGET` (default http://localhost:3000), port 5173 strict.
 - README: initial setup and scripts; initial `## My AI Usage` section.
 
+## Tests (actual results, 2026-12-11, end of Phase 6)
+- See the final Phase 6 report for the full run. Before the docs commit: backend **548/548** (33 files), every bookings and inventory file 100 % lines.
+- Phase 6 TDD cycles (red commit → green commit): MAX_TICKETS config, booking/cancel rules (unit), book endpoint, My Bookings, cancel endpoint. Tests that passed on first run are labelled so in their commits: booking concurrency, cancellation concurrency, rollback/failure injection, booking authorization table, safeguard tests. Each concurrency/rollback file was shown to fail when the protection it covers was removed temporarily (ADR-003 table).
+- Correction during GREEN, stated in the commit: the My Bookings past-event test kept a session that had expired after the clock moved 2 days; it now logs in again.
+- Manual smoke (compiled build, NODE_ENV=production, test DB, then emptied): book 3 of 5 (59.97), 3 more → 409 "Only 2 seats…", string tickets 400, other user cancel 403, delete event, My Bookings shows removed: true and cancellable, booking the deleted event 404, owner cancel 200, second cancel 409, seats back to 5 on the hidden event.
+
 ## Tests (actual results, 2026-12-11, end of Phase 5)
 - See the final Phase 5 report; summary of the backend run before the docs commit: **437/437 passing** (24 files). Event/inventory files ≥ 95 % lines.
 - Phase 5 TDD cycles (red commit → green commit): MAX_SEATS config, money, create, list, search, update, delete, add-seats rule (unit), add-seats endpoint. Extra tests that passed at once are labelled so in their commits (lock race test, verified to fail without FOR UPDATE; table-driven authorization; coverage gap tests).
@@ -103,10 +117,12 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 | Rate-limit counters (`express-rate-limit` memory store) are per process and reset on restart. Correct for the single-deployable architecture; a shared store (e.g. Redis) would be needed for several instances. | **Accepted** limitation | — |
 | Behind a reverse proxy / hosting platform, Express `trust proxy` must be configured (exact hop count or proxy address, never blanket `true`) so `req.ip` is the client IP; otherwise all clients share one rate-limit counter. | **Required** | Phase 8 |
 | The frontend API client must read the `tb_csrf` cookie and send it as `X-CSRF-Token` on POST/PUT/DELETE; until then the SPA cannot call protected unsafe endpoints. | **Pending** | Phase 7 |
-| FR-AUTH-03/04 per-route 401/403 tests | **Done for event routes** (Phase 5, table-driven); bookings pending | 6 |
+| FR-AUTH-03/04 per-route 401/403 tests | **Done** for all event and booking routes (Phases 5–6) | — |
 | Pagination / sorting from the Phase 5 prompt | **Intentionally not done** (AMB-20, developer decision 2026-12-11) | — |
 | `GET /api/events/:id` | **Deferred**; only if a Phase 7 page needs it | 7 |
-| Booking a deleted event → 404; "event removed" flag in My Bookings (FR-EVT-06 remainder) | **Pending** | 6 |
+| Booking a deleted event → 404; "event removed" flag in My Bookings (FR-EVT-06 remainder) | **Done** (Phase 6); the UI label "Event removed" is Phase 7 | 7 |
+| DB pool sizing for contention: waiting bookings hold a pool connection (pg default 10, `maxWait` 5 s) | **Review** in hardening | 8 |
+| Frontend booking, My Bookings and cancel screens | **Pending** (backend ready) | 7 |
 
 ## Known Issues / notes
 - Port 5173 is currently used by another local project of the developer; our Vite config uses `strictPort`, so `npm run dev` fails clearly while that runs (use `npx vite --port 5174` temporarily; same-origin proxy is unaffected).
@@ -115,12 +131,13 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Phase 3 commits were created after review, in the order the work happened, with current timestamps (not backdated); Prettier formatting is folded into each file's first commit.
 
 ## Latest Git Commit
-Phase 5 starts at `6fb4c1e` and ends with `docs: record Phase 5 event management status` (see `git log`).
+Phase 6 starts at `4a86d7c` and ends with `docs: record Phase 6 booking status` (see `git log`).
+Phase 5: `6fb4c1e`…`45666cb`.
 Phase 4 ends with `docs: document authentication and record Phase 4 status` (see `git log`); Phase 4 starts at `87d4203`. Phase 3: `d212cee`…`6910a4f`. Phase 2: `b036852`.
 
 ## AI session preservation
 Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; current session `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl`. Copy unchanged to `prompts/sessions/` after the session ends. ChatGPT exports: developer provides.
 
 ## Next Recommended Task
-1. Developer reviews the Phase 5 commits.
-2. Phase 6 — Booking: book (lock event → check deleted/started/seats via shared event errors → conditional decrement → price snapshot), my bookings (with event-removed flag), cancel (ADR-003 lock order event → booking); reuse `inTransaction`, `parseId`, `wholeNumber`, the inventory module for seat changes; add booking routes to the table-driven authorization test.
+1. Developer reviews the Phase 6 commits.
+2. Phase 7 — Frontend: the API client must send `X-CSRF-Token` from the `tb_csrf` cookie on POST/PUT/DELETE; pages for login/register, events list and search, booking, My Bookings (label "Event removed" when `event.removed`; cancel button only when `cancellable`), admin event management and add-seats.

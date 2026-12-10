@@ -4,8 +4,8 @@ A full-stack event ticket booking application built for the Incubyte TDD kata (`
 Users register, log in, browse and search upcoming events, book tickets and cancel their bookings;
 administrators manage events and seat inventory.
 
-> **Status:** backend authentication (Phase 4) and event management with seat inventory (Phase 5)
-> are implemented. Booking and cancellation come in Phase 6, and the full UI in Phase 7. This
+> **Status:** the backend API is complete: authentication (Phase 4), event management and seat
+> inventory (Phase 5), booking and cancellation (Phase 6). The full UI comes in Phase 7. This
 > README grows with the project; screenshots and the test report are added at the end.
 
 ## Tech stack
@@ -70,6 +70,13 @@ and add seats with `POST /api/events/:id/add-seats`; deleted events disappear fr
 but their codes stay reserved. An event's capacity (available seats plus confirmed tickets) may not
 exceed `MAX_SEATS_PER_EVENT` (default 1 000 000). The contracts are in
 [docs/api-design.md](docs/api-design.md) §4–5.
+
+**Bookings.** Any logged-in user (admins included) books with `POST /api/events/:id/book`
+(`{ "tickets": n }`), sees their bookings with `GET /api/bookings/me` (bookings of removed events
+stay listed with `event.removed: true`) and cancels their own booking before the event starts with
+`POST /api/bookings/:id/cancel`. Booking and cancellation each run in one transaction that locks
+the event row, so concurrent requests can't oversell or return seats twice (ADR-003 in
+[docs/engineering-decisions.md](docs/engineering-decisions.md)).
 
 Check it: `curl http://localhost:3000/api/health` → `{"data":{"status":"ok"}}`.
 

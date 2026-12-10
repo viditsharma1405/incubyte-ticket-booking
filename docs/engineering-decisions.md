@@ -48,6 +48,22 @@ Status: **all ADRs Accepted** — Phase 2 reviewed and approved by the developer
 - *Optimistic version column + retry; SERIALIZABLE + retry; application mutex:* rejected (retries, spurious conflicts, single-process only).
 **Consequences.** Three layers of protection (lock + revalidation, conditional updates, CHECK constraints). Bookings for the same event are serialised for a few milliseconds each. Raw SQL is limited to two parameterised `FOR UPDATE` queries.
 
+**Implementation and verification (Phase 6, 2026-12-11).** Implemented as designed; no constraint or architecture change.
+- *Where the code lives.* `bookings.service` opens every transaction with `inTransaction` (READ COMMITTED, `maxWait` 5 s, `timeout` 10 s) and passes `tx` to the inventory module, which owns every `seats_available` write: `lockEvent`, `takeSeats` (conditional decrement), `returnSeats`, `addSeats`. The bookings repository owns `lockBooking` and `markCancelled` (conditional cancel). The rules (`assertCanBook`, `assertCanCancel`) are pure functions over the locked rows.
+- *Why a transaction alone is not enough.* Under READ COMMITTED, two transactions that both run a plain `SELECT seats_available` both see 10 seats, both pass the check, and both write. `FOR UPDATE` makes the second wait at the SELECT until the first commits, then re-reads the committed row. Where the row lock is not taken (a hypothetical future bug), PostgreSQL re-checks an `UPDATE … WHERE seats_available >= n` against the newest row version after waiting for the row, which is why the conditional update is still a real second layer.
+- *Clock.* `now` is read *after* the locks are acquired, because a request may wait behind another booking; the start-time check and `booked_at` / `cancelled_at` use that value.
+- *Cancel.* The unlocked `SELECT event_id` happens before `BEGIN` (a booking's event never changes), so the event row can be locked first. Seats are returned only after the conditional `UPDATE … WHERE status = 'confirmed'` returned the row, in the same transaction.
+- *Queries.* Booking: lock, conditional decrement, insert (returning the event summary). Cancel: event-id lookup, two locks, conditional update, increment. My bookings: one query served by `bookings_user_id_booked_at_idx`.
+- *Connection pool.* `@prisma/adapter-pg` uses a `pg` pool (default 10 connections). Waiting transactions hold a connection while blocked on the row lock, so the pool and `maxWait` bound how many requests can queue on one event; a request that can't get a connection within 5 s fails with 500 and changes nothing. This is adequate for the assessment; a production deployment would size the pool for expected contention (Phase 8).
+- *Evidence.* Concurrency tests over real HTTP and PostgreSQL, each repeated 5 times per run: Scenario A (10 seats, 2 × 7 → one 201), Scenario B (1 seat, 20 × 1 → one 201), 20 × 1 on 10 seats (exactly 10), mixed quantities, bookings racing add-seats and price changes, Scenario C (2 cancels → one 200, seats restored once), 10 cancels of one booking, a cancel racing bookings and a delete. Failure injection after earlier writes proves rollback of both operations.
+- *What each layer catches* (temporary code changes, not committed):
+
+| Code removed | Booking result | Cancellation result |
+|---|---|---|
+| Row lock(s) only | No oversell; the loser gets the generic safeguard 409 instead of "Only 3 seats…" (1 test fails) | All pass: the conditional cancel still allows one success |
+| Lock + conditional update | CHECK constraint stops negative seats, but losers get 500 instead of 409 (4 tests fail) | Booking cancelled twice, seats returned twice (2 tests fail) |
+| The transaction (`inTransaction` runs without one) | After an injected failure the seats stay taken and the booking stays inserted (seats 7, not 10) | After an injected failure the booking stays cancelled (`cancelled`, not `confirmed`) |
+
 ## ADR-004 Seats as a counter on the event row — Accepted
 **Decision.** `events.seats_available integer`, CHECK `0..1 000 000 000`. No inventory table, no seat rows, no capacity column. Capacity (= available + confirmed tickets) is computed when needed (add-seats).
 **Alternatives.** Per-seat rows (needed only for seat maps); separate inventory table (extra join and lock target); stored capacity column (redundant state that could drift).
