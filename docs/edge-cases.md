@@ -1,0 +1,192 @@
+# Edge-Case Matrix
+
+Expected outcomes use the default status codes proposed in `docs/assumptions.md` (AMB-16): `400` invalid input, `401` unauthenticated, `403` forbidden, `404` not found, `409` conflict with current state, `429` rate limited, `500` unexpected. They are finalised in Phase 2.
+
+"State unchanged" means: no row created, updated or deleted, and seats available identical before and after.
+
+Every row is a candidate test. Rows marked ★ are mandatory tests because they cover an explicit assignment rule.
+
+---
+
+## 1. Authentication — register / login
+
+| ID | Scenario | Expected |
+|---|---|---|
+| EC-AUTH-01 ★ | Valid registration | 201, user returned without password/hash, role USER |
+| EC-AUTH-02 | Email already registered | 409, clear message |
+| EC-AUTH-03 | Same email with different case / surrounding spaces | 409 (emails normalised) |
+| EC-AUTH-04 | Missing email / password / name | 400 with field details |
+| EC-AUTH-05 | Invalid email format | 400 |
+| EC-AUTH-06 | Password shorter than minimum (8) or overly long (> 72 bytes for bcrypt) | 400 |
+| EC-AUTH-07 ★ | Payload includes `role: "ADMIN"` | Created as USER (or 400); never ADMIN |
+| EC-AUTH-08 | Unknown extra fields | Ignored / stripped |
+| EC-AUTH-09 | Malformed JSON body | 400, not 500 |
+| EC-AUTH-10 ★ | Login with correct credentials | 200 with token and user (incl. role) |
+| EC-AUTH-11 | Wrong password | 401, generic message |
+| EC-AUTH-12 | Unknown email | 401, same generic message as wrong password (no user enumeration) |
+| EC-AUTH-13 | Repeated failed logins beyond limit | 429 |
+| EC-AUTH-14 | Database unavailable during register/login | 500 generic, no stack trace |
+
+## 2. Authentication middleware (all protected routes)
+
+| ID | Scenario | Expected |
+|---|---|---|
+| EC-MW-01 ★ | No `Authorization` header | 401 |
+| EC-MW-02 | Header not in `Bearer <token>` form | 401 |
+| EC-MW-03 | Token signed with a different secret / tampered payload | 401 |
+| EC-MW-04 | Expired token | 401 |
+| EC-MW-05 | Token valid but user since deleted | 401 |
+| EC-MW-06 ★ | Regular user calls admin-only route | 403 |
+| EC-MW-07 | Token with `alg: none` | 401 (algorithm pinned) |
+| EC-MW-08 | Role in token is stale (user demoted) | Role is read from DB on each request, or tokens are short-lived (decide in Phase 2) |
+
+## 3. Events — create / update / delete
+
+| ID | Scenario | Expected |
+|---|---|---|
+| EC-EVT-01 ★ | Admin creates valid event | 201, all fields returned |
+| EC-EVT-02 ★ | Create with an existing code | 409, state unchanged |
+| EC-EVT-03 | Create with existing code in different case (`rock-1` vs `ROCK-1`) | 409 (AMB-05) |
+| EC-EVT-04 | Two concurrent creates with the same new code | Exactly one 201, the other 409 (DB unique index; not 500) |
+| EC-EVT-05 | Missing any required field | 400 |
+| EC-EVT-06 | Empty / whitespace-only name, venue or code | 400 |
+| EC-EVT-07 | Category not in allowed set | 400 |
+| EC-EVT-08 | Negative price; price with > 2 decimals; non-numeric price | 400 |
+| EC-EVT-09 | Price = 0 (free event) | 201 (AMB-08) |
+| EC-EVT-10 | Seats negative or non-integer | 400 |
+| EC-EVT-11 | Seats = 0 at creation | 201, event is sold out |
+| EC-EVT-12 | Date in the past / invalid date string / missing timezone | 400 (AMB-09, AMB-10) |
+| EC-EVT-13 | Regular user creates / updates / deletes | 403, state unchanged |
+| EC-EVT-14 ★ | Update to another event's code | 409, state unchanged |
+| EC-EVT-15 ★ | Update keeping its own code | 200 |
+| EC-EVT-16 | Update non-existent ID | 404 |
+| EC-EVT-17 | Malformed ID (not a UUID) | 400 (or 404; decide in Phase 2) |
+| EC-EVT-18 | Update price after bookings exist | 200; existing bookings keep old total price |
+| EC-EVT-19 | Update seats directly via PUT | Per AMB-12 (not allowed via PUT) |
+| EC-EVT-20 | Update date of an event to the past | 400 |
+| EC-EVT-21 | Delete non-existent event | 404 |
+| EC-EVT-22 ★ | Delete event that has confirmed bookings | Soft-deleted; bookings preserved and still listed for their owners |
+| EC-EVT-23 | Delete then book the same event | 404 |
+| EC-EVT-24 | Delete twice | Second → 404 |
+| EC-EVT-25 | Update or add seats to a deleted event | 404 |
+| EC-EVT-26 | Deleted event in list/search | Never returned |
+| EC-EVT-27 | New event reuses code of a deleted event | Decided in Phase 2 (BR-18) |
+
+## 4. Events — list / search
+
+| ID | Scenario | Expected |
+|---|---|---|
+| EC-LST-01 ★ | Mix of past and future events | Only future events, soonest first |
+| EC-LST-02 | Event starting exactly now | Excluded (BR-03) |
+| EC-LST-03 | No events | 200 `[]` |
+| EC-LST-04 | Sold-out upcoming event | Included, shown as sold out |
+| EC-SRC-01 ★ | Search by partial name, any case | Matching upcoming events |
+| EC-SRC-02 ★ | Search by venue | Matching |
+| EC-SRC-03 ★ | Search by category | Exact category match |
+| EC-SRC-04 ★ | Date range (from only, to only, both) | Inclusive bounds |
+| EC-SRC-05 ★ | Price range (min only, max only, both) | Inclusive bounds |
+| EC-SRC-06 | Multiple filters combined | AND semantics |
+| EC-SRC-07 | No filters | Same as upcoming list |
+| EC-SRC-08 | `minPrice > maxPrice` or `from > to` | 400 |
+| EC-SRC-09 | Non-numeric price, invalid date, unknown category | 400 |
+| EC-SRC-10 | Name containing `%`, `_`, quotes | Treated literally; no SQL injection |
+| EC-SRC-11 | Date range entirely in the past | `[]` (AMB-04) |
+| EC-SRC-13 ★ | List/search without token | 401 (AMB-01) |
+| EC-SRC-12 | Route ordering: `/api/events/search` not captured by `/api/events/:id` | Search handler is hit |
+
+## 5. Booking — `POST /api/events/:id/book`
+
+| ID | Scenario | Expected |
+|---|---|---|
+| EC-BKG-01 ★ | Valid booking | 201; seats −n; booking `confirmed`, totalPrice = price × n |
+| EC-BKG-02 ★ | tickets = 0 | 400, state unchanged |
+| EC-BKG-03 ★ | tickets negative | 400, state unchanged |
+| EC-BKG-04 ★ | tickets = 1.5 | 400, state unchanged |
+| EC-BKG-05 | tickets = `"2"` (string), `null`, `true`, array, missing | 400, state unchanged |
+| EC-BKG-06 ★ | tickets > seats available | 409 with remaining seats, state unchanged |
+| EC-BKG-07 ★ | tickets = seats available exactly | 201; seats = 0 |
+| EC-BKG-08 | Event sold out (seats 0) | 409, state unchanged |
+| EC-BKG-09 ★ | Event already started / in the past | 409, state unchanged |
+| EC-BKG-10 | Event starts exactly now (boundary) | 409 |
+| EC-BKG-11 | Event not found / deleted | 404 |
+| EC-BKG-12 | Unauthenticated | 401 |
+| EC-BKG-13 | Admin books | Allowed (AMB-18) |
+| EC-BKG-14 | Same user books same event twice | Two separate bookings (AMB-19) |
+| EC-BKG-15 ★ | Concurrent: 2 users each request the last 1 seat | Exactly one 201, one 409; seats = 0 |
+| EC-BKG-16 ★ | Concurrent: 20 requests × 1 ticket on a 10-seat event | Exactly 10 succeed; seats = 0; never negative |
+| EC-BKG-17 | Concurrent booking + admin add-seats | Final seats = initial − booked + added |
+| EC-BKG-18 | Price changes concurrently with booking | Booking uses one consistent price read within its transaction |
+| EC-BKG-19 | DB failure after seat decrement, before booking insert | Transaction rolled back; seats unchanged; 500 |
+| EC-BKG-20 | Very large tickets value (e.g. 1e12, > int32) | 400 or 409; never overflow / 500 |
+| EC-BKG-21 | Total price with decimal price (e.g. 19.99 × 3) | 59.97 exactly |
+
+## 6. Add seats — `POST /api/events/:id/add-seats`
+
+| ID | Scenario | Expected |
+|---|---|---|
+| EC-SEAT-01 ★ | Admin adds 50 | 200; seats +50 |
+| EC-SEAT-02 | seats = 0, negative, decimal, string, missing | 400, state unchanged |
+| EC-SEAT-03 ★ | Regular user | 403 |
+| EC-SEAT-04 | Event not found | 404 |
+| EC-SEAT-05 | Event already started | Per AMB-14 |
+| EC-SEAT-06 | Very large value causing integer overflow | 400 (upper bound validated) |
+| EC-SEAT-07 | Two concurrent add-seats | Both applied (atomic increment) |
+
+## 7. My bookings — `GET /api/bookings/me`
+
+| ID | Scenario | Expected |
+|---|---|---|
+| EC-ME-01 ★ | User with bookings | Only own bookings, with event summary |
+| EC-ME-02 ★ | Another user's bookings exist | Not included |
+| EC-ME-03 | Includes cancelled bookings | Yes, with status `cancelled` |
+| EC-ME-04 | No bookings | 200 `[]` |
+| EC-ME-05 | Booking for a past event | Included; not cancellable |
+| EC-ME-06 | Unauthenticated | 401 |
+| EC-ME-07 ★ | Booking of a soft-deleted event | Still listed, flagged as removed |
+
+## 8. Cancel — `POST /api/bookings/:id/cancel`
+
+| ID | Scenario | Expected |
+|---|---|---|
+| EC-CAN-01 ★ | Owner cancels before event start | 200; status `cancelled`; seats += tickets |
+| EC-CAN-02 ★ | Another user cancels | 403, state unchanged |
+| EC-CAN-03 ★ | Admin (not owner) cancels | 403, state unchanged |
+| EC-CAN-04 ★ | Already cancelled | 409; seats not restored again |
+| EC-CAN-05 ★ | Event already started | 409, state unchanged |
+| EC-CAN-06 | Event starts exactly now | 409 |
+| EC-CAN-07 | Booking not found / malformed ID | 404 / 400 |
+| EC-CAN-08 ★ | Two concurrent cancels of same booking | One 200, one 409; seats restored once |
+| EC-CAN-09 | Cancel concurrent with a new booking on same event | Final seats consistent |
+| EC-CAN-10 | DB failure between status update and seat restore | Rolled back; booking still confirmed |
+| EC-CAN-11 | Unauthenticated | 401 |
+
+## 9. Frontend
+
+| ID | Scenario | Expected |
+|---|---|---|
+| EC-FE-01 ★ | Event sold out | Book button disabled, "Sold out" label |
+| EC-FE-02 ★ | Event started while page was open | Book disabled (time-based); server still rejects if clicked earlier |
+| EC-FE-03 | Quantity input outside 1…seats | Prevented in UI; server error shown if bypassed |
+| EC-FE-04 | Server returns 409 (seats taken meanwhile) | Clear message, list refreshed |
+| EC-FE-05 | Token expired mid-session (401) | Logout and redirect to login with message |
+| EC-FE-06 | Regular user opens admin URL directly | Redirect / "not authorised"; API also returns 403 |
+| EC-FE-07 ★ | Cancel button only for confirmed bookings of events not started | Hidden/disabled otherwise |
+| EC-FE-08 | Double-click on Book / Cancel | Button disabled while request in flight |
+| EC-FE-09 | Network failure / backend down | Error state, retry option; no blank screen |
+| EC-FE-10 | Empty states (no events, no search results, no bookings) | Friendly message |
+| EC-FE-11 ★ | Mobile width (375 px) | Usable, no horizontal scroll |
+| EC-FE-12 | Event times | Shown in the user's local timezone |
+| EC-FE-13 | Delete event | Confirmation dialog before calling API |
+| EC-FE-14 | Booking of a removed event in My Bookings | "Event removed" label shown |
+| EC-FE-15 | Not logged in, opens events page | Redirect to login (AMB-01) |
+
+## 10. Cross-cutting
+
+| ID | Scenario | Expected |
+|---|---|---|
+| EC-X-01 | Unknown route | 404 JSON |
+| EC-X-02 | Unexpected exception in production | 500 generic body, no stack trace, logged server-side |
+| EC-X-03 | Prisma unique-violation reaching the HTTP layer | Mapped to 409, not 500 |
+| EC-X-04 | Oversized request body | 413 |
+| EC-X-05 | Missing required env var (DB URL, JWT secret) at startup | App refuses to start with a clear message |
+| EC-X-06 | CORS from the frontend origin | Allowed; other origins rejected |

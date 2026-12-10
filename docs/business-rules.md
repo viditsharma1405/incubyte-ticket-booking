@@ -1,0 +1,133 @@
+# Business Rules and Invariants
+
+Rules marked **A** are quoted or directly derived from `docs/assignment.pdf`. Rules marked **D** are defaults chosen to resolve an ambiguity (see the referenced AMB-xx in `docs/assumptions.md`) and can change after review.
+
+For each rule: what it says, where it is enforced, and how it fails.
+
+Enforcement layers: **V** = request validation (Zod), **S** = service/domain logic, **DB** = PostgreSQL constraint or transaction. The frontend is never a layer of enforcement; it only mirrors rules for UX.
+
+---
+
+## Events
+
+### BR-01 Unique event code (A)
+> "No two events may share an event code. Adding or updating an event with a code that already exists must be rejected with a clear error."
+
+- Applies to create **and** update.
+- Updating an event while keeping its own code is not a conflict.
+- Comparison is case-insensitive after trimming; codes are stored uppercase (D, AMB-05).
+- Enforced: S (friendly pre-check) + DB unique index (authoritative; also covers two concurrent creates).
+- Failure: `409 Conflict`, e.g. `Event code "ROCK-2027" already exists.` No row created or changed.
+
+### BR-02 Required event attributes (A)
+Every event has: unique ID, event code, name, venue, category, date and time, ticket price, seats available.
+
+- Category is one of `concert`, `conference`, `sports`, `theatre` (D, AMB-06).
+- Ticket price is a non-negative decimal with 2 decimal places (D, AMB-08).
+- Seats available is a whole number ≥ 0 (DB check). At creation it must be ≥ 0 (D).
+- Event date/time must be in the future when created or updated (D, AMB-09).
+- Enforced: V + DB (NOT NULL, CHECK).
+- Failure: `400 Bad Request` with per-field details.
+
+### BR-03 Upcoming events (A, interpretation D)
+"Upcoming" means event start time is strictly after the current server time (AMB-03).
+
+---
+
+## Bookings and inventory
+
+### BR-04 Valid ticket count (A)
+> "The number of tickets must be a whole number of at least 1 and must not exceed the seats available. Invalid requests must be rejected with a clear error, and seats available must not change."
+
+- `tickets` must be a JSON number that is an integer ≥ 1. Strings such as `"2"`, decimals such as `1.5`, `0`, negatives, `null` and missing are invalid (D on strings, AMB-11).
+- `tickets` ≤ seats available **at the moment the transaction commits**, not at the moment the request was read.
+- Enforced: V (shape) + S inside a transaction + DB (conditional decrement / row lock and `CHECK (seats_available >= 0)`).
+- Failure: shape → `400`; not enough seats → `409` with remaining seat count in the message. Seats unchanged; no booking row.
+
+### BR-05 No booking of past or started events (A)
+> "An event whose date and time have already passed cannot be booked."
+
+- An event is bookable only if `event.startsAt > now`. At exactly `now` it is treated as started.
+- `now` comes from an injectable clock so that tests are deterministic.
+- Enforced: S inside the booking transaction.
+- Failure: `409` `Event has already started.` Seats unchanged.
+
+### BR-06 Booking record contents (A)
+> "Every successful booking must be stored with the user, the event, the number of tickets, the total price (ticket price at the time of booking multiplied by the number of tickets), the date and time of booking, and a status (confirmed or cancelled)."
+
+- New bookings have status `confirmed`.
+- `bookedAt` is set by the server, never accepted from the client.
+- Enforced: S + DB (FKs to user and event, NOT NULL, `CHECK (tickets >= 1)`, status enum).
+
+### BR-07 Price snapshot (A)
+- `totalPrice = event.ticketPrice × tickets`, computed from the price read inside the booking transaction, stored on the booking.
+- Later changes to the event's price never change existing bookings.
+- Money uses exact decimal arithmetic (no floating point).
+
+### BR-08 Atomic, oversell-proof booking (A + C)
+- Decrementing seats and inserting the booking happen in one transaction; either both happen or neither does.
+- Concurrent requests cannot together book more tickets than seats available. `seats_available` can never go below 0.
+
+### BR-09 Add seats (A)
+- `seats` must be an integer ≥ 1 (D, AMB-14). Increases seats available by exactly that amount, atomically (`seats = seats + n`, no read-modify-write in application code).
+- Admin only. Missing event → `404`.
+
+---
+
+## Cancellation
+
+### BR-10 Ownership (A)
+> "Only the user who made a booking can cancel it."
+
+- An Admin who is not the owner also cannot cancel it.
+- Failure: `403 Forbidden` (D, AMB-13).
+
+### BR-11 Cancel only before the event starts (A)
+- Allowed only if `event.startsAt > now`.
+- Failure: `409` `Event has already started; booking can no longer be cancelled.`
+
+### BR-12 Cancellation effects (A)
+> "Cancelling marks the booking as cancelled and returns its tickets to the seats available."
+
+- Status `confirmed` → `cancelled` and `seats_available += booking.tickets` in one transaction.
+- Optionally records `cancelledAt` (R).
+
+### BR-13 No double cancellation (A)
+> "A booking cannot be cancelled twice."
+
+- Second cancel → `409` `Booking is already cancelled.` Seats are **not** restored again.
+- Must hold under concurrency: the status transition is a conditional update (`WHERE status = 'confirmed'`) so two simultaneous cancels restore seats once.
+
+### BR-18 Event deletion is a soft delete (D, AMB-07 decided)
+- `DELETE /api/events/:id` sets `deletedAt`; the row and all its bookings stay in the database.
+- A deleted event is treated as not found (404) by list, search, update, delete, book and add-seats.
+- Bookings of a deleted event remain in the owner's My Bookings, flagged as removed. They are not auto-cancelled.
+- Enforced: S + repository (every event query filters `deletedAt IS NULL`). Unique code: settled in Phase 2 (the code of a deleted event either stays reserved or the unique index is partial on non-deleted rows).
+
+---
+
+## Identity and access
+
+### BR-14 Authentication required (A)
+All event and booking endpoints are "Protected": a valid, unexpired token is required, including `GET /api/events` and `GET /api/events/search` (AMB-01, decided).
+
+### BR-15 Admin-only operations (A)
+Create, update, delete events and add seats require the Admin role.
+
+### BR-16 No self-service admins (C)
+Registration always creates a regular user. Any role in the registration payload is ignored or rejected. Admins are created only by the seed script from `ADMIN_EMAIL` / `ADMIN_PASSWORD` environment variables; no credentials in code (AMB-02, decided).
+
+### BR-17 Unique user email (D, AMB-15)
+Emails are unique, case-insensitive; stored lowercased.
+
+---
+
+## Invariants summary (must always be true in the database)
+
+1. `events.code` is unique.
+2. `events.seats_available >= 0`.
+3. `bookings.tickets >= 1`.
+4. `bookings.total_price >= 0` and equals the event price at booking time × tickets.
+5. `bookings.status ∈ {confirmed, cancelled}`; a booking moves from `confirmed` to `cancelled` at most once and never back.
+6. Every booking references an existing user and an existing event (events are never hard-deleted, so the reference always resolves).
+7. `users.email` is unique.
