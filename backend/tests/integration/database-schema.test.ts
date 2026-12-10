@@ -12,6 +12,7 @@ const UNIQUE = '23505';
 const CHECK = '23514';
 const FOREIGN_KEY = '23503';
 const INVALID_ENUM = '22P02';
+const STRING_TOO_LONG = '22001';
 
 afterAll(async () => {
   await prisma.$disconnect();
@@ -148,12 +149,16 @@ describe('events constraints', () => {
     await expectSqlState(insertEvent({ code: 'ROCK-2030' }), UNIQUE);
   });
 
-  it.each(['rock-2030', 'R', 'ROCK 2030', 'ROCK_2030', 'A'.repeat(31)])(
+  it.each(['rock-2030', 'R', 'ROCK 2030', 'ROCK_2030'])(
     'rejects the malformed code %j',
     async (code) => {
       await expectSqlState(insertEvent({ code }), CHECK);
     },
   );
+
+  it('rejects a code longer than 30 characters (column length)', async () => {
+    await expectSqlState(insertEvent({ code: 'A'.repeat(31) }), STRING_TOO_LONG);
+  });
 
   it('rejects a blank name or venue', async () => {
     await expectSqlState(insertEvent({ name: ' ' }), CHECK);
