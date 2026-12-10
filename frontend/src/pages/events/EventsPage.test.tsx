@@ -1,0 +1,203 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../api/client';
+import * as events from '../../api/events';
+import { signedIn } from '../../test/api-mocks';
+import { NOW, aSession, anEvent } from '../../test/fixtures';
+import { renderApp } from '../../test/render';
+
+vi.mock('../../api/auth');
+vi.mock('../../api/events');
+vi.mock('../../api/bookings');
+vi.mock('../../api/health');
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  signedIn(aSession());
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const card = (name: string) => screen.getByRole('article', { name });
+
+describe('event listing (FR-FE-03)', () => {
+  it('shows a loading state, then every upcoming event with its key details', async () => {
+    vi.mocked(events.listEvents).mockResolvedValue([
+      anEvent({
+        name: 'Rock Night',
+        venue: 'City Arena',
+        category: 'concert',
+        startsAt: '2027-03-01T14:00:00.000Z',
+        ticketPrice: '49.90',
+        seatsAvailable: 120,
+      }),
+      anEvent({ name: 'Tech Summit', venue: 'Expo Hall', category: 'conference' }),
+    ]);
+
+    renderApp('/');
+
+    expect(await screen.findByRole('status', { name: /loading events/i })).toBeInTheDocument();
+    const rock = await screen.findByRole('article', { name: 'Rock Night' });
+    expect(rock).toHaveTextContent('City Arena');
+    expect(rock).toHaveTextContent(/concert/i);
+    expect(rock).toHaveTextContent('2027');
+    expect(rock).toHaveTextContent('₹49.90');
+    expect(rock).toHaveTextContent('120 seats left');
+    expect(card('Tech Summit')).toHaveTextContent('Expo Hall');
+    expect(screen.getByText('2 events')).toBeInTheDocument();
+  });
+
+  it('links each event to its details page', async () => {
+    const event = anEvent({ name: 'Rock Night' });
+    vi.mocked(events.listEvents).mockResolvedValue([event]);
+
+    renderApp('/');
+
+    const link = within(await screen.findByRole('article', { name: 'Rock Night' })).getByRole(
+      'link',
+      { name: /details/i },
+    );
+    expect(link).toHaveAttribute('href', `/events/${event.id}`);
+  });
+
+  it('shows an empty state when there are no upcoming events (EC-FE-10)', async () => {
+    vi.mocked(events.listEvents).mockResolvedValue([]);
+
+    renderApp('/');
+
+    expect(await screen.findByRole('heading', { name: /no upcoming events/i })).toBeInTheDocument();
+  });
+
+  it('shows the error and lets the user retry (EC-FE-09)', async () => {
+    vi.mocked(events.listEvents)
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', 'Could not reach the server.'))
+      .mockResolvedValueOnce([anEvent({ name: 'Rock Night' })]);
+    const { user } = renderApp('/');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server.');
+    await user.click(screen.getByRole('button', { name: /try again/i }));
+
+    expect(await screen.findByRole('article', { name: 'Rock Night' })).toBeInTheDocument();
+  });
+});
+
+describe('booking availability on the cards (FR-FE-06, EC-FE-01/02)', () => {
+  it('offers Book for an open event', async () => {
+    vi.mocked(events.listEvents).mockResolvedValue([anEvent({ name: 'Open', seatsAvailable: 3 })]);
+
+    renderApp('/');
+
+    const open = await screen.findByRole('article', { name: 'Open' });
+    expect(within(open).getByRole('button', { name: /^book/i })).toBeEnabled();
+    expect(open).toHaveTextContent('Only 3 seats left');
+  });
+
+  it('disables Book and says Sold out when no seats are left', async () => {
+    vi.mocked(events.listEvents).mockResolvedValue([anEvent({ name: 'Full', seatsAvailable: 0 })]);
+
+    renderApp('/');
+
+    const full = await screen.findByRole('article', { name: 'Full' });
+    expect(within(full).getByRole('button', { name: /sold out/i })).toBeDisabled();
+  });
+
+  it('disables Book once the event has started while the page was open', async () => {
+    vi.mocked(events.listEvents).mockResolvedValue([
+      anEvent({ name: 'Starting', startsAt: NOW.toISOString() }),
+    ]);
+
+    renderApp('/');
+
+    const started = await screen.findByRole('article', { name: 'Starting' });
+    expect(within(started).getByRole('button', { name: /booking closed/i })).toBeDisabled();
+  });
+});
+
+describe('search and filters (FR-FE-04)', () => {
+  it('searches by name and keeps the filters in the URL', async () => {
+    vi.mocked(events.listEvents).mockResolvedValue([
+      anEvent({ name: 'Rock Night' }),
+      anEvent({ name: 'Jazz' }),
+    ]);
+    vi.mocked(events.searchEvents).mockResolvedValue([anEvent({ name: 'Rock Night' })]);
+    const { user, router } = renderApp('/');
+
+    await user.type(await screen.findByLabelText(/search events/i), 'rock');
+    await user.click(screen.getByRole('button', { name: /^search$/i }));
+
+    expect(events.searchEvents).toHaveBeenLastCalledWith({ name: 'rock' });
+    expect(await screen.findByText('1 event')).toBeInTheDocument();
+    expect(screen.queryByRole('article', { name: 'Jazz' })).not.toBeInTheDocument();
+    expect(router.state.location.search).toBe('?name=rock');
+  });
+
+  it('sends venue, category, date range and price range to the search endpoint', async () => {
+    vi.mocked(events.listEvents).mockResolvedValue([]);
+    vi.mocked(events.searchEvents).mockResolvedValue([]);
+    const { user } = renderApp('/');
+
+    await user.click(await screen.findByRole('button', { name: /more filters/i }));
+    await user.type(screen.getByLabelText(/venue/i), 'arena');
+    await user.selectOptions(screen.getByLabelText(/category/i), 'sports');
+    await user.type(screen.getByLabelText(/^from/i), '2027-03-01');
+    await user.type(screen.getByLabelText(/^to/i), '2027-03-31');
+    await user.type(screen.getByLabelText(/min price/i), '10');
+    await user.type(screen.getByLabelText(/max price/i), '99.5');
+    await user.click(screen.getByRole('button', { name: /^search$/i }));
+
+    expect(events.searchEvents).toHaveBeenLastCalledWith({
+      venue: 'arena',
+      category: 'sports',
+      from: new Date(2027, 2, 1).toISOString(),
+      to: new Date(2027, 2, 31, 23, 59, 59, 999).toISOString(),
+      minPrice: '10',
+      maxPrice: '99.5',
+    });
+    expect(await screen.findByRole('heading', { name: /no events match/i })).toBeInTheDocument();
+  });
+
+  it('runs the search from a shared URL on load', async () => {
+    vi.mocked(events.searchEvents).mockResolvedValue([
+      anEvent({ name: 'Derby', category: 'sports' }),
+    ]);
+
+    renderApp('/?category=sports');
+
+    expect(await screen.findByRole('article', { name: 'Derby' })).toBeInTheDocument();
+    expect(events.searchEvents).toHaveBeenCalledWith({ category: 'sports' });
+    expect(events.listEvents).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/category/i)).toHaveValue('sports');
+  });
+
+  it('clears all filters and shows every upcoming event again', async () => {
+    vi.mocked(events.searchEvents).mockResolvedValue([]);
+    vi.mocked(events.listEvents).mockResolvedValue([anEvent({ name: 'Rock Night' })]);
+    const { user, router } = renderApp('/?name=zzz');
+
+    await user.click(await screen.findByRole('button', { name: /clear filters/i }));
+
+    expect(await screen.findByRole('article', { name: 'Rock Night' })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('');
+    expect(screen.getByLabelText(/search events/i)).toHaveValue('');
+  });
+
+  it('shows the server explanation for an invalid filter combination', async () => {
+    vi.mocked(events.searchEvents).mockRejectedValue(
+      new ApiError(400, 'VALIDATION_ERROR', 'The request is invalid.', [
+        { field: 'maxPrice', message: 'must not be below minPrice' },
+      ]),
+    );
+
+    renderApp('/?minPrice=50&maxPrice=10');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Max price must not be below minPrice',
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('status', { name: /loading/i })).not.toBeInTheDocument(),
+    );
+  });
+});
