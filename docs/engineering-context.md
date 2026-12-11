@@ -6,7 +6,7 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Current Status
 
-- Current phase: **Enhancements after Phase 8 — venues (ADR-019), generated event codes (ADR-020) and the customer UI redesign (ADR-021): complete, awaiting the developer's review** (not pushed). Phase 8 hardening itself is also still awaiting final review.
+- Current phase: **Enhancements after Phase 8 — venues (ADR-019), generated event codes (ADR-020), the customer UI redesign (ADR-021) and live seat counts (ADR-022): complete, awaiting the developer's review** (not pushed). Phase 8 hardening itself is also still awaiting final review.
 - Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11); Phase 5 (approved 2026-12-11); Phase 6 (approved 2026-12-11); Phase 7 (approved 2026-12-11)
 - Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`
 - Next: developer's final review; then (with approval) export the session into `prompts/sessions/`, add a GitHub remote and push
@@ -135,6 +135,12 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Manual smoke: compiled server `/api/health` 200; invalid DATABASE_URL → exit 1 without echoing values; backend + Vite together → `/api/health` 200 through the proxy.
 - TDD cycles run (RED confirmed before GREEN): env config; HTTP foundation; schema constraints (backend); API client; app shell (frontend). Each red/green commit was re-verified in a clean worktree of that commit.
 
+## Live seat counts (developer request, 2026-12-11; ADR-022)
+
+- Developer-approved technology: Server-Sent Events fed by PostgreSQL LISTEN/NOTIFY. Trigger `events_notify_seats` (migration `20261211114718_event_seats_notify`, applied to the dev database too); backend `modules/live` (feed, hub, stream registry, `GET /api/live/seats`); env `LIVE_MAX_STREAMS`, `LIVE_MAX_STREAMS_PER_USER`, `LIVE_STREAM_MAX_SECONDS`. Frontend `features/live` (store, provider, badge, change note) used by cards, details, booking dialog, admin table.
+- Commits: `24473e3` backend red, `1ab650b` green, `9d94520` resilience tests (written after, disclosed), `0e2dced` frontend red, `540a6ae` green, `1451591` E2E + screenshots, `926abea` test fix (the resilience test had terminated listeners in other databases, including the dev API's; scoped to its own database).
+- Known limits: new events are not pushed; snapshot-failure branch and heartbeat tick untested.
+
 ## Customer UI redesign (developer request, 2026-12-11; ADR-021)
 
 - Decisions (developer): after-dark stage look; one lazy WebGL hero + CSS 3D elsewhere; full treatment on customer pages and auth, admin calm; Motion + Fontsource allowed. Dependencies: motion 15.0.2, three 0.187.0, @react-three/fiber 9.8.2, Fontsource (Big Shoulders Display, Instrument Sans, IBM Plex Mono).
@@ -165,6 +171,13 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Verified: compiled server with `NODE_ENV=production` (headers, logs, SIGTERM ~50 ms); missing secrets, `COOKIE_SECURE=false` and `TRUST_PROXY=true` each exit 1 naming only the variable; clean clone + `npm ci` everywhere; a fresh database from migrations only (no drift; 11 CHECK, 2 FK RESTRICT, 2 partial indexes); data survives a database container restart.
 - Security review: bcrypt (12 rounds), HS256 pinned, user reloaded per request, registration cannot set a role, CSRF + Origin, Zod on all input, no raw SQL from input, helmet, no CORS, rate limits, generic 500/503 bodies, secrets only from env; transcript checked: no `.env` secret appears in it.
 - README finalised; requirements matrix reviewed (all Done except PRC-09/10 pending, PRC-12 N/A).
+
+## Tests (actual results, 2026-12-11, after live seat counts, clean clone of `926abea` + fresh migrated database)
+
+- Backend: 735 passed (unit 213, integration 522; 48 files); coverage 98.67 % lines / 95.26 % branches.
+- Frontend: 168 passed (16 files); coverage 99.04 % lines / 94.76 % branches. Main JS 161.6 kB gzip.
+- Playwright: 15 passed in two consecutive clean runs; one earlier clean run reported 1 failed / 1 passed (screenshots project, 5.5 min) and its error output was not kept, so the cause is unknown.
+- Typecheck, lint, Prettier, builds pass; no migration drift; `npm audit` 0 (also `--omit=dev`).
 
 ## Tests (actual results, 2026-12-11, after the redesign, clean clone of `baa30a4` + fresh migrated database)
 
@@ -276,6 +289,6 @@ Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; 
 
 ## Next Recommended Task (updated after the venue enhancement)
 
-1. Developer's review of the redesign, generated codes, the venue enhancement and Phase 8 (nothing pushed).
+1. Developer's review of live seat counts, the redesign, generated codes, the venue enhancement and Phase 8 (nothing pushed).
 2. After the session ends: export it into `prompts/sessions/` with the script above, inspect, commit.
 3. With approval: add the GitHub remote and push (or create a bundle and run `git bundle verify`).

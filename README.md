@@ -27,6 +27,12 @@ Every key page at 375, 768 and 1280 px is in [`docs/screenshots`](docs/screensho
 
 ### What the UI does
 
+**Live seat counts (ADR-022).** Seat counts update in every open browser the moment a booking,
+cancellation or added seats commits: a PostgreSQL trigger NOTIFYs after commit, the API LISTENs
+and pushes over Server-Sent Events. Cards show "2 just booked", sell out on the spot and disappear
+if the event is removed; a "Live" badge says when the numbers are live. The server still decides
+every booking under its row lock.
+
 **Design (ADR-021).** An "after dark" look built around the paper ticket: event cards are tickets
 with a coloured date stub and real perforation notches, tilting towards the pointer; the events
 page opens with a three.js scene of tickets under sweeping spotlights (a CSS 3D still on phones,
@@ -207,20 +213,22 @@ tests must not run at the same time (they share the test database).
 All settings are environment variables in `backend/.env` (template: `backend/.env.example`). They
 are validated at startup; an invalid value stops the API and names the variable, never its value.
 
-| Variable                                         | Default                | Purpose                                                                |
-| ------------------------------------------------ | ---------------------- | ---------------------------------------------------------------------- |
-| `NODE_ENV`, `PORT`                               | `development`, `3000`  | Mode and port                                                          |
-| `DATABASE_URL` / `TEST_DATABASE_URL`             | required               | PostgreSQL connections (the test database name must end in `_test`)    |
-| `JWT_SECRET`, `CSRF_SECRET`                      | required               | ≥ 32 characters each, different from each other                        |
-| `APP_ORIGIN`                                     | required               | The exact browser origin of the frontend (Origin check, ADR-014)       |
-| `COOKIE_SECURE`                                  | `true`                 | `false` only for local http; refused in production                     |
-| `BCRYPT_ROUNDS`                                  | `12`                   | Password hashing cost (4–15)                                           |
-| `AUTH_RATE_LIMIT_MAX`, `API_RATE_LIMIT_MAX`      | `10`/min, `300`/15 min | Per-IP limits for credentials and for the whole API                    |
-| `TRUST_PROXY`                                    | empty (trust nobody)   | Hop count or addresses of your reverse proxies (ADR-017)               |
-| `MAX_SEATS_PER_EVENT`, `MAX_TICKETS_PER_BOOKING` | `1000000`, `100000`    | Defensive limits below the database ceilings (ADR-015)                 |
-| `DB_POOL_MAX`, `DB_POOL_TIMEOUT_MS`              | `10`, `5000`           | Pool size and the longest wait for a connection (ADR-016)              |
-| `DB_LOCK_TIMEOUT_MS`, `DB_STATEMENT_TIMEOUT_MS`  | `2000`, `10000`        | Longest lock wait and statement; then 503 with `Retry-After` (ADR-016) |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`    | — (seed script only)   | The administrator created by `npm run seed:admin`                      |
+| Variable                                         | Default                | Purpose                                                                 |
+| ------------------------------------------------ | ---------------------- | ----------------------------------------------------------------------- |
+| `NODE_ENV`, `PORT`                               | `development`, `3000`  | Mode and port                                                           |
+| `DATABASE_URL` / `TEST_DATABASE_URL`             | required               | PostgreSQL connections (the test database name must end in `_test`)     |
+| `JWT_SECRET`, `CSRF_SECRET`                      | required               | ≥ 32 characters each, different from each other                         |
+| `APP_ORIGIN`                                     | required               | The exact browser origin of the frontend (Origin check, ADR-014)        |
+| `COOKIE_SECURE`                                  | `true`                 | `false` only for local http; refused in production                      |
+| `BCRYPT_ROUNDS`                                  | `12`                   | Password hashing cost (4–15)                                            |
+| `AUTH_RATE_LIMIT_MAX`, `API_RATE_LIMIT_MAX`      | `10`/min, `300`/15 min | Per-IP limits for credentials and for the whole API                     |
+| `TRUST_PROXY`                                    | empty (trust nobody)   | Hop count or addresses of your reverse proxies (ADR-017)                |
+| `MAX_SEATS_PER_EVENT`, `MAX_TICKETS_PER_BOOKING` | `1000000`, `100000`    | Defensive limits below the database ceilings (ADR-015)                  |
+| `DB_POOL_MAX`, `DB_POOL_TIMEOUT_MS`              | `10`, `5000`           | Pool size and the longest wait for a connection (ADR-016)               |
+| `DB_LOCK_TIMEOUT_MS`, `DB_STATEMENT_TIMEOUT_MS`  | `2000`, `10000`        | Longest lock wait and statement; then 503 with `Retry-After` (ADR-016)  |
+| `LIVE_MAX_STREAMS`, `LIVE_MAX_STREAMS_PER_USER`  | `1000`, `5`            | Open live seat streams per process / per user; then 503 / 429 (ADR-022) |
+| `LIVE_STREAM_MAX_SECONDS`                        | `900`                  | A live stream's lifetime; the browser reconnects and re-authenticates   |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`    | — (seed script only)   | The administrator created by `npm run seed:admin`                       |
 
 Frontend: `API_PROXY_TARGET` (dev/preview proxy target) and `VITE_CURRENCY` (default `INR`) in
 `frontend/.env.example`.
@@ -264,11 +272,11 @@ package, and a new PostgreSQL database built only from the migrations.
 
 | Suite                                        | Result                              | Coverage (lines / branches) |
 | -------------------------------------------- | ----------------------------------- | --------------------------- |
-| Backend unit (Vitest)                        | 196 passed                          | —                           |
-| Backend integration (Supertest + PostgreSQL) | 507 passed (30 files)               | —                           |
-| Backend total                                | **703 passed, 0 failed** (43 files) | **99.45 % / 97.47 %**       |
-| Frontend unit and component (RTL)            | **150 passed, 0 failed** (15 files) | **98.89 % / 94.78 %**       |
-| End-to-end (Playwright, Chromium)            | **14 passed, 0 failed**             | —                           |
+| Backend unit (Vitest)                        | 213 passed                          | —                           |
+| Backend integration (Supertest + PostgreSQL) | 522 passed (32 files)               | —                           |
+| Backend total                                | **735 passed, 0 failed** (48 files) | **98.67 % / 95.26 %**       |
+| Frontend unit and component (RTL)            | **168 passed, 0 failed** (16 files) | **99.04 % / 94.76 %**       |
+| End-to-end (Playwright, Chromium)            | **15 passed, 0 failed**             | —                           |
 
 Also passing in both packages: `tsc` type checks, ESLint, Prettier, production builds and
 `npm audit` (0 vulnerabilities, including `--omit=dev`); `npm run format:docs:check` for the
@@ -312,7 +320,7 @@ The project has not been deployed. A production setup would be:
 ## Engineering decisions
 
 The decision records are in [`docs/engineering-decisions.md`](docs/engineering-decisions.md)
-(ADR-001…021) and the assumptions in [`docs/assumptions.md`](docs/assumptions.md). The most
+(ADR-001…022) and the assumptions in [`docs/assumptions.md`](docs/assumptions.md). The most
 important:
 
 - **Row locks plus conditional updates plus CHECK constraints** for inventory (ADR-003), rather than
@@ -355,7 +363,7 @@ Accepted limitations (documented in the issue tracker, `docs/engineering-context
 Possible future improvements: ticket categories with their own prices and seats (ISS-14), venue
 management (rename, deactivate, merge duplicates), partial
 cancellation (deliberately not built: the assessment defines whole-booking cancellation), pagination,
-live seat updates over WebSockets, email confirmations, a shared rate-limit store for horizontal
+pushing newly created events to open pages, email confirmations, a shared rate-limit store for horizontal
 scaling, and a deployment pipeline.
 
 ## Scripts

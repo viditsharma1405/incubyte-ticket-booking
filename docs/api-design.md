@@ -350,6 +350,18 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 - 200: `{ "data": [{ "id", "name", "city", "occupied" }] }` — every **active** venue, listed and added, ordered by city then name. `occupied` is true when another active event (not `excludeEventId`) is at the venue on the India date of `startsAt`; always false without `startsAt`. It uses the same expression as the unique index, so the form and the rule agree. The server still decides on create/update.
 - Errors: 400 (malformed or repeated `startsAt`, non-UUID `excludeEventId`), 401, 403.
 
+## 7b. Live seat counts (enhancement, ADR-022)
+
+### 17. `GET /api/live/seats` — FR-LIVE-01
+
+- Role: any signed-in user (session cookie). A read: no CSRF token.
+- 200 `text/event-stream` (Server-Sent Events), `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`. Frames:
+  - `event: snapshot` — `[{ "id", "seatsAvailable" }]` for every upcoming, non-deleted event; sent first, and again after the server lost and regained its database listener.
+  - `event: seats` — `{ "id", "seatsAvailable", "removed" }` after each committed change.
+  - comment `: ping` every 25 s; `retry: 5000`.
+- The stream ends after `LIVE_STREAM_MAX_SECONDS`; EventSource reconnects and the session is checked again.
+- Errors (JSON envelope, before the stream starts): 401 `UNAUTHENTICATED`; 429 `TOO_MANY_STREAMS` (per user); 503 `LIVE_UNAVAILABLE` (server total).
+
 ## 8. Endpoint ↔ requirement map
 
 | Endpoint                                | Requirements              | Key edge cases                                          |
@@ -367,5 +379,6 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 | POST /api/bookings/:id/cancel           | FR-BKG-04, 08             | EC-CAN-01…11                                            |
 | POST/PUT /api/events (venue rules)      | FR-VEN-02, 03, 05         | EC-VEN-01…14                                            |
 | GET /api/venues                         | FR-VEN-01, 04             | EC-VEN-15…17                                            |
+| GET /api/live/seats                     | FR-LIVE-01                | live-seats and live-feed-resilience tests               |
 | GET /api/auth/me, POST /api/auth/logout | FR-AUTH-03 (supporting)   | session/CSRF tests                                      |
 | all protected                           | FR-AUTH-03, 04, NFR-05…09 | EC-MW-01…10 (cookie-based session and CSRF), EC-X-01…06 |

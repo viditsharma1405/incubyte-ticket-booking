@@ -216,4 +216,4 @@ The developer asked that admins no longer type codes. Decided: the form has no c
 
 ## Explicitly out of scope (not in the assignment)
 
-Payments, seat maps, email notifications, refresh tokens, password reset, WebSockets, multi-currency, waitlists, event images, admin user management, pagination. Any of these would be added only as an approved enhancement.
+Payments, seat maps, email notifications, refresh tokens, password reset, WebSockets (live seat counts were later approved and built with Server-Sent Events, ADR-022), multi-currency, waitlists, event images, admin user management, pagination. Any of these would be added only as an approved enhancement.
