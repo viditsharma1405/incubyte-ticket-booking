@@ -1,7 +1,48 @@
+import { isIP } from 'node:net';
 import { z } from 'zod';
 
 const secret = z.string().min(32, 'must be at least 32 characters');
 const positiveInt = (fallback: number) => z.coerce.number().int().min(1).default(fallback);
+/** Express's named address ranges (proxy-addr). */
+const NAMED_RANGES = new Set(['loopback', 'linklocal', 'uniquelocal']);
+
+/** An IP address, or a subnet narrower than everything ("/0" is refused). */
+function isAddressOrSubnet(entry: string): boolean {
+  const [address = '', prefix, ...rest] = entry.split('/');
+  const version = isIP(address);
+  if (version === 0 || rest.length > 0) return false;
+  if (prefix === undefined) return true;
+  const bits = Number(prefix);
+  return /^\d+$/.test(prefix) && bits >= 1 && bits <= (version === 4 ? 32 : 128);
+}
+
+/**
+ * TRUST_PROXY (ISS-06): which proxies may set the client address via X-Forwarded-For.
+ * Empty: nobody (default). A hop count 1-10, or a comma-separated list of addresses, subnets
+ * and named ranges. "true", "*" and catch-all subnets are refused: never trust every proxy.
+ */
+const trustProxy = z
+  .string()
+  .optional()
+  .transform((value, ctx): false | number | string[] => {
+    const text = (value ?? '').trim();
+    if (text === '') return false;
+    if (/^\d+$/.test(text)) {
+      const hops = Number(text);
+      if (hops >= 1 && hops <= 10) return hops;
+    } else {
+      const entries = text.split(',').map((entry) => entry.trim());
+      if (entries.every((entry) => NAMED_RANGES.has(entry) || isAddressOrSubnet(entry))) {
+        return entries;
+      }
+    }
+    ctx.addIssue({
+      code: 'custom',
+      message: 'must be a hop count 1-10 or trusted proxy addresses',
+    });
+    return z.NEVER;
+  });
+
 const milliseconds = (fallback: number) =>
   z.coerce.number().int().min(100).max(60_000).default(fallback);
 
@@ -46,6 +87,7 @@ const envSchema = z
     DB_POOL_TIMEOUT_MS: milliseconds(5_000),
     DB_LOCK_TIMEOUT_MS: milliseconds(2_000),
     DB_STATEMENT_TIMEOUT_MS: milliseconds(10_000),
+    TRUST_PROXY: trustProxy,
   })
   .superRefine((env, ctx) => {
     if (env.CSRF_SECRET === env.JWT_SECRET) {

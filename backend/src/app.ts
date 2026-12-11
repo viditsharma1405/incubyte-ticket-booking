@@ -76,6 +76,8 @@ export function createApp({
 
   const app = express();
   app.disable('x-powered-by');
+  // ISS-06: req.ip (used by the rate limits) honours X-Forwarded-For only from trusted proxies.
+  app.set('trust proxy', config.TRUST_PROXY);
   app.use(helmet());
   app.use('/api', createRateLimiter({ windowMs: 15 * 60_000, limit: config.API_RATE_LIMIT_MAX }));
   // First check of every request (api-design 1.2): cheap, and it needs no body or session.
