@@ -1,8 +1,11 @@
+import { motion } from 'motion/react';
 import { useState, type FormEvent } from 'react';
-import { EVENT_CATEGORIES } from '../../api/types';
+import { EVENT_CATEGORIES, type EventCategory } from '../../api/types';
 import { Button } from '../../components/ui/Button';
 import { SelectField, TextField } from '../../components/ui/Field';
+import { Icon } from '../../components/ui/Icon';
 import { CATEGORY_STYLES } from './categories';
+import { CategoryGlyph } from './CategoryGlyph';
 import { FILTER_FIELDS, type FilterValues } from './filters';
 
 const ADVANCED: (keyof FilterValues)[] = [
@@ -34,24 +37,31 @@ export function EventFilters({
     onSearch(values);
   }
 
+  // One-click event type: searches straight away with everything else as typed.
+  const chooseType = (category: EventCategory | '') => onSearch({ ...values, category });
+
   return (
     <form
       role="search"
       onSubmit={handleSubmit}
-      className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-5"
+      className="rounded-[1.75rem] bg-night-900/70 p-3 shadow-[0_30px_80px_-40px_#000] ring-1 ring-white/10 backdrop-blur-xl sm:p-4"
     >
       <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="flex-1">
+        <div className="relative flex-1">
           <label htmlFor="event-search" className="sr-only">
             Search events
           </label>
+          <Icon
+            name="search"
+            className="pointer-events-none absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 text-night-500"
+          />
           <input
             id="event-search"
             type="search"
             placeholder="Search by event name…"
             value={values.name}
             onChange={(event) => set('name')(event.target.value)}
-            className="block w-full rounded-xl border-0 px-4 py-3 shadow-sm ring-1 ring-slate-300 ring-inset placeholder:text-slate-400 focus:ring-2 focus:ring-brand-500 focus:outline-none"
+            className="block w-full rounded-full border-0 bg-night-950/60 py-3 pr-4 pl-12 text-night-100 ring-1 ring-white/10 ring-inset placeholder:text-night-500 focus:ring-2 focus:ring-spot-400 focus:outline-none"
           />
         </div>
         <div className="flex gap-2">
@@ -62,6 +72,7 @@ export function EventFilters({
             aria-controls="more-filters"
             onClick={() => setExpanded((open) => !open)}
           >
+            <Icon name="sliders" className="h-4 w-4" />
             {expanded ? 'Fewer filters' : 'More filters'}
           </Button>
           <Button type="submit" size="lg">
@@ -70,10 +81,46 @@ export function EventFilters({
         </div>
       </div>
 
+      <div
+        role="group"
+        aria-label="Event type"
+        className="mt-3 flex gap-2 overflow-x-auto p-1 [scrollbar-width:none]"
+      >
+        {(['', ...EVENT_CATEGORIES] as const).map((category) => {
+          const active = initial.category === category;
+          return (
+            <button
+              key={category || 'all'}
+              type="button"
+              aria-pressed={active}
+              onClick={() => chooseType(category)}
+              className={`relative flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition ${
+                active ? 'text-ink' : 'text-night-300 hover:text-night-100'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="type-chip"
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-full bg-spot-400"
+                  transition={{ type: 'spring', stiffness: 480, damping: 36 }}
+                />
+              )}
+              <span className="relative flex items-center gap-2">
+                {category && <CategoryGlyph category={category} className="h-4 w-4" />}
+                {category ? CATEGORY_STYLES[category].label : 'All'}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {expanded && (
-        <div
+        <motion.div
           id="more-filters"
-          className="mt-4 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-3"
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mt-3 grid gap-4 border-t border-white/[0.07] px-1 pt-4 sm:grid-cols-2 lg:grid-cols-3"
         >
           <TextField
             label="Venue"
@@ -126,7 +173,7 @@ export function EventFilters({
               onChange={(event) => set('maxPrice')(event.target.value)}
             />
           </div>
-        </div>
+        </motion.div>
       )}
 
       {hasFilters && (

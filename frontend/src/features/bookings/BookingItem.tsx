@@ -1,15 +1,22 @@
+import { motion, type Variants } from 'motion/react';
 import { useId } from 'react';
 import type { Booking } from '../../api/types';
-import { Badge } from '../../components/ui/Badge';
-import { Button } from '../../components/ui/Button';
+import { Icon } from '../../components/ui/Icon';
 import { formatEventDate } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
 import { CATEGORY_STYLES } from '../events/categories';
+import { CategoryGlyph } from '../events/CategoryGlyph';
 import { venueLabel } from '../events/venue';
+import { bookingReference } from './ticketCode';
 
 const ticketsText = (n: number) => (n === 1 ? '1 ticket' : `${n} tickets`);
 
-/** One booking: prices are the ones stored at booking time (BR-05), never recalculated. */
+const stubEntrance: Variants = {
+  hidden: { opacity: 0, x: -24 },
+  show: { opacity: 1, x: 0, transition: { type: 'spring', stiffness: 220, damping: 26 } },
+};
+
+/** One booking as a kept ticket stub: prices are the ones stored at booking time (BR-05). */
 export function BookingItem({
   booking,
   now,
@@ -24,53 +31,98 @@ export function BookingItem({
   const started = new Date(event.startsAt).getTime() <= now.getTime();
   const style = CATEGORY_STYLES[event.category];
   const cancelled = booking.status === 'cancelled';
+  const start = new Date(event.startsAt);
 
   return (
-    <article
+    <motion.article
       aria-labelledby={titleId}
-      className={`flex flex-col gap-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:flex-row sm:items-center ${
-        cancelled ? 'opacity-75' : ''
-      }`}
+      variants={stubEntrance}
+      className="drop-shadow-[0_18px_30px_rgb(0_0_0/0.5)]"
     >
       <div
-        aria-hidden="true"
-        className={`grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-3xl ${style.banner}`}
+        className={`ticket-cut paper relative flex flex-col overflow-hidden rounded-2xl text-ink sm:flex-row ${
+          cancelled ? 'opacity-70 saturate-0' : ''
+        }`}
+        style={{ ['--cut' as string]: '6.5rem' }}
       >
-        {style.icon}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 id={titleId} className="text-lg font-bold text-slate-900">
+        <div
+          className={`flex shrink-0 items-center justify-between gap-3 px-5 py-3 sm:w-[6.5rem] sm:flex-col sm:justify-center sm:px-2 sm:py-5 ${style.stub}`}
+        >
+          <p className="font-mono text-[11px] font-medium tracking-[0.22em] uppercase">
+            {start.toLocaleString(undefined, { month: 'short' })}
+          </p>
+          <p className="font-display text-5xl leading-none font-black">{start.getDate()}</p>
+          <CategoryGlyph category={event.category} className="h-5 w-5 opacity-80" />
+        </div>
+        <div
+          aria-hidden="true"
+          className="hidden border-l-2 border-dashed border-ink/20 sm:my-4 sm:block"
+        />
+
+        <div className="min-w-0 flex-1 p-5">
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.16em] uppercase">
+            {cancelled ? (
+              <span className="rounded-full bg-ink/10 px-2 py-0.5 text-ink-soft">Cancelled</span>
+            ) : (
+              <span className="flex items-center gap-1 rounded-full bg-emerald-700/10 px-2 py-0.5 text-emerald-800">
+                <Icon name="check" className="h-3 w-3" />
+                Confirmed
+              </span>
+            )}
+            {event.removed && (
+              <span className="rounded-full bg-rose-700/10 px-2 py-0.5 text-rose-800">
+                Event removed
+              </span>
+            )}
+            <span className="ml-auto text-ink-soft">Ref. {bookingReference(booking.id)}</span>
+          </div>
+          <h2
+            id={titleId}
+            className="mt-2 font-display text-3xl leading-[0.95] font-extrabold tracking-tight uppercase"
+          >
             {event.name}
           </h2>
-          {cancelled ? (
-            <Badge tone="neutral">Cancelled</Badge>
-          ) : (
-            <Badge tone="success">Confirmed</Badge>
-          )}
-          {event.removed && <Badge tone="danger">Event removed</Badge>}
-        </div>
-        <p className="mt-1 text-sm text-slate-600">
-          {venueLabel(event)} · {formatEventDate(event.startsAt)}
-        </p>
-        <p className="mt-1 text-sm text-slate-600">
-          {ticketsText(booking.tickets)} · {formatMoney(booking.unitPrice)} per ticket · booked{' '}
-          {formatEventDate(booking.bookedAt)}
-        </p>
-        {!cancelled && started && (
-          <p className="mt-1 text-sm text-slate-500">
-            The event has started; it can no longer be cancelled.
+          <p className="mt-2 text-sm text-ink-soft">
+            {venueLabel(event)} · {formatEventDate(event.startsAt)}
           </p>
+          <p className="mt-1 text-sm text-ink-soft">
+            {ticketsText(booking.tickets)} · {formatMoney(booking.unitPrice)} per ticket · booked{' '}
+            {formatEventDate(booking.bookedAt)}
+          </p>
+          {!cancelled && started && (
+            <p className="mt-2 text-sm text-ink-soft italic">
+              The event has started; it can no longer be cancelled.
+            </p>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-4 border-t-2 border-dashed border-ink/15 px-5 py-4 sm:w-48 sm:flex-col sm:items-end sm:justify-center sm:border-t-0 sm:border-l-2">
+          <div className="sm:text-right">
+            <p className="font-mono text-[10px] tracking-[0.2em] text-ink-soft uppercase">Total</p>
+            <p className="font-display text-3xl leading-none font-black">
+              {formatMoney(booking.totalPrice)}
+            </p>
+          </div>
+          {booking.cancellable && (
+            <button
+              type="button"
+              onClick={() => onCancel(booking)}
+              className="rounded-full px-3.5 py-1.5 text-sm font-semibold text-ink ring-1 ring-ink/25 transition ring-inset hover:bg-ink hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            >
+              Cancel booking
+            </button>
+          )}
+        </div>
+
+        {cancelled && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 right-6 -translate-y-1/2 rotate-[-12deg] sm:right-auto sm:left-[64%] sm:-translate-x-1/2 rounded-lg border-4 border-rose-700/60 px-4 py-1 font-display text-4xl font-black tracking-[0.3em] text-rose-700/60 uppercase"
+          >
+            Void
+          </span>
         )}
       </div>
-      <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end">
-        <p className="text-xl font-bold text-slate-900">{formatMoney(booking.totalPrice)}</p>
-        {booking.cancellable && (
-          <Button variant="secondary" size="sm" onClick={() => onCancel(booking)}>
-            Cancel booking
-          </Button>
-        )}
-      </div>
-    </article>
+    </motion.article>
   );
 }

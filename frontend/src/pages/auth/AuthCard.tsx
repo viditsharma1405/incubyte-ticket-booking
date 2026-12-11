@@ -1,6 +1,9 @@
+import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
+import { Beam } from '../../features/stage/Beam';
+import { StillTickets } from '../../features/stage/StillTickets';
 
-/** Two-column layout for login and registration: brand panel + form card. */
+/** Login and registration: a lit stage with floating tickets beside the form. */
 export function AuthCard({
   title,
   subtitle,
@@ -13,30 +16,38 @@ export function AuthCard({
   footer: ReactNode;
 }) {
   return (
-    <div className="mx-auto grid max-w-5xl overflow-hidden rounded-3xl bg-white shadow-xl ring-1 ring-slate-200 lg:grid-cols-2">
-      <div className="relative hidden overflow-hidden bg-gradient-to-br from-brand-700 via-brand-600 to-accent-500 p-10 text-white lg:block">
-        <div className="absolute -top-16 -right-16 h-64 w-64 rounded-full bg-white/10" />
-        <div className="absolute -bottom-24 -left-10 h-72 w-72 rounded-full bg-white/10" />
-        <div className="relative">
-          <p className="text-sm font-semibold tracking-widest uppercase opacity-80">
-            Event Tickets
-          </p>
-          <p className="mt-6 text-3xl leading-tight font-bold">
-            Concerts, conferences, sports and theatre. Your next seat is a click away.
-          </p>
-          <ul className="mt-8 space-y-3 text-white/90">
-            <li>✓ Live seat availability</li>
-            <li>✓ Prices locked in when you book</li>
-            <li>✓ Cancel any time before the event starts</li>
-          </ul>
+    <div className="mx-auto grid max-w-5xl overflow-hidden rounded-[2rem] bg-night-900/70 shadow-[0_50px_120px_-50px_#000] ring-1 ring-white/10 backdrop-blur-xl lg:grid-cols-[1.05fr_1fr]">
+      <div className="relative hidden overflow-hidden border-r border-white/[0.07] bg-gradient-to-b from-night-850 to-night-950 p-10 lg:flex lg:flex-col">
+        <Beam className="-top-20 left-1/4 h-[140%] w-64" colour="var(--color-spot-300)" />
+        <p className="relative font-mono text-xs tracking-[0.3em] text-spot-400 uppercase">
+          Event Tickets
+        </p>
+        <p className="relative mt-5 font-display text-6xl leading-[0.85] font-black tracking-tight uppercase">
+          Your seat is <span className="text-outline">waiting.</span>
+        </p>
+        <p className="relative mt-5 max-w-xs text-night-300">
+          Gigs, matches, premieres and summits. Seats update live, the price is locked when you
+          book, and you can cancel until the doors open.
+        </p>
+        <div aria-hidden="true" className="relative mt-auto h-64">
+          <StillTickets />
         </div>
       </div>
-      <div className="p-6 sm:p-10">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
-        <p className="mt-2 text-slate-600">{subtitle}</p>
+      <motion.div
+        initial={{ opacity: 0, x: 16 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ type: 'spring', stiffness: 160, damping: 22 }}
+        className="p-7 sm:p-10"
+      >
+        <h1 className="font-display text-5xl leading-none font-black tracking-tight uppercase">
+          {title}
+        </h1>
+        <p className="mt-3 text-night-300">{subtitle}</p>
         <div className="mt-8">{children}</div>
-        <div className="mt-8 border-t border-slate-100 pt-6 text-sm text-slate-600">{footer}</div>
-      </div>
+        <div className="mt-8 border-t border-white/[0.07] pt-6 text-sm text-night-400">
+          {footer}
+        </div>
+      </motion.div>
     </div>
   );
 }

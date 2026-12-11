@@ -13,10 +13,10 @@ export function LoadingState({ label = 'Loading…' }: { label?: string }) {
     <div
       role="status"
       aria-label={label}
-      className="flex items-center justify-center gap-3 py-16 text-slate-500"
+      className="flex items-center justify-center gap-3 py-16 text-night-400"
     >
-      <Spinner className="h-6 w-6 text-brand-600" />
-      <span>{label}</span>
+      <Spinner className="h-6 w-6 text-spot-400" />
+      <span className="font-mono text-xs tracking-[0.2em] uppercase">{label}</span>
     </div>
   );
 }

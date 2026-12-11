@@ -1,3 +1,4 @@
+import { motion } from 'motion/react';
 import { useState } from 'react';
 import { getMyBookings } from '../../api/bookings';
 import type { Booking } from '../../api/types';
@@ -29,7 +30,16 @@ export function MyBookingsPage() {
       <PageHeader
         eyebrow="Your tickets"
         title="My Bookings"
-        description="Every booking you have made, with the price you paid."
+        description="Every ticket you've booked, with the price you paid. Keep the stubs."
+        actions={
+          state.status === 'success' && state.data.length > 0 ? (
+            <p className="font-mono text-xs tracking-[0.2em] text-night-400 uppercase">
+              {state.data.filter((b) => b.status === 'confirmed').length} active ·{' '}
+              {state.data.reduce((sum, b) => sum + (b.status === 'confirmed' ? b.tickets : 0), 0)}{' '}
+              seats held
+            </p>
+          ) : undefined
+        }
       />
       {notice && (
         <div className="mb-6">
@@ -57,7 +67,12 @@ export function MyBookingsPage() {
         />
       )}
       {state.status === 'success' && state.data.length > 0 && (
-        <div className="space-y-4">
+        <motion.div
+          initial="hidden"
+          animate="show"
+          variants={{ show: { transition: { staggerChildren: 0.06 } } }}
+          className="space-y-5"
+        >
           {state.data.map((booking) => (
             <BookingItem
               key={booking.id}
@@ -66,7 +81,7 @@ export function MyBookingsPage() {
               onCancel={setCancelling}
             />
           ))}
-        </div>
+        </motion.div>
       )}
       {cancelling && (
         <CancelDialog

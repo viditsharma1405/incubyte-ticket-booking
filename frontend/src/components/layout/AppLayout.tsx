@@ -1,14 +1,64 @@
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { motion } from 'motion/react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
 import { Button } from '../ui/Button';
 import { ApiStatus } from './ApiStatus';
 
-const navLink = ({ isActive }: { isActive: boolean }) =>
-  `rounded-lg px-3 py-2 text-sm font-semibold transition ${
-    isActive
-      ? 'bg-brand-50 text-brand-700'
-      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-  }`;
+/** The wordmark: a ticket stub glyph in the spotlight colour beside condensed lettering. */
+function Wordmark() {
+  return (
+    <NavLink to="/" className="group flex items-center gap-2.5">
+      <svg
+        viewBox="0 0 40 28"
+        aria-hidden="true"
+        className="h-7 w-10 -rotate-6 text-spot-400 transition duration-300 group-hover:rotate-0"
+      >
+        <path
+          fill="currentColor"
+          d="M3 2h34a1 1 0 0 1 1 1v6.5a4.5 4.5 0 0 0 0 9V25a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-6.5a4.5 4.5 0 0 0 0-9V3a1 1 0 0 1 1-1z"
+        />
+        <path
+          d="M27 5v18"
+          stroke="var(--color-night-950)"
+          strokeWidth="1.6"
+          strokeDasharray="2 2.4"
+        />
+        <path d="M9 10.5h12M9 14h9M9 17.5h11" stroke="var(--color-night-950)" strokeWidth="1.6" />
+      </svg>
+      <span className="font-display text-2xl leading-none font-extrabold tracking-wide uppercase">
+        Event Tickets
+      </span>
+    </NavLink>
+  );
+}
+
+function NavItem({ to, end, children }: { to: string; end?: boolean; children: string }) {
+  return (
+    <NavLink
+      to={to}
+      end={end}
+      className={({ isActive }) =>
+        `relative px-3 py-2 text-sm font-semibold transition ${
+          isActive ? 'text-night-100' : 'text-night-400 hover:text-night-100'
+        }`
+      }
+    >
+      {({ isActive }) => (
+        <>
+          {children}
+          {isActive && (
+            <motion.span
+              layoutId="nav-underline"
+              aria-hidden="true"
+              className="absolute inset-x-3 -bottom-[13px] h-[3px] rounded-full bg-spot-400 shadow-[0_0_16px_var(--color-spot-400)]"
+              transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+            />
+          )}
+        </>
+      )}
+    </NavLink>
+  );
+}
 
 function Header() {
   const { state, logout } = useAuth();
@@ -21,43 +71,33 @@ function Header() {
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
-        <NavLink to="/" className="flex items-center gap-2 text-lg font-bold tracking-tight">
-          <span
-            aria-hidden="true"
-            className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-brand-600 to-accent-500 text-white"
-          >
-            🎟
-          </span>
-          <span className="text-slate-900">Event Tickets</span>
-        </NavLink>
+    <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-night-950/70 backdrop-blur-xl">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 sm:px-6">
+        <Wordmark />
 
         {user && (
           <>
             <nav aria-label="Main" className="order-3 flex w-full gap-1 sm:order-none sm:w-auto">
-              <NavLink to="/" end className={navLink}>
+              <NavItem to="/" end>
                 Events
-              </NavLink>
-              {user.role !== 'admin' && (
-                <NavLink to="/bookings" className={navLink}>
-                  My Bookings
-                </NavLink>
-              )}
-              {user.role === 'admin' && (
-                <NavLink to="/admin" className={navLink}>
-                  Admin
-                </NavLink>
-              )}
+              </NavItem>
+              {user.role !== 'admin' && <NavItem to="/bookings">My Bookings</NavItem>}
+              {user.role === 'admin' && <NavItem to="/admin">Admin</NavItem>}
             </nav>
             <div className="ml-auto flex items-center gap-3">
               <div className="hidden text-right sm:block">
-                <p className="text-sm font-semibold text-slate-900">{user.name}</p>
-                <p className="text-xs text-slate-500">
+                <p className="text-sm font-semibold">{user.name}</p>
+                <p className="text-xs text-night-400">
                   {user.role === 'admin' ? 'Administrator' : user.email}
                 </p>
               </div>
-              <Button variant="secondary" size="sm" onClick={() => void handleLogout()}>
+              <span
+                aria-hidden="true"
+                className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-spot-300 to-spot-600 font-display text-lg font-extrabold text-ink"
+              >
+                {user.name.trim().charAt(0).toUpperCase()}
+              </span>
+              <Button variant="ghost" size="sm" onClick={() => void handleLogout()}>
                 Log out
               </Button>
             </div>
@@ -68,16 +108,40 @@ function Header() {
   );
 }
 
-export function AppLayout() {
+/** Two soft spotlights at the top of the page, behind everything; purely decorative. */
+function Stagelights() {
   return (
-    <div className="flex min-h-screen flex-col">
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[56rem] overflow-hidden"
+    >
+      <div className="absolute -top-40 -left-32 h-[34rem] w-[34rem] rounded-full bg-spot-500/[0.09] blur-[110px]" />
+      <div className="absolute -top-56 right-[-10rem] h-[38rem] w-[38rem] rounded-full bg-concert/[0.08] blur-[120px]" />
+    </div>
+  );
+}
+
+export function AppLayout() {
+  const { pathname } = useLocation();
+  return (
+    <div className="grain relative isolate flex min-h-screen flex-col">
+      <Stagelights />
       <Header />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
-        <Outlet />
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
+        <motion.div
+          key={pathname}
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <Outlet />
+        </motion.div>
       </main>
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-6">
-          <p className="text-sm text-slate-500">Event Ticket Booking System</p>
+      <footer className="border-t border-white/[0.07]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 sm:px-6">
+          <p className="font-mono text-xs tracking-[0.2em] text-night-500 uppercase">
+            Event Ticket Booking System
+          </p>
           <ApiStatus />
         </div>
       </footer>

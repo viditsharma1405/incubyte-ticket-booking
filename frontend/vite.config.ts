@@ -29,7 +29,16 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/main.tsx', 'src/vite-env.d.ts'],
+      // TicketScene is WebGL (three.js), which jsdom cannot run: its fallback choice is
+      // unit-tested in StageHero.test.tsx and the scene renders in the Playwright runs.
+      exclude: [
+        'src/**/*.test.{ts,tsx}',
+        'src/test/**',
+        'src/main.tsx',
+        'src/vite-env.d.ts',
+        'src/**/*.d.ts',
+        'src/features/stage/TicketScene.tsx',
+      ],
       reporter: ['text', 'html', 'json-summary'],
     },
   },

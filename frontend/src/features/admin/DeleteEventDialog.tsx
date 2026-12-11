@@ -33,7 +33,7 @@ export function DeleteEventDialog({
 
   return (
     <Modal title={`Delete ${event.name}?`} onClose={onClose}>
-      <p className="text-slate-600">
+      <p className="text-night-300">
         The event disappears from the catalogue and can no longer be booked. Existing bookings stay
         valid: customers see it as “Event removed” and can still cancel before the start time. The
         code <span className="font-mono">{event.code}</span> stays reserved.

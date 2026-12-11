@@ -1,28 +1,38 @@
+import { motion } from 'motion/react';
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { useCurrentUser } from '../../auth/auth-context';
 import { ApiError } from '../../api/client';
 import { getEvent } from '../../api/events';
 import { Alert } from '../../components/ui/Alert';
 import { Button, ButtonLink } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { Icon } from '../../components/ui/Icon';
 import { LoadingState } from '../../components/ui/Spinner';
 import { BookingDialog } from '../../features/bookings/BookingDialog';
 import { CATEGORY_STYLES } from '../../features/events/categories';
 import { CategoryBadge } from '../../features/events/CategoryBadge';
+import { CategoryGlyph } from '../../features/events/CategoryGlyph';
+import { startsIn } from '../../features/events/countdown';
 import { bookingAvailability } from '../../features/events/eventRules';
 import { seatsLabel } from '../../features/events/seats';
+import { venueLabel } from '../../features/events/venue';
 import { formatEventDate } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
 import { formatMoney } from '../../lib/money';
 import { useAsyncData } from '../../lib/useAsyncData';
-import { venueLabel } from '../../features/events/venue';
 
 const closedText = {
   'sold-out': 'All seats for this event have been booked.',
   started: 'This event has already started, so booking is closed.',
 } as const;
 const buttonText = { open: 'Book tickets', 'sold-out': 'Sold out', started: 'Booking closed' };
+
+const rise = (delay: number) => ({
+  initial: { opacity: 0, y: 24 },
+  animate: { opacity: 1, y: 0 },
+  transition: { type: 'spring' as const, stiffness: 160, damping: 22, delay },
+});
 
 export function EventDetailsPage() {
   const { id = '' } = useParams();
@@ -49,67 +59,132 @@ export function EventDetailsPage() {
   }
 
   const event = state.data;
-  const availability = bookingAvailability(event, new Date());
+  const now = new Date();
+  const availability = bookingAvailability(event, now);
   const style = CATEGORY_STYLES[event.category];
+  const start = new Date(event.startsAt);
 
   return (
-    <article className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200">
-      <div className={`relative h-40 bg-gradient-to-br sm:h-56 ${style.banner}`}>
-        <span aria-hidden="true" className="absolute right-6 bottom-4 text-7xl">
-          {style.icon}
-        </span>
-      </div>
-      <div className="grid gap-8 p-6 sm:p-10 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <CategoryBadge category={event.category} />
-          <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{event.name}</h1>
-          <dl className="mt-6 grid gap-4 sm:grid-cols-2">
-            <div>
-              <dt className="text-sm text-slate-500">When</dt>
-              <dd className="font-semibold">{formatEventDate(event.startsAt)}</dd>
-            </div>
-            <div>
-              <dt className="text-sm text-slate-500">Where</dt>
-              <dd className="font-semibold">{venueLabel(event)}</dd>
-            </div>
-            <div>
-              <dt className="text-sm text-slate-500">Event code</dt>
-              <dd className="font-mono">{event.code}</dd>
-            </div>
-          </dl>
+    <article>
+      <Link
+        to="/"
+        className="inline-flex items-center gap-2 font-mono text-xs tracking-[0.2em] text-night-400 uppercase transition hover:text-night-100"
+      >
+        <Icon name="back" className="h-4 w-4" />
+        All events
+      </Link>
+
+      <div className="relative mt-6 grid gap-10 lg:grid-cols-[1fr_22rem] lg:items-start">
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute -top-24 -left-24 -z-10 h-[20rem] w-[20rem] rounded-full sm:h-[30rem] sm:w-[30rem] bg-radial ${style.glow} to-transparent blur-2xl`}
+        />
+        <div>
+          <motion.div {...rise(0)}>
+            <CategoryBadge category={event.category} />
+          </motion.div>
+          <motion.h1
+            {...rise(0.06)}
+            className="mt-4 font-display text-[clamp(3.5rem,9vw,7rem)] leading-[0.85] font-black tracking-tight text-balance uppercase [overflow-wrap:anywhere]"
+          >
+            {event.name}
+          </motion.h1>
+          <motion.p
+            {...rise(0.12)}
+            className={`mt-5 inline-flex items-center gap-2 rounded-full bg-white/[0.05] px-4 py-1.5 font-mono text-xs tracking-[0.15em] uppercase ring-1 ring-white/10 ${style.text}`}
+          >
+            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
+            {startsIn(event.startsAt, now)}
+          </motion.p>
+
+          <motion.dl
+            {...rise(0.18)}
+            className="mt-10 grid gap-px overflow-hidden rounded-2xl bg-white/[0.07] ring-1 ring-white/[0.07] sm:grid-cols-3"
+          >
+            {[
+              { term: 'When', value: formatEventDate(event.startsAt), icon: 'clock' as const },
+              { term: 'Where', value: venueLabel(event), icon: 'pin' as const },
+              { term: 'Event code', value: event.code, icon: 'ticket' as const, mono: true },
+            ].map((item) => (
+              <div key={item.term} className="bg-night-900/90 p-5">
+                <dt className="flex items-center gap-2 font-mono text-[10.5px] tracking-[0.22em] text-night-400 uppercase">
+                  <Icon name={item.icon} className="h-3.5 w-3.5" />
+                  {item.term}
+                </dt>
+                <dd className={`mt-2 font-semibold ${item.mono ? 'font-mono' : ''}`}>
+                  {item.value}
+                </dd>
+              </div>
+            ))}
+          </motion.dl>
         </div>
-        <aside className="rounded-2xl bg-slate-50 p-6 ring-1 ring-slate-200">
-          <p className="text-sm text-slate-500">Per ticket</p>
-          <p className="text-3xl font-bold">{formatMoney(event.ticketPrice)}</p>
-          <p className="mt-2 text-sm font-semibold text-slate-700">
-            {seatsLabel(event.seatsAvailable)}
-          </p>
-          {canBook ? (
-            <>
-              {availability !== 'open' && (
-                <p className="mt-3 text-sm text-slate-600">{closedText[availability]}</p>
-              )}
-              <Button
-                size="lg"
-                className="mt-6 w-full"
-                disabled={availability !== 'open'}
-                onClick={() => setBooking(true)}
-              >
-                {buttonText[availability]}
-              </Button>
-            </>
-          ) : (
-            <>
-              <p className="mt-3 text-sm text-slate-600">
-                Admin accounts can't book tickets. Customers book from their own accounts.
+
+        <motion.aside
+          initial={{ opacity: 0, y: 40, rotate: 3 }}
+          animate={{ opacity: 1, y: 0, rotate: 0 }}
+          transition={{ type: 'spring', stiffness: 120, damping: 16, delay: 0.2 }}
+          className="lg:sticky lg:top-28"
+        >
+          <div className="ticket-cut-y paper overflow-hidden rounded-[1.4rem] text-ink drop-shadow-[0_30px_50px_rgb(0_0_0/0.6)]">
+            <div className={`flex items-center justify-between px-6 py-4 ${style.stub}`}>
+              <p className="font-display text-2xl font-black tracking-wide uppercase">
+                {start.toLocaleString(undefined, {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'short',
+                })}
               </p>
-              <ButtonLink to={`/admin/events/${event.id}/edit`} size="lg" className="mt-6 w-full">
-                Edit event
-              </ButtonLink>
-            </>
-          )}
-        </aside>
+              <CategoryGlyph category={event.category} className="h-7 w-7" />
+            </div>
+            <div className="p-6">
+              <p className="font-mono text-[10.5px] tracking-[0.22em] text-ink-soft uppercase">
+                Per ticket
+              </p>
+              <p className="font-display text-6xl leading-none font-black">
+                {formatMoney(event.ticketPrice)}
+              </p>
+              <p className="mt-3 text-sm font-semibold text-ink-soft">
+                {seatsLabel(event.seatsAvailable)}
+              </p>
+            </div>
+            <div aria-hidden="true" className="mx-6 border-t-2 border-dashed border-ink/20" />
+            <div className="p-6">
+              {canBook ? (
+                <>
+                  {availability !== 'open' && (
+                    <p className="mb-4 text-sm text-ink-soft">{closedText[availability]}</p>
+                  )}
+                  <Button
+                    variant="ink"
+                    size="lg"
+                    className="w-full"
+                    disabled={availability !== 'open'}
+                    onClick={() => setBooking(true)}
+                  >
+                    {buttonText[availability]}
+                    {availability === 'open' && <Icon name="arrow" className="h-4 w-4" />}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p className="mb-4 text-sm text-ink-soft">
+                    Admin accounts can't book tickets. Customers book from their own accounts.
+                  </p>
+                  <ButtonLink
+                    to={`/admin/events/${event.id}/edit`}
+                    variant="ink"
+                    size="lg"
+                    className="w-full"
+                  >
+                    Edit event
+                  </ButtonLink>
+                </>
+              )}
+            </div>
+          </div>
+        </motion.aside>
       </div>
+
       {booking && (
         <BookingDialog
           event={event}

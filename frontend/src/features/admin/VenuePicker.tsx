@@ -115,7 +115,7 @@ export function VenuePicker({
               id={listId}
               role="listbox"
               aria-label="Venues"
-              className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl bg-white py-1 text-sm shadow-lg ring-1 ring-slate-200"
+              className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl bg-night-850 py-1 text-sm shadow-2xl shadow-black/60 ring-1 ring-white/10"
             >
               {choices.map((choice, index) => (
                 <li
@@ -130,11 +130,11 @@ export function VenuePicker({
                   className={
                     'cursor-pointer px-3.5 py-2 ' +
                     (choice.booked
-                      ? 'cursor-not-allowed text-slate-400'
+                      ? 'cursor-not-allowed text-night-500'
                       : index === active
-                        ? 'bg-brand-50 text-brand-800'
-                        : 'text-slate-800 hover:bg-slate-50') +
-                    (choice.id === OTHER_VENUE ? ' border-t border-slate-100 font-semibold' : '')
+                        ? 'bg-spot-400/15 text-spot-200'
+                        : 'text-night-200 hover:bg-white/[0.04]') +
+                    (choice.id === OTHER_VENUE ? ' border-t border-white/[0.07] font-semibold' : '')
                   }
                 >
                   {choice.label}

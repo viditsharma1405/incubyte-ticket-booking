@@ -118,7 +118,7 @@ function EventForm({ initial, eventId }: { initial: EventFormValues; eventId?: s
     <form
       onSubmit={(e) => void handleSubmit(e)}
       noValidate
-      className="space-y-6 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8"
+      className="space-y-6 rounded-3xl bg-night-900/70 p-6 ring-1 ring-white/10 backdrop-blur-xl sm:p-8"
     >
       {serverError && <Alert>{serverError}</Alert>}
       {info && <Alert tone="info">{info}</Alert>}
@@ -132,7 +132,7 @@ function EventForm({ initial, eventId }: { initial: EventFormValues; eventId?: s
             hint="Assigned when the event was created; it cannot be changed."
           />
         ) : (
-          <p className="text-sm text-slate-600 sm:col-span-2">
+          <p className="text-sm text-night-300 sm:col-span-2">
             The event code (e.g. EVT-000123) is assigned when you create the event.
           </p>
         )}
@@ -193,7 +193,7 @@ function EventForm({ initial, eventId }: { initial: EventFormValues; eventId?: s
           />
         )}
       </div>
-      <div className="flex justify-end gap-3 border-t border-slate-100 pt-6">
+      <div className="flex justify-end gap-3 border-t border-white/[0.07] pt-6">
         <ButtonLink to="/admin" variant="secondary">
           Cancel
         </ButtonLink>
@@ -226,7 +226,7 @@ export function AdminEditEventPage() {
         description={
           <>
             Seats change only through{' '}
-            <Link to="/admin" className="font-semibold text-brand-700">
+            <Link to="/admin" className="font-semibold text-spot-300">
               Add seats
             </Link>
             .

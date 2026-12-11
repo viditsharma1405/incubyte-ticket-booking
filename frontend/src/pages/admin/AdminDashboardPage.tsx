@@ -59,9 +59,9 @@ export function AdminDashboardPage() {
         />
       )}
       {state.status === 'success' && state.data.length > 0 && (
-        <div className="relative overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
+        <div className="relative overflow-x-auto rounded-2xl bg-night-900/70 ring-1 ring-white/10 backdrop-blur-xl">
+          <table className="min-w-full divide-y divide-white/[0.08] text-sm">
+            <thead className="bg-white/[0.03] text-left text-xs font-semibold tracking-wide text-night-400 uppercase">
               <tr>
                 <th scope="col" className="px-4 py-3">
                   Event
@@ -80,24 +80,24 @@ export function AdminDashboardPage() {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-white/[0.05]">
               {state.data.map((event) => (
-                <tr key={event.id} className="hover:bg-slate-50">
+                <tr key={event.id} className="hover:bg-white/[0.04]">
                   <td className="px-3 py-3 sm:px-4">
-                    <p className="font-semibold text-slate-900">{event.name}</p>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-2 text-slate-500">
+                    <p className="font-semibold text-night-100">{event.name}</p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-2 text-night-400">
                       <span className="font-mono text-xs">{event.code}</span>
                       <CategoryBadge category={event.category} />
                       <span>{venueLabel(event)}</span>
                     </p>
-                    <p className="mt-1 text-slate-600 lg:hidden">
+                    <p className="mt-1 text-night-300 lg:hidden">
                       {formatEventDate(event.startsAt)}
                     </p>
-                    <p className="mt-1 font-semibold text-slate-900 sm:hidden">
+                    <p className="mt-1 font-semibold text-night-100 sm:hidden">
                       {formatMoney(event.ticketPrice)} · {event.seatsAvailable} seats left
                     </p>
                   </td>
-                  <td className="hidden px-4 py-3 whitespace-nowrap text-slate-600 lg:table-cell">
+                  <td className="hidden px-4 py-3 whitespace-nowrap text-night-300 lg:table-cell">
                     {formatEventDate(event.startsAt)}
                   </td>
                   <td className="hidden px-4 py-3 text-right font-semibold sm:table-cell">
@@ -110,7 +110,7 @@ export function AdminDashboardPage() {
                     <div className="flex flex-col items-end gap-1 whitespace-nowrap sm:flex-row sm:justify-end">
                       <Link
                         to={`/admin/events/${event.id}/edit`}
-                        className="rounded-lg px-2.5 py-1.5 font-semibold text-brand-700 hover:bg-brand-50"
+                        className="rounded-lg px-2.5 py-1.5 font-semibold text-spot-300 hover:bg-white/[0.06]"
                       >
                         Edit
                       </Link>
@@ -124,7 +124,7 @@ export function AdminDashboardPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="text-rose-700! hover:bg-rose-50"
+                        className="text-rose-300! hover:bg-rose-500/10"
                         onClick={() => setAction({ kind: 'delete', event })}
                       >
                         Delete

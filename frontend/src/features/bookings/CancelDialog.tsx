@@ -35,12 +35,12 @@ export function CancelDialog({
 
   return (
     <Modal title="Cancel this booking?" onClose={onClose}>
-      <p className="text-slate-600">
-        <strong className="text-slate-900">{booking.event.name}</strong> ·{' '}
+      <p className="text-night-300">
+        <strong className="text-night-100">{booking.event.name}</strong> ·{' '}
         {booking.tickets === 1 ? '1 ticket' : `${booking.tickets} tickets`} ·{' '}
         {formatMoney(booking.totalPrice)}
       </p>
-      <p className="mt-2 text-sm text-slate-500">
+      <p className="mt-2 text-sm text-night-400">
         The seats go back on sale. This can't be undone.
       </p>
       {error && (

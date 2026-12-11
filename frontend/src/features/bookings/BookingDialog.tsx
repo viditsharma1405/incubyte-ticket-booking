@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { createBooking } from '../../api/bookings';
 import { ApiError } from '../../api/client';
@@ -6,13 +7,19 @@ import type { Booking, TicketEvent } from '../../api/types';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { buttonClasses } from '../../components/ui/button-styles';
-import { TextField } from '../../components/ui/Field';
+import { FieldShell } from '../../components/ui/Field';
+import { Icon } from '../../components/ui/Icon';
 import { Modal } from '../../components/ui/Modal';
 import { formatEventDate } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
 import { estimateTotal, formatMoney } from '../../lib/money';
 import { validateTicketQuantity } from '../events/eventRules';
 import { venueLabel } from '../events/venue';
+import { PrintedTicket } from './PrintedTicket';
+
+const stepButton =
+  'grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/[0.06] text-night-100 ring-1 ring-white/15 ' +
+  'transition hover:bg-white/[0.12] active:scale-90 disabled:cursor-not-allowed disabled:opacity-35 disabled:active:scale-100';
 
 /**
  * Choose a quantity, book, then show the confirmation with the prices the server stored.
@@ -35,6 +42,14 @@ export function BookingDialog({
   const [submitting, setSubmitting] = useState(false);
   const [booking, setBooking] = useState<Booking | null>(null);
   const valid = validateTicketQuantity(quantity, event.seatsAvailable) === null;
+  const quantityId = useId();
+  // The stepper works from the typed number when it is a whole number, else from 1.
+  const typed = /^\d+$/.test(quantity.trim()) ? Number(quantity) : 1;
+  const step = (delta: number) => {
+    setQuantity(String(Math.min(Math.max(typed + delta, 1), event.seatsAvailable)));
+    setFieldError(null);
+  };
+  const total = valid ? formatMoney(estimateTotal(event.ticketPrice, Number(quantity))) : '—';
 
   async function handleSubmit(formEvent: FormEvent) {
     formEvent.preventDefault();
@@ -57,26 +72,11 @@ export function BookingDialog({
 
   if (booking) {
     return (
-      <Modal title="Booking confirmed" onClose={onClose}>
-        <p className="text-slate-600">
-          You're going to <strong className="text-slate-900">{booking.event.name}</strong>.
+      <Modal eyebrow="You're in" title="Booking confirmed" onClose={onClose}>
+        <p className="mb-5 text-night-300">
+          You're going to <strong className="text-night-100">{booking.event.name}</strong>.
         </p>
-        <dl className="mt-4 space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
-          <div className="flex justify-between">
-            <dt className="text-slate-500">Tickets</dt>
-            <dd className="font-semibold">
-              {booking.tickets === 1 ? '1 ticket' : `${booking.tickets} tickets`}
-            </dd>
-          </div>
-          <div className="flex justify-between">
-            <dt className="text-slate-500">Price</dt>
-            <dd>{formatMoney(booking.unitPrice)} per ticket</dd>
-          </div>
-          <div className="flex justify-between border-t border-slate-200 pt-2">
-            <dt className="font-semibold">Total paid</dt>
-            <dd className="text-lg font-bold">{formatMoney(booking.totalPrice)}</dd>
-          </div>
-        </dl>
+        <PrintedTicket booking={booking} />
         <div className="mt-6 flex flex-wrap justify-end gap-3">
           <Link to="/bookings" className={buttonClasses('secondary')}>
             View my bookings
@@ -88,30 +88,77 @@ export function BookingDialog({
   }
 
   return (
-    <Modal title="Book tickets" onClose={onClose}>
-      <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
-        <div>
-          <p className="font-semibold text-slate-900">{event.name}</p>
-          <p className="text-sm text-slate-600">
+    <Modal eyebrow="Choose your seats" title="Book tickets" onClose={onClose}>
+      <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-5">
+        <div className="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/[0.08]">
+          <p className="font-display text-2xl leading-none font-extrabold uppercase">
+            {event.name}
+          </p>
+          <p className="mt-1.5 text-sm text-night-400">
             {venueLabel(event)} · {formatEventDate(event.startsAt)}
           </p>
         </div>
         {serverError && <Alert>{serverError}</Alert>}
-        <TextField
+        <FieldShell
+          id={quantityId}
           label="Number of tickets"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={event.seatsAvailable}
-          value={quantity}
-          onChange={(e) => setQuantity(e.target.value)}
           error={fieldError ?? undefined}
           hint={`${formatMoney(event.ticketPrice)} per ticket · ${event.seatsAvailable} available`}
-        />
-        <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
-          <span className="text-sm text-slate-600">Estimated total</span>
-          <span className="text-lg font-bold">
-            {valid ? formatMoney(estimateTotal(event.ticketPrice, Number(quantity))) : '—'}
+        >
+          {(aria) => (
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                aria-label="Fewer tickets"
+                className={stepButton}
+                disabled={typed <= 1}
+                onClick={() => step(-1)}
+              >
+                <Icon name="minus" className="h-5 w-5" />
+              </button>
+              <input
+                id={quantityId}
+                {...aria}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={event.seatsAvailable}
+                value={quantity}
+                onChange={(e) => {
+                  setQuantity(e.target.value);
+                  setFieldError(null);
+                }}
+                className={`${aria.className} text-center font-display !text-3xl font-extrabold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
+              />
+              <button
+                type="button"
+                aria-label="More tickets"
+                className={stepButton}
+                disabled={typed >= event.seatsAvailable}
+                onClick={() => step(1)}
+              >
+                <Icon name="plus" className="h-5 w-5" />
+              </button>
+            </div>
+          )}
+        </FieldShell>
+        <div className="flex items-center justify-between rounded-2xl bg-spot-400/[0.08] px-5 py-4 ring-1 ring-spot-400/20">
+          <span className="font-mono text-[11px] tracking-[0.2em] text-spot-300 uppercase">
+            Estimated total
+          </span>
+          <span className="relative h-9 overflow-hidden">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.span
+                key={total}
+                initial={{ y: 22, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ y: -22, opacity: 0 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                className="block font-display text-3xl leading-9 font-black"
+              >
+                {total}
+              </motion.span>
+            </AnimatePresence>
           </span>
         </div>
         <div className="flex justify-end gap-3">

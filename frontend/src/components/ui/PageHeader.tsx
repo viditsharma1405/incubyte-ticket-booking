@@ -12,15 +12,15 @@ export function PageHeader({
   eyebrow?: ReactNode;
 }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
       <div>
         {eyebrow && (
-          <p className="text-sm font-semibold tracking-wide text-brand-600 uppercase">{eyebrow}</p>
+          <p className="font-mono text-xs tracking-[0.3em] text-spot-400 uppercase">{eyebrow}</p>
         )}
-        <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+        <h1 className="mt-2 font-display text-5xl leading-[0.9] font-extrabold tracking-tight uppercase sm:text-6xl">
           {title}
         </h1>
-        {description && <p className="mt-2 max-w-2xl text-slate-600">{description}</p>}
+        {description && <p className="mt-4 max-w-2xl text-night-300">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
     </div>

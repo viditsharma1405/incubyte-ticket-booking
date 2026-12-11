@@ -1,36 +1,169 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens. Brand: a deep indigo-violet; accent: coral for highlights and prices.
- * Neutrals are Tailwind's slate. Fonts use the system UI stack (no web-font download).
+ * "After dark" design tokens (ADR-021).
+ * The page is the night around a venue; tickets are cream paper printed in ink; one warm
+ * spotlight colour carries every call to action. Category colours are the inks of the ticket
+ * stubs. Fonts are bundled with the app (Fontsource), imported in main.tsx.
  */
 @theme {
-  --font-sans:
-    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Big Shoulders Display Variable', 'Arial Narrow', ui-sans-serif, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;
 
-  --color-brand-50: oklch(0.97 0.02 285);
-  --color-brand-100: oklch(0.94 0.04 285);
-  --color-brand-200: oklch(0.87 0.08 285);
-  --color-brand-300: oklch(0.78 0.13 285);
-  --color-brand-400: oklch(0.67 0.18 285);
-  --color-brand-500: oklch(0.57 0.22 285);
-  --color-brand-600: oklch(0.5 0.23 285);
-  --color-brand-700: oklch(0.43 0.21 285);
-  --color-brand-800: oklch(0.36 0.17 285);
-  --color-brand-900: oklch(0.29 0.12 285);
-  --color-brand-950: oklch(0.2 0.08 285);
+  --color-night-950: oklch(0.14 0.018 268);
+  --color-night-900: oklch(0.17 0.02 268);
+  --color-night-850: oklch(0.2 0.022 268);
+  --color-night-800: oklch(0.24 0.024 268);
+  --color-night-700: oklch(0.32 0.026 268);
+  --color-night-600: oklch(0.43 0.024 268);
+  --color-night-500: oklch(0.55 0.022 268);
+  --color-night-400: oklch(0.66 0.018 268);
+  --color-night-300: oklch(0.77 0.014 268);
+  --color-night-200: oklch(0.87 0.01 268);
+  --color-night-100: oklch(0.95 0.006 268);
 
-  --color-accent-400: oklch(0.75 0.16 35);
-  --color-accent-500: oklch(0.68 0.19 35);
-  --color-accent-600: oklch(0.6 0.2 35);
+  --color-paper: oklch(0.96 0.02 88);
+  --color-paper-dim: oklch(0.91 0.03 85);
+  --color-ink: oklch(0.21 0.02 268);
+  --color-ink-soft: oklch(0.42 0.02 268);
+
+  --color-spot-200: oklch(0.94 0.07 88);
+  --color-spot-300: oklch(0.9 0.11 85);
+  --color-spot-400: oklch(0.86 0.15 80);
+  --color-spot-500: oklch(0.8 0.16 72);
+  --color-spot-600: oklch(0.7 0.15 62);
+
+  --color-concert: oklch(0.74 0.19 350);
+  --color-sports: oklch(0.8 0.17 150);
+  --color-theatre: oklch(0.72 0.16 32);
+  --color-conference: oklch(0.8 0.12 215);
+
+  --animate-marquee: marquee 38s linear infinite;
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-beam: beam 9s ease-in-out infinite alternate;
+  --animate-pulse-dot: pulse-dot 1.6s ease-out infinite;
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+
+  @keyframes marquee {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @keyframes float {
+    0%,
+    100% {
+      translate: 0 0;
+    }
+    50% {
+      translate: 0 -10px;
+    }
+  }
+  @keyframes beam {
+    from {
+      rotate: -14deg;
+    }
+    to {
+      rotate: 10deg;
+    }
+  }
+  @keyframes pulse-dot {
+    0% {
+      box-shadow: 0 0 0 0 currentColor;
+    }
+    100% {
+      box-shadow: 0 0 0 7px transparent;
+    }
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 120% 0;
+    }
+    to {
+      background-position: -20% 0;
+    }
+  }
 }
 
 @layer base {
   html {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    color-scheme: dark;
+    @apply bg-night-950 font-sans text-night-100 antialiased;
   }
 
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-brand-500;
+    @apply outline-2 outline-offset-2 outline-spot-400;
+  }
+
+  ::selection {
+    @apply bg-spot-400 text-ink;
+  }
+}
+
+@layer components {
+  /* Film grain over the whole page (the element must be positioned): keeps large dark areas
+     from looking flat. */
+  .grain::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 60;
+    pointer-events: none;
+    opacity: 0.06;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /*
+   * A ticket with semicircular notches cut into its top and bottom edges at --cut (the
+   * perforation). Masks cut real holes, so the stage shows through whatever is behind.
+   */
+  .ticket-cut {
+    --cut: 6rem;
+    --notch: 11px;
+    mask:
+      radial-gradient(circle var(--notch) at var(--cut) 0, #0000 98%, #000) top / 100% 51% no-repeat,
+      radial-gradient(circle var(--notch) at var(--cut) 100%, #0000 98%, #000) bottom / 100% 51%
+        no-repeat;
+  }
+
+  /* The same notches on the left and right edges (a ticket torn across its width). */
+  .ticket-cut-y {
+    --cut: 50%;
+    --notch: 12px;
+    mask:
+      radial-gradient(circle var(--notch) at 0 var(--cut), #0000 98%, #000) left / 51% 100%
+        no-repeat,
+      radial-gradient(circle var(--notch) at 100% var(--cut), #0000 98%, #000) right / 51% 100%
+        no-repeat;
+  }
+
+  /* Outlined display type, like a lit marquee sign that is switched off. */
+  .text-outline {
+    color: transparent;
+    -webkit-text-stroke: 1.5px var(--color-night-100);
+  }
+
+  /* Paper fibre on tickets. */
+  .paper {
+    background-color: var(--color-paper);
+    background-image:
+      radial-gradient(120% 80% at 100% 0%, #fff8 0%, #fff0 55%),
+      repeating-linear-gradient(90deg, #0000 0 3px, #00000006 3px 4px);
+  }
+
+  .skeleton {
+    background: linear-gradient(100deg, #ffffff08 30%, #ffffff14 50%, #ffffff08 70%) 0 0 / 200% 100%;
+    @apply animate-shimmer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

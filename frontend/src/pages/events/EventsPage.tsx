@@ -1,3 +1,4 @@
+import { motion } from 'motion/react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { listEvents, searchEvents } from '../../api/events';
@@ -5,16 +6,60 @@ import type { EventFilters as ApiFilters, TicketEvent } from '../../api/types';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { PageHeader } from '../../components/ui/PageHeader';
-import { LoadingState } from '../../components/ui/Spinner';
 import { BookingDialog } from '../../features/bookings/BookingDialog';
 import { EventCard } from '../../features/events/EventCard';
+import { StageHero } from '../../features/stage/StageHero';
 import { EventFilters } from '../../features/events/EventFilters';
 import { FILTER_FIELDS, type FilterValues } from '../../features/events/filters';
 import { endOfDayIso, startOfDayIso } from '../../lib/dates';
 import { detailedErrorMessage } from '../../lib/errors';
 import { useAsyncData } from '../../lib/useAsyncData';
 import { useCurrentUser } from '../../auth/auth-context';
+
+/** A theatre marquee of what's coming up; decorative (the list below says the same). */
+function Marquee({ events }: { events: TicketEvent[] }) {
+  const items = events.slice(0, 12).map((event) => {
+    const day = new Date(event.startsAt).toLocaleString(undefined, {
+      day: 'numeric',
+      month: 'short',
+    });
+    return `${event.name} · ${event.city} · ${day}`;
+  });
+  const row = (copy: number) =>
+    items.map((text, i) => (
+      <span key={`${copy}-${i}`} className="flex items-center gap-6 pr-6">
+        {text}
+        <span className="text-spot-400">✦</span>
+      </span>
+    ));
+  return (
+    <div
+      aria-hidden="true"
+      className="relative -mx-4 my-12 overflow-hidden border-y border-white/[0.07] bg-night-900/40 py-3 sm:-mx-6 [mask-image:linear-gradient(90deg,transparent,#000_10%,#000_90%,transparent)]"
+    >
+      <div className="flex w-max animate-marquee font-display text-xl font-bold tracking-wide whitespace-nowrap text-night-300 uppercase">
+        {row(0)}
+        {row(1)}
+      </div>
+    </div>
+  );
+}
+
+function TicketSkeletons() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading events…"
+      className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3"
+    >
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="ticket-cut skeleton flex h-[15.5rem] rounded-[1.1rem]">
+          <div className="w-24 shrink-0 bg-white/[0.04]" />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function readFilters(params: URLSearchParams): FilterValues {
   const values = Object.fromEntries(FILTER_FIELDS.map((key) => [key, params.get(key) ?? '']));
@@ -55,13 +100,54 @@ export function EventsPage() {
     setParams(new URLSearchParams(entries));
   }
 
+  const upcoming = state.status === 'success' && !filtering ? state.data : [];
+
   return (
     <>
-      <PageHeader
-        eyebrow="Discover"
-        title="Upcoming events"
-        description="Find concerts, conferences, sports and theatre near you, and book your seats in seconds."
-      />
+      <section className="grid items-center gap-6 lg:grid-cols-[1.05fr_1fr]">
+        <div>
+          <motion.p
+            initial={{ opacity: 0, x: -12 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.1 }}
+            className="flex items-center gap-3 font-mono text-xs tracking-[0.3em] text-spot-400 uppercase"
+          >
+            <span className="h-px w-10 bg-spot-400" />
+            Now booking
+          </motion.p>
+          <h1 className="mt-5 font-display text-[clamp(4rem,11vw,8.5rem)] leading-[0.8] font-black tracking-tight uppercase">
+            <motion.span
+              className="block"
+              initial={{ opacity: 0, y: 40 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ type: 'spring', stiffness: 140, damping: 18, delay: 0.15 }}
+            >
+              Upcoming
+            </motion.span>{' '}
+            <motion.span
+              className="text-outline block"
+              initial={{ opacity: 0, y: 40 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ type: 'spring', stiffness: 140, damping: 18, delay: 0.28 }}
+            >
+              events
+            </motion.span>
+          </h1>
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.5 }}
+            className="mt-6 max-w-md text-lg text-night-300"
+          >
+            Concerts, conferences, sports and theatre. Pick a night, pick your seats, and the price
+            you see is the price you keep.
+          </motion.p>
+        </div>
+        <StageHero />
+      </section>
+
+      {upcoming.length > 0 ? <Marquee events={upcoming} /> : <div className="h-12" />}
+
       <EventFilters
         key={query}
         initial={values}
@@ -69,8 +155,8 @@ export function EventsPage() {
         onClear={() => setParams(new URLSearchParams())}
       />
 
-      <div className="mt-8">
-        {state.status === 'loading' && <LoadingState label="Loading events…" />}
+      <div className="mt-10">
+        {state.status === 'loading' && <TicketSkeletons />}
         {state.status === 'error' && (
           <Alert
             title="We couldn't load the events."
@@ -95,10 +181,16 @@ export function EventsPage() {
         )}
         {state.status === 'success' && state.data.length > 0 && (
           <>
-            <p className="mb-4 text-sm font-medium text-slate-600">
+            <p className="mb-6 font-mono text-xs tracking-[0.25em] text-night-400 uppercase">
               {state.data.length === 1 ? '1 event' : `${state.data.length} events`}
             </p>
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <motion.div
+              key={query}
+              initial="hidden"
+              animate="show"
+              variants={{ show: { transition: { staggerChildren: 0.07 } } }}
+              className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3"
+            >
               {state.data.map((event) => (
                 <EventCard
                   key={event.id}
@@ -107,7 +199,7 @@ export function EventsPage() {
                   onBook={canBook ? setBooking : undefined}
                 />
               ))}
-            </div>
+            </motion.div>
           </>
         )}
       </div>

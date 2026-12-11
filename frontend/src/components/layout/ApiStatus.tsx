@@ -10,9 +10,9 @@ const labels: Record<Status, string> = {
 };
 
 const dotColours: Record<Status, string> = {
-  checking: 'bg-slate-400',
-  online: 'bg-emerald-500',
-  offline: 'bg-rose-500',
+  checking: 'bg-night-500',
+  online: 'bg-emerald-400 text-emerald-400 animate-pulse-dot',
+  offline: 'bg-rose-400',
 };
 
 /** Small indicator that the frontend can reach the backend through the /api proxy. */
@@ -30,7 +30,7 @@ export function ApiStatus() {
   }, []);
 
   return (
-    <p className="flex items-center gap-2 text-sm text-slate-500" aria-live="polite">
+    <p className="flex items-center gap-2 text-sm text-night-400" aria-live="polite">
       <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dotColours[status]}`} />
       {labels[status]}
     </p>
