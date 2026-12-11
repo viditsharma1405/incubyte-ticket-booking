@@ -123,7 +123,7 @@ export function AdminDashboardPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="text-rose-700 hover:bg-rose-50"
+                        className="text-rose-700! hover:bg-rose-50"
                         onClick={() => setAction({ kind: 'delete', event })}
                       >
                         Delete
