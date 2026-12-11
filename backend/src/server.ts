@@ -18,7 +18,12 @@ try {
   throw error;
 }
 
-const db = createPrismaClient(env.DATABASE_URL);
+const db = createPrismaClient(env.DATABASE_URL, {
+  poolMax: env.DB_POOL_MAX,
+  poolTimeoutMs: env.DB_POOL_TIMEOUT_MS,
+  lockTimeoutMs: env.DB_LOCK_TIMEOUT_MS,
+  statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS,
+});
 const app = createApp({ db, config: env });
 
 const server = app.listen(env.PORT, () => {

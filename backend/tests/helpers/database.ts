@@ -8,7 +8,7 @@ export function createTestPrisma() {
 }
 
 /** Silent logger for tests that deliberately trigger errors. */
-export const silentLogger = { error: () => undefined };
+export const silentLogger = { warn: () => undefined, error: () => undefined };
 
 type Prisma = ReturnType<typeof createTestPrisma>;
 

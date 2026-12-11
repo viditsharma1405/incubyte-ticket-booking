@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
+import { isDatabaseBusy } from '../db/errors.js';
 import { AppError } from '../errors/app-error.js';
 import type { Logger } from '../logger.js';
 
@@ -28,6 +29,18 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
           code: known.code,
           message: known.message,
           ...(known.details ? { details: known.details } : {}),
+        },
+      });
+      return;
+    }
+    if (isDatabaseBusy(error)) {
+      // Rolled back before COMMIT, so the client can safely retry (ISS-05).
+      logger.warn('Database busy', error);
+      res.set('Retry-After', '1');
+      res.status(503).json({
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'The service is busy. Please try again in a moment.',
         },
       });
       return;

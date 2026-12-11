@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 const secret = z.string().min(32, 'must be at least 32 characters');
 const positiveInt = (fallback: number) => z.coerce.number().int().min(1).default(fallback);
+const milliseconds = (fallback: number) =>
+  z.coerce.number().int().min(100).max(60_000).default(fallback);
 
 /** An exact browser origin: http(s)://host[:port] with nothing after it (ADR-014). */
 const origin = z.string().refine((value) => {
@@ -38,6 +40,12 @@ const envSchema = z
     // Defensive capacity limit (ADR-015); its ceiling equals events_seats_available_chk.
     MAX_SEATS_PER_EVENT: z.coerce.number().int().min(1).max(1_000_000_000).default(1_000_000),
     MAX_TICKETS_PER_BOOKING: z.coerce.number().int().min(1).max(1_000_000).default(100_000),
+    // Database pool and timeouts (ISS-05): every wait is bounded, so a busy database answers
+    // 503 quickly instead of holding connections. Lock waits must end before statements do.
+    DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+    DB_POOL_TIMEOUT_MS: milliseconds(5_000),
+    DB_LOCK_TIMEOUT_MS: milliseconds(2_000),
+    DB_STATEMENT_TIMEOUT_MS: milliseconds(10_000),
   })
   .superRefine((env, ctx) => {
     if (env.CSRF_SECRET === env.JWT_SECRET) {
@@ -45,6 +53,13 @@ const envSchema = z
         code: 'custom',
         path: ['CSRF_SECRET'],
         message: 'must differ from JWT_SECRET',
+      });
+    }
+    if (env.DB_LOCK_TIMEOUT_MS >= env.DB_STATEMENT_TIMEOUT_MS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DB_LOCK_TIMEOUT_MS'],
+        message: 'must be below DB_STATEMENT_TIMEOUT_MS',
       });
     }
     if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {
