@@ -130,7 +130,7 @@ describe('generated event codes (ADR-020)', () => {
       expect(stored.code).toBe('ROCK-2027');
     });
 
-    it('lets an update repeat the event's own generated code', async () => {
+    it("lets an update repeat the event's own generated code", async () => {
       const created = (await create(await body())).body as { data: { id: string; code: string } };
 
       const res = await update(created.data.id, {
