@@ -2,6 +2,7 @@ import type { Express } from 'express';
 import { createApp } from '../../src/app.js';
 import { parseEnv, type Env } from '../../src/config/env.js';
 import type { Clock } from '../../src/shared/clock/clock.js';
+import type { SeatFeed } from '../../src/modules/live/index.js';
 import type { Database } from '../../src/shared/db/prisma.js';
 import { silentLogger } from './database.js';
 
@@ -41,12 +42,13 @@ export function createSettableClock(start = new Date()) {
 
 export function createTestApp(
   db: Database,
-  options: { clock?: Clock; config?: Record<string, string> } = {},
+  options: { clock?: Clock; config?: Record<string, string>; seatFeed?: SeatFeed } = {},
 ): Express {
   return createApp({
     db,
     config: testConfig(options.config),
     clock: options.clock,
     logger: silentLogger,
+    seatFeed: options.seatFeed,
   });
 }

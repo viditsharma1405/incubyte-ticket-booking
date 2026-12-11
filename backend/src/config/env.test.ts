@@ -54,6 +54,9 @@ describe('parseEnv', () => {
       DB_LOCK_TIMEOUT_MS: 2_000,
       DB_STATEMENT_TIMEOUT_MS: 10_000,
       TRUST_PROXY: false,
+      LIVE_MAX_STREAMS: 1_000,
+      LIVE_MAX_STREAMS_PER_USER: 5,
+      LIVE_STREAM_MAX_SECONDS: 900,
     });
   });
 
@@ -229,6 +232,17 @@ describe('parseEnv', () => {
     ['PORT is out of range', { ...validEnv, PORT: '70000' }, 'PORT'],
     ['NODE_ENV is unknown', { ...validEnv, NODE_ENV: 'staging' }, 'NODE_ENV'],
     ['DB_POOL_MAX is 0', { ...validEnv, DB_POOL_MAX: '0' }, 'DB_POOL_MAX'],
+    ['LIVE_MAX_STREAMS is 0', { ...validEnv, LIVE_MAX_STREAMS: '0' }, 'LIVE_MAX_STREAMS'],
+    [
+      'LIVE_MAX_STREAMS_PER_USER is 0',
+      { ...validEnv, LIVE_MAX_STREAMS_PER_USER: '0' },
+      'LIVE_MAX_STREAMS_PER_USER',
+    ],
+    [
+      'LIVE_STREAM_MAX_SECONDS is 0',
+      { ...validEnv, LIVE_STREAM_MAX_SECONDS: '0' },
+      'LIVE_STREAM_MAX_SECONDS',
+    ],
     ['DB_POOL_MAX is above 100', { ...validEnv, DB_POOL_MAX: '101' }, 'DB_POOL_MAX'],
     [
       'DB_POOL_TIMEOUT_MS is below 100',
