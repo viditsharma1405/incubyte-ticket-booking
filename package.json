@@ -1,0 +1,12 @@
+{
+  "name": "ticket-booking-docs",
+  "private": true,
+  "description": "Repository-level tooling: Markdown formatting for README.md and docs/ (ISS-07). CLAUDE.md and prompts/ are kept exactly as written.",
+  "scripts": {
+    "format:docs": "prettier --write README.md \"docs/**/*.md\"",
+    "format:docs:check": "prettier --check README.md \"docs/**/*.md\""
+  },
+  "devDependencies": {
+    "prettier": "3.10.2"
+  }
+}
