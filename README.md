@@ -27,6 +27,13 @@ Every key page at 375, 768 and 1280 px is in [`docs/screenshots`](docs/screensho
 
 ### What the UI does
 
+**Design (ADR-021).** An "after dark" look built around the paper ticket: event cards are tickets
+with a coloured date stub and real perforation notches, tilting towards the pointer; the events
+page opens with a three.js scene of tickets under sweeping spotlights (a CSS 3D still on phones,
+without WebGL, or with "reduce motion"); bookings print as a ticket with a reference and barcode;
+My Bookings keeps the stubs. Motion stages content and gives feedback, never blocks it, and follows
+the system's reduced-motion setting. Fonts are bundled; nothing is loaded from third parties.
+
 - **Customers** register and log in, browse upcoming events, search by name and filter by venue,
   category, dates and price (filters live in the URL), open an event's details, and book tickets in a
   dialog that checks the quantity and shows the estimated total. The confirmation shows the price the
@@ -49,14 +56,14 @@ Every key page at 375, 768 and 1280 px is in [`docs/screenshots`](docs/screensho
 
 ## Tech stack
 
-| Layer    | Technology                                                                         |
-| -------- | ---------------------------------------------------------------------------------- |
-| Backend  | Node.js (≥ 22.12), TypeScript 6, Express 5, Zod 4, Prisma 7 (`@prisma/adapter-pg`) |
-| Database | PostgreSQL 16 (Docker Compose, host port 5433)                                     |
-| Auth     | bcrypt (bcryptjs), JWT (HS256) in an HttpOnly cookie, signed double-submit CSRF    |
-| Frontend | React 19, TypeScript, Vite 8, Tailwind CSS 4, React Router 8                       |
-| Testing  | Vitest, Supertest (real PostgreSQL), React Testing Library, Playwright             |
-| Quality  | ESLint (type-aware), Prettier, strict TypeScript, `npm audit`                      |
+| Layer    | Technology                                                                                                                  |
+| -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Backend  | Node.js (≥ 22.12), TypeScript 6, Express 5, Zod 4, Prisma 7 (`@prisma/adapter-pg`)                                          |
+| Database | PostgreSQL 16 (Docker Compose, host port 5433)                                                                              |
+| Auth     | bcrypt (bcryptjs), JWT (HS256) in an HttpOnly cookie, signed double-submit CSRF                                             |
+| Frontend | React 19, TypeScript, Vite 8, Tailwind CSS 4, React Router 8, Motion, three.js + React Three Fiber (lazy), Fontsource fonts |
+| Testing  | Vitest, Supertest (real PostgreSQL), React Testing Library, Playwright                                                      |
+| Quality  | ESLint (type-aware), Prettier, strict TypeScript, `npm audit`                                                               |
 
 ## Architecture
 
@@ -260,7 +267,7 @@ package, and a new PostgreSQL database built only from the migrations.
 | Backend unit (Vitest)                        | 196 passed                          | —                           |
 | Backend integration (Supertest + PostgreSQL) | 507 passed (30 files)               | —                           |
 | Backend total                                | **703 passed, 0 failed** (43 files) | **99.45 % / 97.47 %**       |
-| Frontend unit and component (RTL)            | **126 passed, 0 failed** (11 files) | **98.84 % / 94.46 %**       |
+| Frontend unit and component (RTL)            | **150 passed, 0 failed** (15 files) | **98.89 % / 94.78 %**       |
 | End-to-end (Playwright, Chromium)            | **14 passed, 0 failed**             | —                           |
 
 Also passing in both packages: `tsc` type checks, ESLint, Prettier, production builds and
@@ -305,7 +312,7 @@ The project has not been deployed. A production setup would be:
 ## Engineering decisions
 
 The decision records are in [`docs/engineering-decisions.md`](docs/engineering-decisions.md)
-(ADR-001…020) and the assumptions in [`docs/assumptions.md`](docs/assumptions.md). The most
+(ADR-001…021) and the assumptions in [`docs/assumptions.md`](docs/assumptions.md). The most
 important:
 
 - **Row locks plus conditional updates plus CHECK constraints** for inventory (ADR-003), rather than

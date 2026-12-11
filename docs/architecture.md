@@ -346,7 +346,8 @@ The limit is on the event's **total capacity** (available + confirmed), so cance
 
 - `api/` — `client.ts` (the only `fetch`; CSRF header; `onSessionExpired` listeners for 401 `UNAUTHENTICATED`), one typed module per backend area (`auth`, `events`, `bookings`, `health`), `types.ts` mirroring the API DTOs (money as strings).
 - `auth/` — `AuthProvider` (the only global state: loading / anonymous / authenticated), `RequireAuth`, `RequireAdmin`, `GuestOnly`.
-- `components/ui/` — the design system (Button, fields, Alert, Badge, EmptyState, PageHeader, Spinner, accessible Modal); `components/layout/` — app shell.
+- `components/ui/` — the design system (Button, fields, Alert, Icon, EmptyState, PageHeader, Spinner, accessible Modal); `components/layout/` — app shell (stage lights, nav, page entrances). Visual language and motion: ADR-021; tokens in `index.css`.
+- `features/stage/` — the events hero: `StageHero` chooses the lazily loaded WebGL `TicketScene` (three.js + React Three Fiber) or the CSS 3D `StillTickets`.
 - `features/` — UI pieces per domain: `events` (EventCard, EventFilters, category styles, display rules), `bookings` (BookingDialog, BookingItem, CancelDialog), `admin` (event form rules, DeleteEventDialog, AddSeatsDialog).
 - `pages/` — route components: auth, events (list, details `/events/:id`), bookings, admin (dashboard, `/admin/events/new`, `/admin/events/:id/edit`).
 - `lib/` — formatting (`money`, `dates`), `errors` (server details → field messages), `useAsyncData` (per-page loading/error/success, ignores stale answers).

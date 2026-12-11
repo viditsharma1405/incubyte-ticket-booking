@@ -226,3 +226,17 @@ Status: **all ADRs Accepted** — Phase 2 reviewed and approved by the developer
 **Decision** (developer choices, AMB-27): the admin form has no code field; when a create has no code, the server takes `nextval('event_code_seq')` inside the create transaction and stores `EVT-` + the number padded to six digits (never truncated). The API still accepts a client code; `EVT-<digits>` is reserved for the server (400), except an update repeating the event's own code, so client codes and generated codes cannot collide. The unique index `events_code_key` stays the authority for every code. The edit form shows the code read-only.
 **Alternatives.** Rejecting client codes (the assessment's duplicate rule would apply only to updates); `max(code)+1` (races between concurrent creates); a column default (Prisma would see a database default it cannot express exactly, risking drift); random codes (retry on collision); category + date codes (long, misleading after edits).
 **Consequences.** Numbers have gaps after failed creates. The sequence is outside Prisma's schema (hand-written migration). Tests restart the sequence in the database reset.
+
+## ADR-021 After-dark ticket design, motion and one WebGL hero — Accepted (enhancement, 2026-12-11)
+
+**Context.** The developer asked for a more engaging customer UI with animation, motion graphics and 3D, inspired by ticketing but original and not template-like. Developer choices: an "after-dark stage" look; one WebGL hero plus CSS 3D elsewhere; the full treatment on the customer side and auth, admin calm; Motion and self-hosted fonts allowed.
+**Decision.**
+
+- **Visual language:** a night stage (dark tokens), cream paper tickets printed in ink, one spotlight colour for calls to action, category inks for ticket stubs; Big Shoulders Display / Instrument Sans / IBM Plex Mono bundled with Fontsource (no third-party font requests); hand-drawn SVG glyphs instead of emoji.
+- **Tickets as the core object:** event cards, the booking panel, the printed confirmation and My Bookings stubs share one ticket form: perforation notches cut with CSS masks, so the stage shows through.
+- **Motion with a job:** entrances that stage the content (staggered tickets, headline), feedback (stepper, total, sliding nav and chip highlights), and one celebration (ticket printing, confetti). `MotionConfig reducedMotion="user"` and a CSS rule honour "reduce motion"; no exit animations, so closing is immediate.
+- **3D:** one lazily loaded three.js/React Three Fiber scene in the events hero (extruded tickets with notches, canvas-printed faces, sweeping spot lights, seeded dust; pauses off screen). It loads only with WebGL, a ≥ 768 px viewport and full motion; otherwise a CSS 3D still. Decorative and `aria-hidden`. Cards tilt in CSS 3D only for a fine pointer.
+- **Behaviour added test-first:** event-type chips, ticket stepper, booking reference and barcode, countdown, 3D fallback choice. Every existing role, label and message kept, so the earlier tests still guard behaviour.
+
+**Alternatives.** CSS-only 3D (lighter, no real 3D models); WebGL on several pages (heavier, more to maintain); a light poster theme or dual themes (1.5× effort).
+**Consequences.** Initial JS 113.9 → 159.8 kB gzip (Motion); CSS 7.0 → 12.2 kB; fonts ≈ 95 kB woff2; the 3D chunk is 244.5 kB gzip and is fetched only where it plays. `TicketScene.tsx` is excluded from unit coverage (jsdom has no WebGL); its fallback is unit-tested and it renders in Playwright. Screenshots wait for entrances to settle.
