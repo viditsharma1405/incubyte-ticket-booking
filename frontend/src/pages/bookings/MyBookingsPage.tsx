@@ -21,16 +21,16 @@ export function MyBookingsPage() {
     setData((list) => list.map((booking) => (booking.id === updated.id ? updated : booking)));
     setCancelling(null);
     setNotice(
-      `Booking cancelled. ${updated.tickets === 1 ? 'The seat is' : 'The seats are'} back on sale.`,
+      `Booking cancelled. ${updated.tickets === 1 ? 'Your seat is' : 'Your seats are'} back on sale for someone else.`,
     );
   }
 
   return (
     <>
       <PageHeader
-        eyebrow="Your tickets"
+        eyebrow="Your stubs"
         title="My Bookings"
-        description="Every ticket you've booked, with the price you paid. Keep the stubs."
+        description="Every plan you've locked in, at the price you paid. Can't make it? Cancel before doors open and your seats go back on sale."
         actions={
           state.status === 'success' && state.data.length > 0 ? (
             <p className="font-mono text-xs tracking-[0.2em] text-night-400 uppercase">
@@ -49,7 +49,7 @@ export function MyBookingsPage() {
       {state.status === 'loading' && <LoadingState label="Loading your bookings…" />}
       {state.status === 'error' && (
         <Alert
-          title="We couldn't load your bookings."
+          title="Your stubs didn't load."
           action={
             <Button variant="secondary" size="sm" onClick={reload}>
               Try again
@@ -61,9 +61,9 @@ export function MyBookingsPage() {
       )}
       {state.status === 'success' && state.data.length === 0 && (
         <EmptyState
-          title="No bookings yet"
-          description="When you book tickets they appear here."
-          action={<ButtonLink to="/">Browse events</ButtonLink>}
+          title="No plans yet"
+          description="Your weekend called. It wants a story. Book something and it shows up here."
+          action={<ButtonLink to="/">Find something to do</ButtonLink>}
         />
       )}
       {state.status === 'success' && state.data.length > 0 && (

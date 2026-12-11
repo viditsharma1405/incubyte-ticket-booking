@@ -11,7 +11,8 @@ export function ForbiddenPage() {
       </p>
       <h1 className="font-display text-5xl font-black tracking-tight uppercase">Not authorised</h1>
       <p className="mt-3 text-night-300">
-        This area is for administrators. If you think you should have access, ask an administrator.
+        Staff only. This area is for administrators; if you should be backstage, ask one to let you
+        in.
       </p>
       <ButtonLink to="/" className="mt-8">
         Back to events

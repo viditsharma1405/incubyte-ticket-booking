@@ -43,7 +43,7 @@ export function LoginPage() {
   return (
     <AuthCard
       title="Log in"
-      subtitle="Welcome back. Log in to browse and book events."
+      subtitle="Welcome back. Your next plan is a few taps away."
       footer={
         <>
           New here?{' '}

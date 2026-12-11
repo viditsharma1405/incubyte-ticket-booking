@@ -41,7 +41,7 @@ export function CancelDialog({
         {formatMoney(booking.totalPrice)}
       </p>
       <p className="mt-2 text-sm text-night-400">
-        The seats go back on sale. This can't be undone.
+        Your seats go straight back on sale for someone else. This can't be undone.
       </p>
       {error && (
         <div className="mt-4">
@@ -50,7 +50,7 @@ export function CancelDialog({
       )}
       <div className="mt-6 flex flex-wrap justify-end gap-3">
         <Button variant="secondary" onClick={onClose}>
-          Keep booking
+          Keep my seats
         </Button>
         <Button
           variant="danger"

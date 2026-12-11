@@ -20,14 +20,14 @@ export function AuthCard({
       <div className="relative hidden overflow-hidden border-r border-white/[0.07] bg-gradient-to-b from-night-850 to-night-950 p-10 lg:flex lg:flex-col">
         <Beam className="-top-20 left-1/4 h-[140%] w-64" colour="var(--color-spot-300)" />
         <p className="relative font-mono text-xs tracking-[0.3em] text-spot-400 uppercase">
-          Event Tickets
+          Seats are going
         </p>
         <p className="relative mt-5 font-display text-6xl leading-[0.85] font-black tracking-tight uppercase">
-          Your seat is <span className="text-outline">waiting.</span>
+          Be there. <span className="text-outline">Not on their story.</span>
         </p>
         <p className="relative mt-5 max-w-xs text-night-300">
-          Gigs, matches, premieres and summits. Seats update live, the price is locked when you
-          book, and you can cancel until the doors open.
+          Gigs, match days, opening nights and summits. Live seat counts, a price that's locked the
+          moment you book, and no-drama cancels until doors open.
         </p>
         <div aria-hidden="true" className="relative mt-auto h-64">
           <StillTickets />

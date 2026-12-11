@@ -58,7 +58,7 @@ export function EventFilters({
           <input
             id="event-search"
             type="search"
-            placeholder="Search by event name…"
+            placeholder="What's the plan? Search events…"
             value={values.name}
             onChange={(event) => set('name')(event.target.value)}
             className="block w-full rounded-full border-0 bg-night-950/60 py-3 pr-4 pl-12 text-night-100 ring-1 ring-white/10 ring-inset placeholder:text-night-500 focus:ring-2 focus:ring-spot-400 focus:outline-none"

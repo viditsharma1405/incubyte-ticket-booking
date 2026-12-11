@@ -140,7 +140,7 @@ export function AppLayout() {
       <footer className="border-t border-white/[0.07]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 sm:px-6">
           <p className="font-mono text-xs tracking-[0.2em] text-night-500 uppercase">
-            Event Ticket Booking System
+            Event Tickets · Seen it live &gt; seen it on stories
           </p>
           <ApiStatus />
         </div>

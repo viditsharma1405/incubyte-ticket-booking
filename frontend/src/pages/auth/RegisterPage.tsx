@@ -50,8 +50,8 @@ export function RegisterPage() {
 
   return (
     <AuthCard
-      title="Create your account"
-      subtitle="It takes less than a minute. Then book tickets straight away."
+      title="Get on the list"
+      subtitle="Takes under a minute. Then you're booking, not just scrolling."
       footer={
         <>
           Already have an account?{' '}
@@ -88,14 +88,14 @@ export function RegisterPage() {
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           error={errors.password}
-          hint="At least 8 characters."
+          hint="At least 8 characters. Make it one your group chat couldn't guess."
         />
         <Button
           type="submit"
           size="lg"
           className="w-full"
           loading={submitting}
-          loadingLabel="Creating account…"
+          loadingLabel="Setting you up…"
         >
           Create account
         </Button>

@@ -106,23 +106,24 @@ export function EventsPage() {
     <>
       <section className="grid items-center gap-6 lg:grid-cols-[1.05fr_1fr]">
         <div>
-          <motion.p
+          {/* The page's name stays the h1; the punch line below is the display text. */}
+          <motion.h1
             initial={{ opacity: 0, x: -12 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: 0.1 }}
             className="flex items-center gap-3 font-mono text-xs tracking-[0.3em] text-spot-400 uppercase"
           >
-            <span className="h-px w-10 bg-spot-400" />
-            Now booking
-          </motion.p>
-          <h1 className="mt-5 font-display text-[clamp(4rem,11vw,8.5rem)] leading-[0.8] font-black tracking-tight uppercase">
+            <span aria-hidden="true" className="h-px w-10 bg-spot-400" />
+            Upcoming events
+          </motion.h1>
+          <p className="mt-5 font-display text-[clamp(3.2rem,7vw,5.6rem)] leading-[0.85] font-black tracking-tight uppercase">
             <motion.span
               className="block"
               initial={{ opacity: 0, y: 40 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: 'spring', stiffness: 140, damping: 18, delay: 0.15 }}
             >
-              Upcoming
+              Less scrolling.
             </motion.span>{' '}
             <motion.span
               className="text-outline block"
@@ -130,17 +131,18 @@ export function EventsPage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: 'spring', stiffness: 140, damping: 18, delay: 0.28 }}
             >
-              events
+              More going.
             </motion.span>
-          </h1>
+          </p>
           <motion.p
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.5 }}
             className="mt-6 max-w-md text-lg text-night-300"
           >
-            Concerts, conferences, sports and theatre. Pick a night, pick your seats, and the price
-            you see is the price you keep.
+            Gigs, match days, opening nights and big-brain summits. Seats count down live, the price
+            you see is the price you pay, and if plans change you can cancel right up until doors
+            open.
           </motion.p>
         </div>
         <StageHero />
@@ -159,7 +161,7 @@ export function EventsPage() {
         {state.status === 'loading' && <TicketSkeletons />}
         {state.status === 'error' && (
           <Alert
-            title="We couldn't load the events."
+            title="The lineup didn't load."
             action={
               <Button variant="secondary" size="sm" onClick={reload}>
                 Try again
@@ -171,11 +173,11 @@ export function EventsPage() {
         )}
         {state.status === 'success' && state.data.length === 0 && (
           <EmptyState
-            title={filtering ? 'No events match your filters' : 'No upcoming events'}
+            title={filtering ? 'Nothing matches that. Yet.' : 'The stage is empty. For now.'}
             description={
               filtering
-                ? 'Try a different name, a wider date range or fewer filters.'
-                : 'New events are added regularly. Check back soon.'
+                ? 'Try another name, a wider date range or fewer filters. Your next plan might be one tweak away.'
+                : 'New events drop all the time. Check back soon: the next big night is loading.'
             }
           />
         )}

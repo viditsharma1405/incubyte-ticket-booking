@@ -23,8 +23,8 @@ import { formatMoney } from '../../lib/money';
 import { useAsyncData } from '../../lib/useAsyncData';
 
 const closedText = {
-  'sold-out': 'All seats for this event have been booked.',
-  started: 'This event has already started, so booking is closed.',
+  'sold-out': 'Every seat has been snapped up. Organisers sometimes add more, so check back.',
+  started: "Too late for this one: it's already started, so booking is closed.",
 } as const;
 const buttonText = { open: 'Book tickets', 'sold-out': 'Sold out', started: 'Booking closed' };
 
@@ -168,7 +168,8 @@ export function EventDetailsPage() {
               ) : (
                 <>
                   <p className="mb-4 text-sm text-ink-soft">
-                    Admin accounts can't book tickets. Customers book from their own accounts.
+                    Admin accounts can't book tickets: you run the show. Customers book from their
+                    own accounts.
                   </p>
                   <ButtonLink
                     to={`/admin/events/${event.id}/edit`}

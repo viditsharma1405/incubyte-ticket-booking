@@ -88,7 +88,7 @@ export function BookingDialog({
   }
 
   return (
-    <Modal eyebrow="Choose your seats" title="Book tickets" onClose={onClose}>
+    <Modal eyebrow="Lock it in" title="Book tickets" onClose={onClose}>
       <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-5">
         <div className="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/[0.08]">
           <p className="font-display text-2xl leading-none font-extrabold uppercase">

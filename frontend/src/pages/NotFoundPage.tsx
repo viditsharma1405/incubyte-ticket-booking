@@ -11,7 +11,7 @@ export function NotFoundPage() {
       </p>
       <h1 className="font-display text-5xl font-black tracking-tight uppercase">Page not found</h1>
       <p className="mt-3 text-night-300">
-        Wrong door. The page you are looking for does not exist.
+        Wrong door. This page doesn't exist, but the show goes on.
       </p>
       <ButtonLink to="/" className="mt-8">
         Back to events
