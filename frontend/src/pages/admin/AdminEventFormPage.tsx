@@ -94,12 +94,14 @@ function EventForm({ initial, eventId }: { initial: EventFormValues; eventId?: s
         ? await updateEvent(eventId, changes!)
         : await createEvent(toEventInput(values));
       void navigate('/admin', {
-        state: { notice: `${saved.name} was ${eventId ? 'updated' : 'created'}.` },
+        state: {
+          notice: eventId
+            ? `${saved.name} was updated.`
+            : `${saved.name} was created with code ${saved.code}.`,
+        },
       });
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'EVENT_CODE_TAKEN') {
-        setErrors({ code: error.message });
-      } else if (error instanceof ApiError && error.code === 'VENUE_UNAVAILABLE') {
+      if (error instanceof ApiError && error.code === 'VENUE_UNAVAILABLE') {
         // Someone else took the venue for that date meanwhile: show it and refresh the list.
         setErrors({ venueId: error.message });
         venues.reload();
@@ -121,11 +123,19 @@ function EventForm({ initial, eventId }: { initial: EventFormValues; eventId?: s
       {serverError && <Alert>{serverError}</Alert>}
       {info && <Alert tone="info">{info}</Alert>}
       <div className="grid gap-5 sm:grid-cols-2">
-        <TextField
-          label="Code"
-          hint="2–30 letters, digits or hyphens; stored in capitals."
-          {...field('code')}
-        />
+        {mode === 'edit' ? (
+          // Codes stay stable once issued (ADR-020): shown, not editable, never sent.
+          <TextField
+            label="Code"
+            value={values.code}
+            readOnly
+            hint="Assigned when the event was created; it cannot be changed."
+          />
+        ) : (
+          <p className="text-sm text-slate-600 sm:col-span-2">
+            The event code (e.g. EVT-000123) is assigned when you create the event.
+          </p>
+        )}
         <TextField label="Name" {...field('name')} />
         <SelectField label="Category" {...field('category')}>
           <option value="">Choose…</option>

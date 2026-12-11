@@ -53,9 +53,9 @@ export interface VenueOption {
   occupied: boolean;
 }
 
-/** Exactly one of venueId and newVenue is sent. */
+/** Exactly one of venueId and newVenue is sent. Without a code the server assigns one (ADR-020). */
 export interface EventInput {
-  code: string;
+  code?: string | undefined;
   name: string;
   venueId?: string | undefined;
   newVenue?: NewVenue | undefined;

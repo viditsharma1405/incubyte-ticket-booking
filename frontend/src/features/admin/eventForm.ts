@@ -12,6 +12,7 @@ export const OTHER_VENUE = 'other';
 
 /** The admin event form as typed. Seats exist only when creating (AMB-12). */
 export interface EventFormValues {
+  /** Shown read-only when editing; the server assigns it on create (ADR-020). */
   code: string;
   name: string;
   /** A venue id, OTHER_VENUE, or '' when none is chosen yet. */
@@ -71,9 +72,6 @@ export function validateEventForm(
   bookedVenue?: Pick<VenueOption, 'name' | 'city'>,
 ): EventFormErrors {
   const errors: EventFormErrors = {};
-  if (!/^[A-Za-z0-9-]{2,30}$/.test(values.code.trim())) {
-    errors.code = 'Enter a code of 2–30 letters, digits or hyphens.';
-  }
   if (!values.name.trim()) errors.name = 'Enter a name.';
   if (!values.venueId) errors.venueId = 'Choose a venue.';
   else if (bookedVenue) errors.venueId = venueBookedMessage(bookedVenue);
@@ -103,7 +101,6 @@ function venueOf(values: EventFormValues): Pick<EventInput, 'venueId' | 'newVenu
 
 export function toEventInput(values: EventFormValues): EventInput {
   return {
-    code: values.code.trim(),
     name: values.name.trim(),
     ...venueOf(values),
     category: values.category as EventCategory,
@@ -117,7 +114,6 @@ export function toEventInput(values: EventFormValues): EventInput {
 export function changedFields(initial: EventFormValues, values: EventFormValues): EventChanges {
   const changes: EventChanges = {};
   const input = toEventInput(values);
-  if (values.code.trim() !== initial.code) changes.code = input.code;
   if (values.name.trim() !== initial.name) changes.name = input.name;
   if (values.venueId !== initial.venueId) Object.assign(changes, venueOf(values));
   if (values.category !== initial.category) changes.category = input.category;
