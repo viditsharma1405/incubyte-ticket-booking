@@ -60,7 +60,7 @@ describe('PUT /api/events/:id (FR-EVT-05)', () => {
     const res = await update(event.id, {
       code: 'rock-2027-b',
       name: 'Rock Night B',
-      venue: 'Open Air',
+      newVenue: { name: 'Open Air', city: 'Pune' },
       category: 'sports',
       startsAt: '2027-04-01T18:00:00+02:00',
       ticketPrice: '55',
@@ -71,6 +71,7 @@ describe('PUT /api/events/:id (FR-EVT-05)', () => {
         code: 'ROCK-2027-B',
         name: 'Rock Night B',
         venue: 'Open Air',
+        city: 'Pune',
         category: 'sports',
         startsAt: '2027-04-01T16:00:00.000Z',
         ticketPrice: '55.00',
@@ -178,7 +179,7 @@ describe('PUT /api/events/:id (FR-EVT-05)', () => {
       ['a blank name', { name: ' ' }, 'name'],
       ['an unknown category', { category: 'opera' }, 'category'],
       ['a negative price', { ticketPrice: -5 }, 'ticketPrice'],
-      ['a null field', { venue: null }, 'venue'],
+      ['a null field', { name: null }, 'name'],
     ])('rejects %s', async (_case, body, field) => {
       const error = expectError(await update(event.id, body), 400, 'VALIDATION_ERROR');
 

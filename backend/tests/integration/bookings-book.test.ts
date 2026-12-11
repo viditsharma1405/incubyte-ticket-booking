@@ -66,6 +66,7 @@ describe('POST /api/events/:id/book (FR-BKG-01, 05..07)', () => {
           code: 'ROCK-2027',
           name: 'Rock Night',
           venue: 'City Arena',
+          city: expect.any(String) as unknown,
           category: 'concert',
           startsAt: event.startsAt.toISOString(),
           removed: false,

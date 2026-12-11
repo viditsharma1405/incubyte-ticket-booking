@@ -4,20 +4,31 @@ import { TEST_ORIGIN, createTestApp } from '../helpers/app.js';
 import { createUser, loginAs, type Session } from '../helpers/auth.js';
 import { createTestPrisma, resetDatabase } from '../helpers/database.js';
 import { NOW, createEvent } from '../helpers/events.js';
+import { listedVenue } from '../helpers/venues.js';
 import { detailFields, expectError } from '../helpers/http.js';
 
 const prisma = createTestPrisma();
 const app = createTestApp(prisma, { clock: { now: () => NOW } });
 
-const valid = {
+/** Set in beforeEach to the listed venue Wankhede Stadium, Mumbai (ADR-019). */
+let valid: {
+  code: string;
+  name: string;
+  venueId: string;
+  category: string;
+  startsAt: string;
+  ticketPrice: number;
+  seatsAvailable: number;
+};
+const base = {
   code: 'rock-2027',
   name: 'Rock Night',
-  venue: 'City Arena',
   category: 'concert',
   startsAt: '2027-03-01T14:00:00.000Z',
   ticketPrice: 49.99,
   seatsAvailable: 120,
 };
+let wankhede: { id: string };
 
 let admin: Session;
 let user: Session;
@@ -33,6 +44,8 @@ beforeEach(async () => {
   await createUser(prisma, { email: 'user@example.com' });
   admin = await loginAs(app, 'admin@example.com');
   user = await loginAs(app, 'user@example.com');
+  wankhede = await listedVenue(prisma, 'Wankhede Stadium', 'Mumbai');
+  valid = { ...base, venueId: wankhede.id };
 });
 
 afterAll(async () => {
@@ -47,6 +60,7 @@ describe('POST /api/events', () => {
     const { data } = res.body as { data: Record<string, unknown> };
     expect(Object.keys(data).sort()).toEqual([
       'category',
+      'city',
       'code',
       'createdAt',
       'id',
@@ -56,11 +70,14 @@ describe('POST /api/events', () => {
       'ticketPrice',
       'updatedAt',
       'venue',
+      'venueId',
     ]);
     expect(data).toMatchObject({
       code: 'ROCK-2027',
       name: 'Rock Night',
-      venue: 'City Arena',
+      venueId: wankhede.id,
+      venue: 'Wankhede Stadium',
+      city: 'Mumbai',
       category: 'concert',
       startsAt: '2027-03-01T14:00:00.000Z',
       ticketPrice: '49.99',
@@ -75,12 +92,9 @@ describe('POST /api/events', () => {
       ...valid,
       code: '  rock-2027 ',
       name: ' Rock Night ',
-      venue: ' City Arena ',
     });
 
-    expect(res.body).toMatchObject({
-      data: { code: 'ROCK-2027', name: 'Rock Night', venue: 'City Arena' },
-    });
+    expect(res.body).toMatchObject({ data: { code: 'ROCK-2027', name: 'Rock Night' } });
   });
 
   it('stores a start time given with an offset in UTC', async () => {
@@ -142,6 +156,7 @@ describe('POST /api/events', () => {
     });
 
     it('creates exactly one event when the same code is submitted twice at once (EC-EVT-04)', async () => {
+      // Same venue and date too: the code is reported, as it is checked first (ADR-019).
       const results = await Promise.all([create(valid), create(valid)]);
 
       expect(results.map((res) => res.status).sort()).toEqual([201, 409]);
@@ -160,7 +175,7 @@ describe('POST /api/events', () => {
         'seatsAvailable',
         'startsAt',
         'ticketPrice',
-        'venue',
+        'venueId',
       ]);
     });
 
@@ -173,8 +188,6 @@ describe('POST /api/events', () => {
       ['a code that is not a string', { code: 42 }, 'code'],
       ['a blank name (EC-EVT-06)', { name: '   ' }, 'name'],
       ['a name longer than 150 characters', { name: 'a'.repeat(151) }, 'name'],
-      ['a blank venue', { venue: '' }, 'venue'],
-      ['a venue longer than 150 characters', { venue: 'a'.repeat(151) }, 'venue'],
       ['an unknown category (EC-EVT-07)', { category: 'opera' }, 'category'],
       ['a category in another case', { category: 'Concert' }, 'category'],
       ['a negative price (EC-EVT-08)', { ticketPrice: -1 }, 'ticketPrice'],

@@ -5,6 +5,7 @@ import { createUser, forgedSessionToken, loginAs, type Session } from '../helper
 import { createTestPrisma, resetDatabase } from '../helpers/database.js';
 import { NOW, createEvent } from '../helpers/events.js';
 import { expectError } from '../helpers/http.js';
+import { listedVenue } from '../helpers/venues.js';
 
 /*
  * FR-AUTH-03/04, testing-strategy 3.6: every event route x every way a session can be
@@ -46,6 +47,7 @@ beforeAll(async () => {
   clock.set(new Date(NOW.getTime() - 3600_000));
   expired = await loginAs(app, 'user@example.com'); // issued an hour ago: expires exactly now
   clock.set(NOW);
+  const venue = await listedVenue(prisma, 'Eden Gardens', 'Kolkata');
 
   routes = [
     { method: 'get', path: '/api/events', admin: false },
@@ -57,7 +59,7 @@ beforeAll(async () => {
       body: {
         code: 'NEW-1',
         name: 'New',
-        venue: 'Hall',
+        venueId: venue.id,
         category: 'concert',
         startsAt: '2027-06-01T10:00:00Z',
         ticketPrice: 1,

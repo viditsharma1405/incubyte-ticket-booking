@@ -5,6 +5,7 @@ import { createUser, loginAs, type Session } from '../helpers/auth.js';
 import { createTestPrisma, resetDatabase } from '../helpers/database.js';
 import { DAY, NOW, createConfirmedBooking, createEvent, inFuture } from '../helpers/events.js';
 import { expectError } from '../helpers/http.js';
+import { listedVenue } from '../helpers/venues.js';
 
 const prisma = createTestPrisma();
 const app = createTestApp(prisma, { clock: { now: () => NOW } });
@@ -72,7 +73,7 @@ describe('DELETE /api/events/:id (FR-EVT-06, ADR-006)', () => {
       .send({
         code: 'ROCK-2027',
         name: 'Rock Night Again',
-        venue: 'City Arena',
+        venueId: (await listedVenue(prisma, 'Eden Gardens', 'Kolkata')).id,
         category: 'concert',
         startsAt: inFuture(5 * DAY).toISOString(),
         ticketPrice: 10,
