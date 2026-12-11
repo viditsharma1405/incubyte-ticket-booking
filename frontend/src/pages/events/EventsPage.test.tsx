@@ -164,6 +164,35 @@ describe('search and filters (FR-FE-04)', () => {
     expect(await screen.findByRole('heading', { name: /no events match/i })).toBeInTheDocument();
   });
 
+  it('filters by event type with one click, keeping other filters (chips)', async () => {
+    vi.mocked(events.searchEvents).mockResolvedValue([
+      anEvent({ name: 'Derby', category: 'sports' }),
+    ]);
+    const { user, router } = renderApp('/?name=der');
+
+    const types = await screen.findByRole('group', { name: /event type/i });
+    expect(within(types).getByRole('button', { name: 'All' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(within(types).getByRole('button', { name: 'Sports' }));
+
+    expect(events.searchEvents).toHaveBeenLastCalledWith({ name: 'der', category: 'sports' });
+    expect(router.state.location.search).toBe('?name=der&category=sports');
+    expect(
+      within(await screen.findByRole('group', { name: /event type/i })).getByRole('button', {
+        name: 'Sports',
+      }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(
+      within(screen.getByRole('group', { name: /event type/i })).getByRole('button', {
+        name: 'All',
+      }),
+    );
+    expect(router.state.location.search).toBe('?name=der');
+  });
+
   it('runs the search from a shared URL on load', async () => {
     vi.mocked(events.searchEvents).mockResolvedValue([
       anEvent({ name: 'Derby', category: 'sports' }),

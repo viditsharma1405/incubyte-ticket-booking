@@ -115,6 +115,40 @@ describe('booking from the event list (FR-FE-05)', () => {
     expect(within(dialog).getByRole('button', { name: /booking…/i })).toBeDisabled();
   });
 
+  it('changes the quantity with − and +, within the seats available', async () => {
+    vi.mocked(events.listEvents).mockResolvedValue([
+      anEvent({ id: 'e-few', name: 'Few Seats', ticketPrice: '10.00', seatsAvailable: 2 }),
+    ]);
+    const { user } = renderApp('/');
+    await user.click(await screen.findByRole('button', { name: 'Book Few Seats' }));
+    const dialog = screen.getByRole('dialog', { name: /book tickets/i });
+    const quantity = within(dialog).getByLabelText(/number of tickets/i);
+    const fewer = within(dialog).getByRole('button', { name: 'Fewer tickets' });
+    const more = within(dialog).getByRole('button', { name: 'More tickets' });
+
+    expect(quantity).toHaveFocus();
+    expect(fewer).toBeDisabled();
+    await user.click(more);
+    expect(quantity).toHaveValue(2);
+    expect(dialog).toHaveTextContent('₹20.00');
+    expect(more).toBeDisabled();
+    await user.click(fewer);
+    expect(quantity).toHaveValue(1);
+  });
+
+  it('shows the confirmation as a ticket with the booking reference', async () => {
+    vi.mocked(bookings.createBooking).mockResolvedValue(
+      aBooking({ id: 'f47ac10b-58cc-4372-a567-0e02b2c3d479' }, { name: 'Rock Night' }),
+    );
+    const { dialog, user } = await openBookingFromList();
+
+    await user.click(within(dialog).getByRole('button', { name: /confirm booking/i }));
+
+    expect(await screen.findByRole('dialog', { name: /booking confirmed/i })).toHaveTextContent(
+      'Ref. F47AC10B',
+    );
+  });
+
   it('closes with Escape without booking', async () => {
     const { user } = await openBookingFromList();
 
@@ -146,6 +180,16 @@ describe('event details page', () => {
     expect(await screen.findByRole('dialog', { name: /booking confirmed/i })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /done/i }));
     expect(screen.getByText('119 seats left')).toBeInTheDocument();
+  });
+
+  it('shows how long until the event starts', async () => {
+    vi.mocked(events.getEvent).mockResolvedValue(
+      anEvent({ id: 'e-soon', name: 'Soon', startsAt: '2027-01-17T12:00:00.000Z' }),
+    );
+
+    renderApp('/events/e-soon');
+
+    expect(await screen.findByText('Starts in 2 days')).toBeInTheDocument();
   });
 
   it('explains a sold-out event and offers no booking (FR-FE-06)', async () => {
