@@ -33,7 +33,8 @@ import { createHealthRouter } from './shared/health/health.routes.js';
 import { createErrorHandler, notFoundHandler } from './shared/http/error-handler.js';
 import { createOriginCheck } from './shared/http/origin-check.js';
 import { createRateLimiter } from './shared/http/rate-limit.js';
-import { consoleLogger, type Logger } from './shared/logger.js';
+import { createJsonLogger, type Logger } from './shared/logger.js';
+import { requestId } from './shared/http/request-id.js';
 
 export interface AppDependencies {
   db: Database;
@@ -50,7 +51,7 @@ export function createApp({
   db,
   config,
   clock = systemClock,
-  logger = consoleLogger,
+  logger = createJsonLogger(),
 }: AppDependencies): Express {
   const users = createUsersRepository(db);
   const hasher = createPasswordHasher(config.BCRYPT_ROUNDS);
@@ -78,6 +79,7 @@ export function createApp({
   app.disable('x-powered-by');
   // ISS-06: req.ip (used by the rate limits) honours X-Forwarded-For only from trusted proxies.
   app.set('trust proxy', config.TRUST_PROXY);
+  app.use(requestId);
   app.use(helmet());
   app.use('/api', createRateLimiter({ windowMs: 15 * 60_000, limit: config.API_RATE_LIMIT_MAX }));
   // First check of every request (api-design 1.2): cheap, and it needs no body or session.

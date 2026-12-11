@@ -2,6 +2,7 @@ import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { isDatabaseBusy } from '../db/errors.js';
 import { AppError } from '../errors/app-error.js';
 import type { Logger } from '../logger.js';
+import { requestIdOf } from './request-id.js';
 
 /** Errors raised by Express's JSON body parser carry a `type`. */
 function bodyParserError(error: unknown): AppError | undefined {
@@ -22,6 +23,7 @@ function bodyParserError(error: unknown): AppError | undefined {
  */
 export function createErrorHandler(logger: Logger): ErrorRequestHandler {
   return (error: unknown, _req, res, _next) => {
+    const context = { requestId: requestIdOf(res) };
     const known = error instanceof AppError ? error : bodyParserError(error);
     if (known) {
       res.status(known.status).json({
@@ -35,7 +37,7 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
     }
     if (isDatabaseBusy(error)) {
       // Rolled back before COMMIT, so the client can safely retry (ISS-05).
-      logger.warn('Database busy', error);
+      logger.warn('Database busy', error, context);
       res.set('Retry-After', '1');
       res.status(503).json({
         error: {
@@ -45,7 +47,7 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
       });
       return;
     }
-    logger.error('Unhandled error', error);
+    logger.error('Unhandled error', error, context);
     res.status(500).json({
       error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' },
     });

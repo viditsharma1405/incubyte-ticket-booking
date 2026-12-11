@@ -29,7 +29,7 @@ function fakeResponse() {
 }
 
 function handle(error: unknown) {
-  const logger = { error: vi.fn(), warn: vi.fn() };
+  const logger = { info: vi.fn(), error: vi.fn(), warn: vi.fn() };
   const res = fakeResponse();
   createErrorHandler(logger)(
     error,
