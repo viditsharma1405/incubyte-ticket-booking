@@ -53,6 +53,39 @@ describe('parseEnv', () => {
       DB_POOL_TIMEOUT_MS: 5_000,
       DB_LOCK_TIMEOUT_MS: 2_000,
       DB_STATEMENT_TIMEOUT_MS: 10_000,
+      TRUST_PROXY: false,
+    });
+  });
+
+  describe('TRUST_PROXY (ISS-06): only explicitly named proxies are trusted', () => {
+    it.each([
+      ['empty (trust nobody)', '', false],
+      ['a hop count', '1', 1],
+      ['the largest hop count', '10', 10],
+      ['one address', '10.0.0.5', ['10.0.0.5']],
+      [
+        'a list of addresses and subnets',
+        ' 10.0.0.5, 192.168.0.0/16 ,::1, fd00::/8',
+        ['10.0.0.5', '192.168.0.0/16', '::1', 'fd00::/8'],
+      ],
+      ["Express's named ranges", 'loopback,uniquelocal', ['loopback', 'uniquelocal']],
+    ])('accepts %s', (_case, value, expected) => {
+      expect(parseEnv({ ...validEnv, TRUST_PROXY: value }).TRUST_PROXY).toEqual(expected);
+    });
+
+    it.each([
+      ['true', 'true'],
+      ['a wildcard', '*'],
+      ['every IPv4 address', '0.0.0.0/0'],
+      ['every IPv6 address', '::/0'],
+      ['a list hiding a catch-all', '10.0.0.5,0.0.0.0/0'],
+      ['zero hops', '0'],
+      ['more than 10 hops', '11'],
+      ['an invalid address', '10.0.0.300'],
+      ['an invalid prefix', '10.0.0.0/33'],
+      ['an unknown word', 'proxies'],
+    ])('refuses %s', (_case, value) => {
+      expect(() => parseEnv({ ...validEnv, TRUST_PROXY: value })).toThrow('TRUST_PROXY');
     });
   });
 
