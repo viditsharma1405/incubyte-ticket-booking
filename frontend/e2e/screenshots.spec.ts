@@ -97,11 +97,17 @@ test.beforeAll(async () => {
 
 async function capture(page: Page, name: string, width: number, fullPage = true) {
   await page.evaluate(() => document.fonts.ready);
+  // Let the entrance animations (staggered tickets, headline, dialogs) finish first.
+  await page.waitForTimeout(1600);
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scrollWidth, `${name} scrolls sideways at ${width}px`).toBeLessThanOrEqual(width);
   // Every run checks the layout; images are rewritten only on request (they differ per run).
   if (process.env['UPDATE_SCREENSHOTS'] === '1') {
-    await page.screenshot({ path: `${shots}${name}-${width}.png`, fullPage });
+    await page.screenshot({
+      path: `${shots}${name}-${width}.png`,
+      fullPage,
+      animations: 'disabled',
+    });
   }
 }
 
