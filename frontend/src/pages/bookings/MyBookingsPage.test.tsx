@@ -103,8 +103,11 @@ describe('My Bookings (FR-FE-07)', () => {
 
     renderApp('/bookings');
 
-    expect(await screen.findByRole('heading', { name: /no bookings yet/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /browse events/i })).toHaveAttribute('href', '/');
+    expect(await screen.findByRole('heading', { name: /no plans yet/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /find something to do/i })).toHaveAttribute(
+      'href',
+      '/',
+    );
   });
 
   it('shows an error with Try again', async () => {
@@ -165,7 +168,7 @@ describe('cancellation (FR-FE-08)', () => {
   it('keeps the booking when the user changes their mind', async () => {
     const { dialog, user } = await openCancel();
 
-    await user.click(within(dialog).getByRole('button', { name: /keep booking/i }));
+    await user.click(within(dialog).getByRole('button', { name: /keep my seats/i }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(bookings.cancelBooking).not.toHaveBeenCalled();

@@ -200,7 +200,7 @@ describe('event details page', () => {
     renderApp('/events/e-1');
 
     expect(await screen.findByRole('button', { name: /sold out/i })).toBeDisabled();
-    expect(screen.getByText(/all seats for this event have been booked/i)).toBeInTheDocument();
+    expect(screen.getByText(/every seat has been snapped up/i)).toBeInTheDocument();
   });
 
   it('explains an event that has already started', async () => {
@@ -211,7 +211,7 @@ describe('event details page', () => {
     renderApp('/events/e-1');
 
     expect(await screen.findByRole('button', { name: /booking closed/i })).toBeDisabled();
-    expect(screen.getByText(/this event has already started/i)).toBeInTheDocument();
+    expect(screen.getByText(/it's already started, so booking is closed/i)).toBeInTheDocument();
   });
 
   it('shows a not-found state for a missing or removed event', async () => {

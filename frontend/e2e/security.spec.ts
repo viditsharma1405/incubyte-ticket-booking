@@ -145,7 +145,7 @@ test("a customer cannot cancel another customer's booking (ownership)", async ({
   expect(attempt.body?.error?.code).toBe('NOT_BOOKING_OWNER');
 
   await page.goto('/bookings');
-  await expect(page.getByRole('heading', { name: 'No bookings yet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No plans yet' })).toBeVisible();
 
   const mine = await ownerApi.api.get('/api/bookings/me');
   const [booking] = ((await mine.json()) as { data: { status: string }[] }).data;

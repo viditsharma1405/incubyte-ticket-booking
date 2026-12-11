@@ -73,7 +73,7 @@ describe('event listing (FR-FE-03)', () => {
 
     renderApp('/');
 
-    expect(await screen.findByRole('heading', { name: /no upcoming events/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /the stage is empty/i })).toBeInTheDocument();
   });
 
   it('shows the error and lets the user retry (EC-FE-09)', async () => {
@@ -161,7 +161,9 @@ describe('search and filters (FR-FE-04)', () => {
       minPrice: '10',
       maxPrice: '99.5',
     });
-    expect(await screen.findByRole('heading', { name: /no events match/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /nothing matches that/i }),
+    ).toBeInTheDocument();
   });
 
   it('filters by event type with one click, keeping other filters (chips)', async () => {

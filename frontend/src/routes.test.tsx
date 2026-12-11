@@ -28,6 +28,9 @@ describe('application shell', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: /upcoming events/i }),
     ).toBeInTheDocument();
+    // The hero states the product's promises: price lock and cancel-until-doors-open.
+    expect(screen.getByText(/the price you see is the price you pay/i)).toBeInTheDocument();
+    expect(screen.getByText(/cancel right up until doors open/i)).toBeInTheDocument();
     expect(await screen.findByText('API online')).toBeInTheDocument();
   });
 
