@@ -46,7 +46,7 @@ describe('event listing (FR-FE-03)', () => {
     expect(await screen.findByRole('status', { name: /loading events/i })).toBeInTheDocument();
     pending.resolve(items);
     const rock = await screen.findByRole('article', { name: 'Rock Night' });
-    expect(rock).toHaveTextContent('City Arena');
+    expect(rock).toHaveTextContent('City Arena, Mumbai');
     expect(rock).toHaveTextContent(/concert/i);
     expect(rock).toHaveTextContent('2027');
     expect(rock).toHaveTextContent('₹49.90');

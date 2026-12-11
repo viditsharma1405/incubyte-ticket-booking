@@ -137,7 +137,7 @@ describe('event details page', () => {
       await screen.findByRole('heading', { level: 1, name: 'Rock Night' }),
     ).toBeInTheDocument();
     expect(events.getEvent).toHaveBeenCalledWith('e-rock');
-    expect(screen.getByText('City Arena')).toBeInTheDocument();
+    expect(screen.getByText('City Arena, Mumbai')).toBeInTheDocument();
     expect(screen.getByText('120 seats left')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /book tickets/i }));

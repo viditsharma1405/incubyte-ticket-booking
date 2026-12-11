@@ -52,6 +52,7 @@ describe('My Bookings (FR-FE-07)', () => {
     ).toBeInTheDocument();
     pending.resolve(items);
     const rock = await screen.findByRole('article', { name: 'Rock Night' });
+    expect(rock).toHaveTextContent('City Arena, Mumbai');
     expect(rock).toHaveTextContent('3 tickets');
     expect(rock).toHaveTextContent('₹19.99 per ticket');
     expect(rock).toHaveTextContent('₹59.97');

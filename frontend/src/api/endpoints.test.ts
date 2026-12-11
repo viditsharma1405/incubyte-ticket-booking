@@ -11,6 +11,7 @@ import {
   updateEvent,
 } from './events';
 import { getCurrentSession, login, logout, register } from './auth';
+import { listVenues } from './venues';
 
 vi.mock('./client', () => ({ apiRequest: vi.fn() }));
 
@@ -45,7 +46,7 @@ describe('endpoint functions use the documented API contract (api-design.md)', (
     const input = {
       code: 'ROCK',
       name: 'Rock',
-      venue: 'Hall',
+      venueId: 'v1',
       category: 'concert' as const,
       startsAt: '2027-03-01T14:00:00.000Z',
       ticketPrice: '10.00',
@@ -57,6 +58,7 @@ describe('endpoint functions use the documented API contract (api-design.md)', (
     await updateEvent('e1', { name: 'New' });
     await deleteEvent('e1');
     await addSeats('e1', 20);
+    await createEvent({ ...input, venueId: undefined, newVenue: { name: 'Hall', city: 'Pune' } });
 
     expect(request.mock.calls).toEqual([
       ['/api/events'],
@@ -65,6 +67,23 @@ describe('endpoint functions use the documented API contract (api-design.md)', (
       ['/api/events/e1', { method: 'PUT', body: { name: 'New' } }],
       ['/api/events/e1', { method: 'DELETE' }],
       ['/api/events/e1/add-seats', { method: 'POST', body: { seats: 20 } }],
+      [
+        '/api/events',
+        {
+          method: 'POST',
+          body: { ...input, venueId: undefined, newVenue: { name: 'Hall', city: 'Pune' } },
+        },
+      ],
+    ]);
+  });
+
+  it('venues: the admin picker, with occupancy for a date (ADR-019)', async () => {
+    await listVenues();
+    await listVenues({ startsAt: '2027-03-01T14:00:00.000Z', excludeEventId: 'e1' });
+
+    expect(request.mock.calls).toEqual([
+      ['/api/venues'],
+      ['/api/venues?startsAt=2027-03-01T14%3A00%3A00.000Z&excludeEventId=e1'],
     ]);
   });
 
