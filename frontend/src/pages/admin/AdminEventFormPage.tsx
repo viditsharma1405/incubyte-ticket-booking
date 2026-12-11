@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../../api/client';
 import { createEvent, getEvent, updateEvent } from '../../api/events';
-import { EVENT_CATEGORIES } from '../../api/types';
+import { EVENT_CATEGORIES, type VenueOption } from '../../api/types';
+import { listVenues } from '../../api/venues';
 import { Alert } from '../../components/ui/Alert';
 import { Button, ButtonLink } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -11,16 +12,48 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { LoadingState } from '../../components/ui/Spinner';
 import {
   EMPTY_EVENT_FORM,
+  OTHER_VENUE,
   changedFields,
   formValuesFrom,
   toEventInput,
+  toFormField,
   validateEventForm,
+  venueBookedMessage,
   type EventFormErrors,
   type EventFormValues,
 } from '../../features/admin/eventForm';
+import { VenuePicker } from '../../features/admin/VenuePicker';
 import { CATEGORY_STYLES } from '../../features/events/categories';
-import { errorMessage, fieldErrors } from '../../lib/errors';
+import { fromDateTimeInput } from '../../lib/dates';
+import { errorMessage } from '../../lib/errors';
 import { useAsyncData } from '../../lib/useAsyncData';
+
+/** Server validation details at the matching form fields ("newVenue.city" -> City). */
+function serverFieldErrors(error: ApiError): EventFormErrors {
+  const errors: EventFormErrors = {};
+  for (const { field, message } of error.details ?? []) {
+    const key = toFormField(field);
+    if (key)
+      errors[key] = `${field.split('.').pop()} ${message}`.replace(/^./, (c) => c.toUpperCase());
+  }
+  return errors;
+}
+
+/**
+ * Venue options for the picker, with venues booked on the chosen date marked (ADR-019). The
+ * event being edited never counts against its own venue.
+ */
+function useVenueOptions(startsAtInput: string, eventId: string | undefined) {
+  const startsAt = startsAtInput ? fromDateTimeInput(startsAtInput) : '';
+  const { state, reload } = useAsyncData(
+    () =>
+      listVenues({ ...(startsAt && { startsAt }), ...(eventId && { excludeEventId: eventId }) }),
+    [startsAt, eventId],
+  );
+  // Without the list the form still works for "Other"; the server checks every choice.
+  const options: VenueOption[] = state.status === 'success' ? state.data : [];
+  return { options, loading: state.status === 'loading', reload };
+}
 
 function EventForm({ initial, eventId }: { initial: EventFormValues; eventId?: string }) {
   const navigate = useNavigate();
@@ -30,6 +63,10 @@ function EventForm({ initial, eventId }: { initial: EventFormValues; eventId?: s
   const [serverError, setServerError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const venues = useVenueOptions(values.startsAt, eventId);
+  // The chosen venue, if it is booked on the chosen date (the picker greys such venues out).
+  const booked = venues.options.find((v) => v.id === values.venueId && v.occupied);
+  const venueError = errors.venueId ?? (booked ? venueBookedMessage(booked) : undefined);
   const field = (key: keyof EventFormValues) => ({
     value: values[key],
     error: errors[key],
@@ -39,7 +76,7 @@ function EventForm({ initial, eventId }: { initial: EventFormValues; eventId?: s
 
   async function handleSubmit(formEvent: FormEvent) {
     formEvent.preventDefault();
-    const found = validateEventForm(values, mode, new Date());
+    const found = validateEventForm(values, mode, new Date(), booked);
     setErrors(found);
     setServerError(null);
     setInfo(null);
@@ -62,8 +99,12 @@ function EventForm({ initial, eventId }: { initial: EventFormValues; eventId?: s
     } catch (error) {
       if (error instanceof ApiError && error.code === 'EVENT_CODE_TAKEN') {
         setErrors({ code: error.message });
+      } else if (error instanceof ApiError && error.code === 'VENUE_UNAVAILABLE') {
+        // Someone else took the venue for that date meanwhile: show it and refresh the list.
+        setErrors({ venueId: error.message });
+        venues.reload();
       } else if (error instanceof ApiError && error.details?.length) {
-        setErrors(fieldErrors(error));
+        setErrors(serverFieldErrors(error));
       } else {
         setServerError(errorMessage(error));
       }
@@ -86,7 +127,6 @@ function EventForm({ initial, eventId }: { initial: EventFormValues; eventId?: s
           {...field('code')}
         />
         <TextField label="Name" {...field('name')} />
-        <TextField label="Venue" {...field('venue')} />
         <SelectField label="Category" {...field('category')}>
           <option value="">Choose…</option>
           {EVENT_CATEGORIES.map((category) => (
@@ -101,6 +141,29 @@ function EventForm({ initial, eventId }: { initial: EventFormValues; eventId?: s
           hint="Your local time."
           {...field('startsAt')}
         />
+        <div className="sm:col-span-2">
+          <VenuePicker
+            options={venues.options}
+            loading={venues.loading}
+            value={values.venueId}
+            valueLabel={values.venueLabel}
+            error={venueError}
+            onSelect={(venueId, venueLabel) => {
+              setValues((current) => ({ ...current, venueId, venueLabel }));
+              setErrors(({ venueId: _cleared, ...rest }) => rest);
+            }}
+          />
+        </div>
+        {values.venueId === OTHER_VENUE && (
+          <>
+            <TextField
+              label="Venue name"
+              hint="Saved for future events too."
+              {...field('newVenueName')}
+            />
+            <TextField label="City" {...field('newVenueCity')} />
+          </>
+        )}
         <TextField
           label="Ticket price"
           type="number"

@@ -8,6 +8,7 @@ import { CATEGORY_STYLES } from './categories';
 import { CategoryBadge } from './CategoryBadge';
 import { bookingAvailability } from './eventRules';
 import { seatsLabel } from './seats';
+import { venueLabel } from './venue';
 
 const bookLabels = { open: 'Book', 'sold-out': 'Sold out', started: 'Booking closed' } as const;
 
@@ -62,7 +63,7 @@ export function EventCard({
         <h3 id={titleId} className="mt-3 text-lg leading-snug font-bold text-slate-900">
           {event.name}
         </h3>
-        <p className="mt-1 text-sm text-slate-600">📍 {event.venue}</p>
+        <p className="mt-1 text-sm text-slate-600">📍 {venueLabel(event)}</p>
         <p className="mt-1 text-sm text-slate-600">🗓 {formatEventDate(event.startsAt)}</p>
 
         <div className="mt-auto flex items-end justify-between gap-3 pt-5">

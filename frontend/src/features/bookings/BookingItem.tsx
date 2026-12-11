@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button';
 import { formatEventDate } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
 import { CATEGORY_STYLES } from '../events/categories';
+import { venueLabel } from '../events/venue';
 
 const ticketsText = (n: number) => (n === 1 ? '1 ticket' : `${n} tickets`);
 
@@ -50,7 +51,7 @@ export function BookingItem({
           {event.removed && <Badge tone="danger">Event removed</Badge>}
         </div>
         <p className="mt-1 text-sm text-slate-600">
-          {event.venue} · {formatEventDate(event.startsAt)}
+          {venueLabel(event)} · {formatEventDate(event.startsAt)}
         </p>
         <p className="mt-1 text-sm text-slate-600">
           {ticketsText(booking.tickets)} · {formatMoney(booking.unitPrice)} per ticket · booked{' '}

@@ -12,6 +12,7 @@ import { formatEventDate } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
 import { estimateTotal, formatMoney } from '../../lib/money';
 import { validateTicketQuantity } from '../events/eventRules';
+import { venueLabel } from '../events/venue';
 
 /**
  * Choose a quantity, book, then show the confirmation with the prices the server stored.
@@ -92,7 +93,7 @@ export function BookingDialog({
         <div>
           <p className="font-semibold text-slate-900">{event.name}</p>
           <p className="text-sm text-slate-600">
-            {event.venue} · {formatEventDate(event.startsAt)}
+            {venueLabel(event)} · {formatEventDate(event.startsAt)}
           </p>
         </div>
         {serverError && <Alert>{serverError}</Alert>}

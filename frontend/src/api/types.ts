@@ -26,7 +26,10 @@ export interface TicketEvent {
   id: string;
   code: string;
   name: string;
+  venueId: string;
+  /** The venue's name; shown with `city`, which tells apart venues with the same name. */
   venue: string;
+  city: string;
   category: EventCategory;
   startsAt: string;
   ticketPrice: string;
@@ -35,10 +38,27 @@ export interface TicketEvent {
   updatedAt: string;
 }
 
+/** A venue added from the event form ("Other"), saved with the event (ADR-019). */
+export interface NewVenue {
+  name: string;
+  city: string;
+}
+
+/** An option of the admin venue picker (GET /api/venues). */
+export interface VenueOption {
+  id: string;
+  name: string;
+  city: string;
+  /** Another active event is at this venue on the asked date (in India). */
+  occupied: boolean;
+}
+
+/** Exactly one of venueId and newVenue is sent. */
 export interface EventInput {
   code: string;
   name: string;
-  venue: string;
+  venueId?: string | undefined;
+  newVenue?: NewVenue | undefined;
   category: EventCategory;
   startsAt: string;
   ticketPrice: string;
@@ -75,6 +95,7 @@ export interface Booking {
     code: string;
     name: string;
     venue: string;
+    city: string;
     category: EventCategory;
     startsAt: string;
     /** The event was deleted by an admin; the booking stays (ADR-006). */

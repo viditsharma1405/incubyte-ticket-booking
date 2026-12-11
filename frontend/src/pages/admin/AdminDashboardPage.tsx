@@ -14,6 +14,7 @@ import { formatEventDate } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
 import { formatMoney } from '../../lib/money';
 import { useAsyncData } from '../../lib/useAsyncData';
+import { venueLabel } from '../../features/events/venue';
 
 type Action = { kind: 'seats' | 'delete'; event: TicketEvent } | null;
 
@@ -87,7 +88,7 @@ export function AdminDashboardPage() {
                     <p className="mt-0.5 flex flex-wrap items-center gap-2 text-slate-500">
                       <span className="font-mono text-xs">{event.code}</span>
                       <CategoryBadge category={event.category} />
-                      <span>{event.venue}</span>
+                      <span>{venueLabel(event)}</span>
                     </p>
                     <p className="mt-1 text-slate-600 lg:hidden">
                       {formatEventDate(event.startsAt)}

@@ -16,6 +16,7 @@ import { formatEventDate } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
 import { formatMoney } from '../../lib/money';
 import { useAsyncData } from '../../lib/useAsyncData';
+import { venueLabel } from '../../features/events/venue';
 
 const closedText = {
   'sold-out': 'All seats for this event have been booked.',
@@ -69,7 +70,7 @@ export function EventDetailsPage() {
             </div>
             <div>
               <dt className="text-sm text-slate-500">Where</dt>
-              <dd className="font-semibold">{event.venue}</dd>
+              <dd className="font-semibold">{venueLabel(event)}</dd>
             </div>
             <div>
               <dt className="text-sm text-slate-500">Event code</dt>

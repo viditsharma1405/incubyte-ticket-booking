@@ -40,7 +40,10 @@ beforeEach(() => {
 });
 
 const venueBox = () => screen.getByRole('combobox', { name: /^venue$/i });
-const optionNames = () => screen.getAllByRole('option').map((option) => option.textContent);
+const optionNames = () =>
+  within(screen.getByRole('listbox', { name: 'Venues' }))
+    .getAllByRole('option')
+    .map((option) => option.textContent);
 
 afterEach(() => {
   vi.useRealTimers();
@@ -236,6 +239,46 @@ describe('venue picker (ADR-019)', () => {
     await user.keyboard('{ArrowDown}{Enter}');
 
     expect(venueBox()).toHaveValue('Eden Gardens, Kolkata');
+  });
+
+  it('goes back with ArrowUp, and Escape closes the list keeping the choice', async () => {
+    const { user } = renderApp('/admin/events/new');
+
+    await user.click(await screen.findByRole('combobox', { name: /^venue$/i }));
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowUp}{Enter}');
+    expect(venueBox()).toHaveValue('Wankhede Stadium, Mumbai');
+
+    await user.click(screen.getByLabelText(/^name/i));
+    await user.click(venueBox());
+    expect(screen.getByRole('listbox', { name: 'Venues' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(venueBox()).toHaveValue('Wankhede Stadium, Mumbai');
+  });
+
+  it('shows server validation of a new venue at its fields', async () => {
+    vi.mocked(events.createEvent).mockRejectedValue(
+      new ApiError(400, 'VALIDATION_ERROR', 'The request is invalid.', [
+        { field: 'newVenue.city', message: 'must be at most 80 characters' },
+      ]),
+    );
+    const { user } = renderApp('/admin/events/new');
+
+    await user.type(await screen.findByLabelText(/^code/i), 'ROCK-2027');
+    await user.type(screen.getByLabelText(/^name/i), 'Rock');
+    await user.selectOptions(screen.getByLabelText(/category/i), 'concert');
+    await user.type(screen.getByLabelText(/date and time/i), '2027-03-01T19:30');
+    await user.click(venueBox());
+    await user.click(screen.getByRole('option', { name: 'Other – Add a new venue' }));
+    await user.type(screen.getByLabelText(/^venue name/i), 'Sunset Lawn');
+    await user.type(screen.getByLabelText(/^city/i), 'Goa');
+    await user.type(screen.getByLabelText(/ticket price/i), '10');
+    await user.type(screen.getByLabelText(/^seats/i), '5');
+    await user.click(screen.getByRole('button', { name: /create event/i }));
+
+    expect(await screen.findByText('City must be at most 80 characters')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^city/i)).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('warns and blocks saving when the chosen venue is booked on the new date', async () => {
