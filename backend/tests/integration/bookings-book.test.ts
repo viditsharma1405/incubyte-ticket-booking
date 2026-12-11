@@ -116,8 +116,17 @@ describe('POST /api/events/:id/book (FR-BKG-01, 05..07)', () => {
     });
   });
 
-  it('lets admins book too (AMB-18, EC-BKG-13)', async () => {
-    expect((await book(event.id, { tickets: 1 }, admin)).status).toBe(201);
+  describe('admins cannot book (AMB-18 revised 2026-12-11, EC-BKG-13)', () => {
+    it('refuses with 403 FORBIDDEN and changes nothing', async () => {
+      expectError(await book(event.id, { tickets: 1 }, admin), 403, 'FORBIDDEN');
+
+      await expect(bookingCount()).resolves.toBe(0);
+      await expect(seatsOf()).resolves.toBe(10);
+    });
+
+    it('checks the role before the request body (api-design check order)', async () => {
+      expectError(await book(event.id, { tickets: 0 }, admin), 403, 'FORBIDDEN');
+    });
   });
 
   it('creates a separate booking each time the same user books again (AMB-19, EC-BKG-14)', async () => {
