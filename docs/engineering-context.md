@@ -139,6 +139,7 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 
 - Decisions (developer): after-dark stage look; one lazy WebGL hero + CSS 3D elsewhere; full treatment on customer pages and auth, admin calm; Motion + Fontsource allowed. Dependencies: motion 15.0.2, three 0.187.0, @react-three/fiber 9.8.2, Fontsource (Big Shoulders Display, Instrument Sans, IBM Plex Mono).
 - New behaviour (test-first, `42a1bec` red): event-type chips, ticket stepper, booking reference + barcode, details countdown, 3D fallback choice. Implementation `df7e23e`; screenshots `baa30a4` (the 375 px overflow check caught two real overflows, fixed before commit).
+- Follow-ups (developer suggestions): "Confirmed" rubber stamp on My Bookings tickets (`9cf2899`); copy pass with one voice built on the product promises (live seats, price you see is the price you pay, cancel until doors open) and Gen Z punch lines (`0640ee7` red, `bb41bfb` green). Page headings, form labels, action buttons, validation/server messages and the admin tone kept.
 - Bundle: initial JS 113.9 → 159.8 kB gzip, CSS 7.0 → 12.2 kB, fonts ≈ 95 kB; 3D chunk 244.5 kB gzip, only fetched with WebGL + ≥ 768 px + full motion. `TicketScene.tsx` excluded from unit coverage (no WebGL in jsdom).
 
 ## Generated event codes (developer request, 2026-12-11; ADR-020)
