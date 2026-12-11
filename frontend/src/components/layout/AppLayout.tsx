@@ -39,9 +39,11 @@ function Header() {
               <NavLink to="/" end className={navLink}>
                 Events
               </NavLink>
-              <NavLink to="/bookings" className={navLink}>
-                My Bookings
-              </NavLink>
+              {user.role !== 'admin' && (
+                <NavLink to="/bookings" className={navLink}>
+                  My Bookings
+                </NavLink>
+              )}
               {user.role === 'admin' && (
                 <NavLink to="/admin" className={navLink}>
                   Admin

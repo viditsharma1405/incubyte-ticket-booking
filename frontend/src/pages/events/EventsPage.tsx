@@ -14,6 +14,7 @@ import { FILTER_FIELDS, type FilterValues } from '../../features/events/filters'
 import { endOfDayIso, startOfDayIso } from '../../lib/dates';
 import { detailedErrorMessage } from '../../lib/errors';
 import { useAsyncData } from '../../lib/useAsyncData';
+import { useCurrentUser } from '../../auth/auth-context';
 
 function readFilters(params: URLSearchParams): FilterValues {
   const values = Object.fromEntries(FILTER_FIELDS.map((key) => [key, params.get(key) ?? '']));
@@ -38,6 +39,7 @@ export function EventsPage() {
   const query = params.toString();
   const values = readFilters(params);
   const filtering = query !== '';
+  const canBook = useCurrentUser().role !== 'admin';
   const [booking, setBooking] = useState<TicketEvent | null>(null);
   const { state, reload, setData } = useAsyncData(
     () => (filtering ? searchEvents(toApiFilters(values)) : listEvents()),
@@ -98,7 +100,12 @@ export function EventsPage() {
             </p>
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {state.data.map((event) => (
-                <EventCard key={event.id} event={event} now={new Date()} onBook={setBooking} />
+                <EventCard
+                  key={event.id}
+                  event={event}
+                  now={new Date()}
+                  onBook={canBook ? setBooking : undefined}
+                />
               ))}
             </div>
           </>

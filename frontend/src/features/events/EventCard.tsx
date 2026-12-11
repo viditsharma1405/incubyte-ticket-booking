@@ -18,6 +18,7 @@ export function EventCard({
 }: {
   event: TicketEvent;
   now: Date;
+  /** Omitted for admins, who cannot book: the card then shows no Book button. */
   onBook?: (event: TicketEvent) => void;
 }) {
   const titleId = useId();
@@ -78,14 +79,16 @@ export function EventCard({
             >
               Details
             </Link>
-            <Button
-              size="md"
-              disabled={availability !== 'open'}
-              onClick={() => onBook?.(event)}
-              aria-label={availability === 'open' ? `Book ${event.name}` : undefined}
-            >
-              {bookLabels[availability]}
-            </Button>
+            {onBook && (
+              <Button
+                size="md"
+                disabled={availability !== 'open'}
+                onClick={() => onBook(event)}
+                aria-label={availability === 'open' ? `Book ${event.name}` : undefined}
+              >
+                {bookLabels[availability]}
+              </Button>
+            )}
           </div>
         </div>
       </div>

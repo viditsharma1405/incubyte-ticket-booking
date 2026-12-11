@@ -21,6 +21,15 @@ export function RequireAdmin() {
   return <Outlet />;
 }
 
+/** Customer-only pages (My Bookings): admin accounts cannot book (AMB-18, revised). */
+export function RequireCustomer() {
+  const { state } = useAuth();
+  if (state.status === 'authenticated' && state.user.role === 'admin') {
+    return <Navigate to="/admin" replace />;
+  }
+  return <Outlet />;
+}
+
 /**
  * Login and register. Once a session exists (already logged in, or just logged in / registered)
  * this sends the user to the page they originally asked for, or to the events page.

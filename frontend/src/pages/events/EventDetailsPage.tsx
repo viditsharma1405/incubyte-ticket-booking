@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
+import { useCurrentUser } from '../../auth/auth-context';
 import { ApiError } from '../../api/client';
 import { getEvent } from '../../api/events';
 import { Alert } from '../../components/ui/Alert';
@@ -25,6 +26,7 @@ const buttonText = { open: 'Book tickets', 'sold-out': 'Sold out', started: 'Boo
 export function EventDetailsPage() {
   const { id = '' } = useParams();
   const { state, reload, setData } = useAsyncData(() => getEvent(id), [id]);
+  const canBook = useCurrentUser().role !== 'admin';
   const [booking, setBooking] = useState(false);
 
   if (state.status === 'loading') return <LoadingState label="Loading event…" />;
@@ -81,17 +83,30 @@ export function EventDetailsPage() {
           <p className="mt-2 text-sm font-semibold text-slate-700">
             {seatsLabel(event.seatsAvailable)}
           </p>
-          {availability !== 'open' && (
-            <p className="mt-3 text-sm text-slate-600">{closedText[availability]}</p>
+          {canBook ? (
+            <>
+              {availability !== 'open' && (
+                <p className="mt-3 text-sm text-slate-600">{closedText[availability]}</p>
+              )}
+              <Button
+                size="lg"
+                className="mt-6 w-full"
+                disabled={availability !== 'open'}
+                onClick={() => setBooking(true)}
+              >
+                {buttonText[availability]}
+              </Button>
+            </>
+          ) : (
+            <>
+              <p className="mt-3 text-sm text-slate-600">
+                Admin accounts can't book tickets. Customers book from their own accounts.
+              </p>
+              <ButtonLink to={`/admin/events/${event.id}/edit`} size="lg" className="mt-6 w-full">
+                Edit event
+              </ButtonLink>
+            </>
           )}
-          <Button
-            size="lg"
-            className="mt-6 w-full"
-            disabled={availability !== 'open'}
-            onClick={() => setBooking(true)}
-          >
-            {buttonText[availability]}
-          </Button>
         </aside>
       </div>
       {booking && (

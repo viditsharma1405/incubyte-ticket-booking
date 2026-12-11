@@ -1,5 +1,5 @@
 import type { RouteObject } from 'react-router';
-import { GuestOnly, RequireAdmin, RequireAuth } from './auth/guards';
+import { GuestOnly, RequireAdmin, RequireAuth, RequireCustomer } from './auth/guards';
 import { AppLayout } from './components/layout/AppLayout';
 import { Root } from './components/layout/Root';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
@@ -32,7 +32,10 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, element: <EventsPage /> },
               { path: 'events/:id', element: <EventDetailsPage /> },
-              { path: 'bookings', element: <MyBookingsPage /> },
+              {
+                element: <RequireCustomer />,
+                children: [{ path: 'bookings', element: <MyBookingsPage /> }],
+              },
               {
                 path: 'admin',
                 element: <RequireAdmin />,
