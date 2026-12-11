@@ -140,9 +140,7 @@ export function EventsPage() {
             transition={{ delay: 0.5 }}
             className="mt-6 max-w-md text-lg text-night-300"
           >
-            Gigs, match days, opening nights and big-brain summits. Seats count down live, the price
-            you see is the price you pay, and if plans change you can cancel right up until doors
-            open.
+            Live seats. The price you see is the price you pay. Cancel right up until doors open.
           </motion.p>
         </div>
         <StageHero />
