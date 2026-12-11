@@ -1,10 +1,11 @@
 import { screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as auth from './api/auth';
 import { ApiError } from './api/client';
 import * as events from './api/events';
 import { getHealth } from './api/health';
 import { aSession } from './test/fixtures';
+import { FakeEventSource } from './test/fakeEventSource';
 import { renderApp } from './test/render';
 
 vi.mock('./api/auth');
@@ -55,5 +56,37 @@ describe('application shell', () => {
     renderApp('/');
 
     expect(await screen.findByText('API unavailable')).toBeInTheDocument();
+  });
+});
+
+describe('live seat stream (ADR-022)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('is not opened before the user signs in', async () => {
+    FakeEventSource.reset();
+    vi.stubGlobal('EventSource', FakeEventSource);
+    vi.mocked(auth.getCurrentSession).mockRejectedValue(
+      new ApiError(401, 'UNAUTHENTICATED', 'You need to log in to do that.'),
+    );
+    vi.mocked(getHealth).mockResolvedValue({ status: 'ok' });
+
+    renderApp('/login');
+    await screen.findByRole('heading', { name: /log in/i });
+
+    expect(FakeEventSource.instances).toHaveLength(0);
+  });
+
+  it('opens one stream for the signed-in app', async () => {
+    FakeEventSource.reset();
+    vi.stubGlobal('EventSource', FakeEventSource);
+    signedInShell();
+    vi.mocked(getHealth).mockResolvedValue({ status: 'ok' });
+
+    renderApp('/');
+    await screen.findByRole('heading', { level: 1, name: /upcoming events/i });
+
+    expect(FakeEventSource.instances).toHaveLength(1);
   });
 });

@@ -6,6 +6,7 @@ import type { VenueOption } from '../../api/types';
 import * as venues from '../../api/venues';
 import { signedIn } from '../../test/api-mocks';
 import { NOW, aSession, anAdmin, anEvent } from '../../test/fixtures';
+import { FakeEventSource } from '../../test/fakeEventSource';
 import { renderApp } from '../../test/render';
 
 vi.mock('../../api/auth');
@@ -517,5 +518,28 @@ describe('delete and add seats (FR-FE-11/12)', () => {
     await user.click(within(dialog).getByRole('button', { name: /^add seats$/i }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('above the limit');
+  });
+});
+
+describe('admin dashboard, live (FR-LIVE-02, ADR-022)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('updates seats left as customers book', async () => {
+    FakeEventSource.reset();
+    vi.stubGlobal('EventSource', FakeEventSource);
+    vi.mocked(events.listEvents).mockResolvedValue([rock()]);
+    renderApp('/admin');
+    await screen.findByRole('row', { name: /Rock Night/ });
+    const source = FakeEventSource.latest();
+    source.open();
+    source.emit('snapshot', [{ id: 'e-rock', seatsAvailable: rock().seatsAvailable }]);
+
+    source.emit('seats', { id: 'e-rock', seatsAvailable: 7, removed: false });
+
+    expect(
+      within(screen.getByRole('row', { name: /Rock Night/ })).getByText('7'),
+    ).toBeInTheDocument();
   });
 });

@@ -6,6 +6,7 @@ import { ApiError } from '../../api/client';
 import * as events from '../../api/events';
 import { signedIn } from '../../test/api-mocks';
 import { NOW, aSession, anEvent } from '../../test/fixtures';
+import { FakeEventSource } from '../../test/fakeEventSource';
 import { renderApp } from '../../test/render';
 
 vi.mock('../../api/auth');
@@ -235,5 +236,74 @@ describe('search and filters (FR-FE-04)', () => {
     await waitFor(() =>
       expect(screen.queryByRole('status', { name: /loading/i })).not.toBeInTheDocument(),
     );
+  });
+});
+
+describe('live seat counts (FR-LIVE-02, ADR-022)', () => {
+  beforeEach(() => {
+    FakeEventSource.reset();
+    vi.stubGlobal('EventSource', FakeEventSource);
+    vi.mocked(events.listEvents).mockResolvedValue([
+      anEvent({ id: 'e-rock', name: 'Rock Night', seatsAvailable: 120 }),
+    ]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function liveList() {
+    renderApp('/');
+    await screen.findByRole('article', { name: 'Rock Night' });
+    const source = FakeEventSource.latest();
+    source.open();
+    source.emit('snapshot', [{ id: 'e-rock', seatsAvailable: 120 }]);
+    return source;
+  }
+
+  it('says the counts are live, and updates a card the moment someone books', async () => {
+    const source = await liveList();
+
+    expect(source.url).toBe('/api/live/seats');
+    expect(screen.getByText('Live')).toBeInTheDocument();
+    source.emit('seats', { id: 'e-rock', seatsAvailable: 118, removed: false });
+
+    expect(card('Rock Night')).toHaveTextContent('118 seats left');
+    expect(card('Rock Night')).toHaveTextContent('2 just booked');
+  });
+
+  it('shows seats coming back (a cancellation or added seats)', async () => {
+    const source = await liveList();
+
+    source.emit('seats', { id: 'e-rock', seatsAvailable: 123, removed: false });
+
+    expect(card('Rock Night')).toHaveTextContent('123 seats left');
+    expect(card('Rock Night')).toHaveTextContent('3 just opened up');
+  });
+
+  it('turns a card sold out when the last seat goes', async () => {
+    const source = await liveList();
+
+    source.emit('seats', { id: 'e-rock', seatsAvailable: 0, removed: false });
+
+    expect(within(card('Rock Night')).getByRole('button', { name: 'Sold out' })).toBeDisabled();
+  });
+
+  it('drops the card when the event is removed', async () => {
+    const source = await liveList();
+
+    source.emit('seats', { id: 'e-rock', seatsAvailable: 120, removed: true });
+
+    expect(screen.queryByRole('article', { name: 'Rock Night' })).not.toBeInTheDocument();
+  });
+
+  it('says when it is reconnecting, and falls back to the loaded counts', async () => {
+    const source = await liveList();
+    source.emit('seats', { id: 'e-rock', seatsAvailable: 100, removed: false });
+
+    source.fail('retrying');
+
+    expect(screen.getByText('Reconnecting…')).toBeInTheDocument();
+    expect(card('Rock Night')).toHaveTextContent('120 seats left');
   });
 });

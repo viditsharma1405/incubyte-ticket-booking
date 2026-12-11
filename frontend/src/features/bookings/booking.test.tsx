@@ -5,6 +5,7 @@ import { ApiError } from '../../api/client';
 import * as events from '../../api/events';
 import { signedIn } from '../../test/api-mocks';
 import { NOW, aBooking, aSession, anAdmin, anEvent } from '../../test/fixtures';
+import { FakeEventSource } from '../../test/fakeEventSource';
 import { renderApp } from '../../test/render';
 
 vi.mock('../../api/auth');
@@ -252,5 +253,54 @@ describe('admins cannot book (AMB-18 revised)', () => {
       'href',
       '/admin/events/e-rock/edit',
     );
+  });
+});
+
+describe('event details page, live (FR-LIVE-02, ADR-022)', () => {
+  beforeEach(() => {
+    FakeEventSource.reset();
+    vi.stubGlobal('EventSource', FakeEventSource);
+    vi.mocked(events.getEvent).mockResolvedValue(rock());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function liveDetails() {
+    const { user } = renderApp('/events/e-rock');
+    await screen.findByRole('heading', { level: 1, name: 'Rock Night' });
+    const source = FakeEventSource.latest();
+    source.open();
+    source.emit('snapshot', [{ id: 'e-rock', seatsAvailable: 120 }]);
+    return { source, user };
+  }
+
+  it('closes booking the moment the last seat goes', async () => {
+    const { source } = await liveDetails();
+
+    source.emit('seats', { id: 'e-rock', seatsAvailable: 0, removed: false });
+
+    expect(screen.getByText(/every seat has been snapped up/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /sold out/i })).toBeDisabled();
+  });
+
+  it('explains when the event is removed while the page is open', async () => {
+    const { source } = await liveDetails();
+
+    source.emit('seats', { id: 'e-rock', seatsAvailable: 120, removed: true });
+
+    expect(screen.getByText(/this event has just been removed/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /book tickets/i })).not.toBeInTheDocument();
+  });
+
+  it('keeps the quantity within the seats left right now', async () => {
+    const { source, user } = await liveDetails();
+    await user.click(screen.getByRole('button', { name: /book tickets/i }));
+
+    source.emit('seats', { id: 'e-rock', seatsAvailable: 2, removed: false });
+
+    const dialog = screen.getByRole('dialog', { name: /book tickets/i });
+    expect(within(dialog).getByText(/2 available/)).toBeInTheDocument();
   });
 });
