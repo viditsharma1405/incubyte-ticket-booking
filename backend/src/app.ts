@@ -26,6 +26,13 @@ import {
   createBookingsRouter,
   createBookingsService,
 } from './modules/bookings/index.js';
+import {
+  createLiveRouter,
+  createLiveStreams,
+  createSeatHub,
+  type LiveStreams,
+  type SeatFeed,
+} from './modules/live/index.js';
 import { createUsersRepository } from './modules/users/index.js';
 import {
   createVenuesRepository,
@@ -46,6 +53,10 @@ export interface AppDependencies {
   config: Env;
   clock?: Clock | undefined;
   logger?: Logger;
+  /** Source of live seat changes; server.ts passes the PostgreSQL LISTEN feed (ADR-022). */
+  seatFeed?: SeatFeed | undefined;
+  /** Open live streams; server.ts keeps a handle to end them on shutdown. */
+  liveStreams?: LiveStreams;
 }
 
 /**
@@ -57,6 +68,11 @@ export function createApp({
   config,
   clock = systemClock,
   logger = createJsonLogger(),
+  seatFeed = createSeatHub(),
+  liveStreams = createLiveStreams({
+    max: config.LIVE_MAX_STREAMS,
+    maxPerUser: config.LIVE_MAX_STREAMS_PER_USER,
+  }),
 }: AppDependencies): Express {
   const users = createUsersRepository(db);
   const hasher = createPasswordHasher(config.BCRYPT_ROUNDS);
@@ -129,6 +145,18 @@ export function createApp({
       auth: authMiddleware,
       maxSeatsPerEvent: config.MAX_SEATS_PER_EVENT,
       presentEvent: toEventDto,
+    }),
+  );
+  app.use(
+    '/api/live',
+    createLiveRouter({
+      feed: seatFeed,
+      streams: liveStreams,
+      db,
+      clock,
+      auth: authMiddleware,
+      logger,
+      maxLifetimeMs: config.LIVE_STREAM_MAX_SECONDS * 1000,
     }),
   );
   app.use(

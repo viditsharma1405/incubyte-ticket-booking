@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { createApp } from './app.js';
+import { createLiveStreams, createPgSeatFeed } from './modules/live/index.js';
 import { ConfigError, parseEnv } from './config/env.js';
 import { createPrismaClient } from './shared/db/prisma.js';
 import { createJsonLogger } from './shared/logger.js';
@@ -29,7 +30,12 @@ const db = createPrismaClient(env.DATABASE_URL, {
   lockTimeoutMs: env.DB_LOCK_TIMEOUT_MS,
   statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS,
 });
-const app = createApp({ db, config: env, logger });
+const seatFeed = createPgSeatFeed({ connectionString: env.DATABASE_URL, logger });
+const liveStreams = createLiveStreams({
+  max: env.LIVE_MAX_STREAMS,
+  maxPerUser: env.LIVE_MAX_STREAMS_PER_USER,
+});
+const app = createApp({ db, config: env, logger, seatFeed, liveStreams });
 
 const server = app.listen(env.PORT, () => {
   logger.info(`API listening on port ${env.PORT} (${env.NODE_ENV})`);
@@ -49,8 +55,10 @@ function shutdown(signal: string): void {
   force.unref();
   server.close(() => {
     clearTimeout(force);
-    void db.$disconnect().finally(() => process.exit(0));
+    void Promise.allSettled([seatFeed.close(), db.$disconnect()]).finally(() => process.exit(0));
   });
+  // Live streams never go idle on their own: end them so the server can close (ADR-022).
+  liveStreams.closeAll();
   server.closeIdleConnections();
 }
 

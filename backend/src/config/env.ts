@@ -88,6 +88,10 @@ const envSchema = z
     DB_LOCK_TIMEOUT_MS: milliseconds(2_000),
     DB_STATEMENT_TIMEOUT_MS: milliseconds(10_000),
     TRUST_PROXY: trustProxy,
+    // Live seat streams (ADR-022): bounded, and re-authenticated by reconnecting.
+    LIVE_MAX_STREAMS: positiveInt(1_000),
+    LIVE_MAX_STREAMS_PER_USER: positiveInt(5),
+    LIVE_STREAM_MAX_SECONDS: positiveInt(900),
   })
   .superRefine((env, ctx) => {
     if (env.CSRF_SECRET === env.JWT_SECRET) {
