@@ -4,7 +4,7 @@ import * as bookings from '../../api/bookings';
 import { ApiError } from '../../api/client';
 import * as events from '../../api/events';
 import { signedIn } from '../../test/api-mocks';
-import { NOW, aBooking, aSession, anEvent } from '../../test/fixtures';
+import { NOW, aBooking, aSession, anAdmin, anEvent } from '../../test/fixtures';
 import { renderApp } from '../../test/render';
 
 vi.mock('../../api/auth');
@@ -179,5 +179,34 @@ describe('event details page', () => {
 
     expect(await screen.findByRole('heading', { name: /event not found/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /back to events/i })).toHaveAttribute('href', '/');
+  });
+});
+
+describe('admins cannot book (AMB-18 revised)', () => {
+  beforeEach(() => {
+    signedIn(aSession(anAdmin()));
+  });
+
+  it('shows admins event cards without a Book button', async () => {
+    vi.mocked(events.listEvents).mockResolvedValue([rock()]);
+
+    renderApp('/');
+
+    const card = await screen.findByRole('article', { name: 'Rock Night' });
+    expect(within(card).queryByRole('button', { name: /book/i })).not.toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: /details/i })).toBeInTheDocument();
+  });
+
+  it('explains on the details page that admin accounts cannot book, with an edit link', async () => {
+    vi.mocked(events.getEvent).mockResolvedValue(rock());
+
+    renderApp('/events/e-rock');
+
+    expect(await screen.findByText(/admin accounts can't book tickets/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /book tickets/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /edit event/i })).toHaveAttribute(
+      'href',
+      '/admin/events/e-rock/edit',
+    );
   });
 });

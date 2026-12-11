@@ -195,13 +195,24 @@ describe('navigation and logout', () => {
     expect(screen.getByText('Asha Rao')).toBeInTheDocument();
   });
 
-  it('shows admins the admin link', async () => {
+  it('shows admins the admin link but no My Bookings (admins cannot book)', async () => {
     signedIn(aSession(anAdmin()));
 
     renderApp('/');
 
     const nav = await screen.findByRole('navigation', { name: /main/i });
     expect(within(nav).getByRole('link', { name: /admin/i })).toHaveAttribute('href', '/admin');
+    expect(within(nav).queryByRole('link', { name: /my bookings/i })).not.toBeInTheDocument();
+  });
+
+  it('sends an admin who opens My Bookings to the admin dashboard', async () => {
+    signedIn(aSession(anAdmin()));
+
+    renderApp('/bookings');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /manage events/i }),
+    ).toBeInTheDocument();
   });
 
   it('logs out and returns to the login page', async () => {
