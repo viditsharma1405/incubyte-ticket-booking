@@ -95,13 +95,22 @@ describe('admin dashboard (FR-FE-09..12)', () => {
 });
 
 describe('create event (FR-FE-09)', () => {
+  it('does not ask for a code: the server assigns one (ADR-020)', async () => {
+    renderApp('/admin/events/new');
+
+    expect(await screen.findByLabelText(/^name/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^code/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText('The event code (e.g. EVT-000123) is assigned when you create the event.'),
+    ).toBeInTheDocument();
+  });
+
   it('validates the fields before calling the API', async () => {
     const { user } = renderApp('/admin/events/new');
 
     await user.click(await screen.findByRole('button', { name: /create event/i }));
 
     for (const message of [
-      'Enter a code of 2–30 letters, digits or hyphens.',
       'Enter a name.',
       'Choose a venue.',
       'Choose a date and time.',
@@ -127,8 +136,7 @@ describe('create event (FR-FE-09)', () => {
     vi.mocked(events.listEvents).mockResolvedValue([rock()]);
     const { user } = renderApp('/admin/events/new');
 
-    await user.type(await screen.findByLabelText(/^code/i), 'rock-2027');
-    await user.type(screen.getByLabelText(/^name/i), 'Rock Night');
+    await user.type(await screen.findByLabelText(/^name/i), 'Rock Night');
     await user.selectOptions(screen.getByLabelText(/category/i), 'concert');
     await user.type(screen.getByLabelText(/date and time/i), '2027-03-01T19:30');
     await user.click(venueBox());
@@ -138,7 +146,6 @@ describe('create event (FR-FE-09)', () => {
     await user.click(screen.getByRole('button', { name: /create event/i }));
 
     expect(events.createEvent).toHaveBeenCalledWith({
-      code: 'rock-2027',
       name: 'Rock Night',
       venueId: 'v-wankhede',
       category: 'concert',
@@ -149,10 +156,12 @@ describe('create event (FR-FE-09)', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: /manage events/i }),
     ).toBeInTheDocument();
-    expect(await screen.findByText('Rock Night was created.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Rock Night was created with code ROCK-2027.'),
+    ).toBeInTheDocument();
   });
 
-  it('shows a taken event code next to the code field', async () => {
+  it('shows a code clash as a form message (the code is not a form field)', async () => {
     vi.mocked(events.createEvent).mockRejectedValue(
       new ApiError(
         409,
@@ -162,8 +171,7 @@ describe('create event (FR-FE-09)', () => {
     );
     const { user } = renderApp('/admin/events/new');
 
-    await user.type(await screen.findByLabelText(/^code/i), 'ROCK-2027');
-    await user.type(screen.getByLabelText(/^name/i), 'Rock');
+    await user.type(await screen.findByLabelText(/^name/i), 'Rock');
     await user.click(venueBox());
     await user.click(await screen.findByRole('option', { name: /Eden Gardens/ }));
     await user.selectOptions(screen.getByLabelText(/category/i), 'concert');
@@ -172,12 +180,9 @@ describe('create event (FR-FE-09)', () => {
     await user.type(screen.getByLabelText(/^seats/i), '5');
     await user.click(screen.getByRole('button', { name: /create event/i }));
 
-    expect(
-      await screen.findByText(
-        'Event code ROCK-2027 is already used by an existing or removed event.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText(/^code/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Event code ROCK-2027 is already used by an existing or removed event.',
+    );
   });
 });
 
@@ -265,8 +270,7 @@ describe('venue picker (ADR-019)', () => {
     );
     const { user } = renderApp('/admin/events/new');
 
-    await user.type(await screen.findByLabelText(/^code/i), 'ROCK-2027');
-    await user.type(screen.getByLabelText(/^name/i), 'Rock');
+    await user.type(await screen.findByLabelText(/^name/i), 'Rock');
     await user.selectOptions(screen.getByLabelText(/category/i), 'concert');
     await user.type(screen.getByLabelText(/date and time/i), '2027-03-01T19:30');
     await user.click(venueBox());
@@ -304,8 +308,7 @@ describe('venue picker (ADR-019)', () => {
     vi.mocked(events.listEvents).mockResolvedValue([rock()]);
     const { user } = renderApp('/admin/events/new');
 
-    await user.type(await screen.findByLabelText(/^code/i), 'rock-2027');
-    await user.type(screen.getByLabelText(/^name/i), 'Rock Night');
+    await user.type(await screen.findByLabelText(/^name/i), 'Rock Night');
     await user.selectOptions(screen.getByLabelText(/category/i), 'concert');
     await user.type(screen.getByLabelText(/date and time/i), '2027-03-01T19:30');
     await user.type(screen.getByLabelText(/ticket price/i), '49.9');
@@ -323,7 +326,6 @@ describe('venue picker (ADR-019)', () => {
     await user.click(screen.getByRole('button', { name: /create event/i }));
 
     expect(events.createEvent).toHaveBeenCalledWith({
-      code: 'rock-2027',
       name: 'Rock Night',
       newVenue: { name: 'Sunset Lawn', city: 'Goa' },
       category: 'concert',
@@ -343,8 +345,7 @@ describe('venue picker (ADR-019)', () => {
     );
     const { user } = renderApp('/admin/events/new');
 
-    await user.type(await screen.findByLabelText(/^code/i), 'ROCK-2027');
-    await user.type(screen.getByLabelText(/^name/i), 'Rock');
+    await user.type(await screen.findByLabelText(/^name/i), 'Rock');
     await user.selectOptions(screen.getByLabelText(/category/i), 'concert');
     await user.type(screen.getByLabelText(/date and time/i), '2027-03-01T19:30');
     await user.click(venueBox());
@@ -382,6 +383,9 @@ describe('edit event (FR-FE-10)', () => {
     );
     expect(screen.getByLabelText(/date and time/i)).toHaveValue('2027-03-01T19:30');
     expect(screen.queryByLabelText(/^seats/i)).not.toBeInTheDocument();
+    // The code is shown but cannot be changed (ADR-020); it is never sent.
+    expect(screen.getByLabelText(/^code/i)).toHaveValue('ROCK-2027');
+    expect(screen.getByLabelText(/^code/i)).toHaveAttribute('readonly');
     await user.clear(price);
     await user.type(price, '55');
     await user.click(screen.getByRole('button', { name: /save changes/i }));
