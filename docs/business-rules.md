@@ -138,6 +138,23 @@ Registration always creates a regular user. Any role in the registration payload
 
 Emails are unique, case-insensitive; stored lowercased.
 
+## Venues (enhancement, approved 2026-12-11; ADR-019)
+
+### BR-19 One event per venue per calendar date (E)
+
+- A venue hosts at most one **active** (not deleted) event per calendar date, whatever the start time. The date is the date in **India (Asia/Kolkata, UTC+05:30)**, the same for every admin wherever their browser is.
+- Other venues may host events on the same date and time; the venue is free again from 00:00 IST the next date. Listed and admin-added venues follow the same rule.
+- Applies to create and to updates that change the venue or the start time; an update that keeps both never conflicts with itself. Deleted events free their date.
+- Failure: `409 VENUE_UNAVAILABLE`, e.g. `Wankhede Stadium, Mumbai already has an event on 2027-03-01.` Nothing is stored or changed.
+- Enforced: **DB** (partial unique index `events_venue_day_key`, atomic for concurrent requests); the admin form only helps by greying out booked venues.
+
+### BR-20 Venues are unique by name and city (E)
+
+- A venue has a name and a city, both stored trimmed with single spaces. Two venues may share a name in different cities; the same name and city (ignoring case) is one venue.
+- "Other – Add a new venue" with an existing name and city reuses that venue. The new venue is saved in the same transaction as its event, so a rejected event leaves no venue behind.
+- Inactive venues are not offered and cannot be chosen for an event; events already there keep them.
+- Enforced: **DB** (unique expression index `venues_name_city_key` on lower(name), lower(city); CHECK constraints for the stored form) + S.
+
 ---
 
 ## Invariants summary (must always be true in the database)
@@ -149,3 +166,5 @@ Emails are unique, case-insensitive; stored lowercased.
 5. `bookings.status ∈ {confirmed, cancelled}`; a booking moves from `confirmed` to `cancelled` at most once and never back.
 6. Every booking references an existing user and an existing event (events are never hard-deleted, so the reference always resolves).
 7. `users.email` is unique.
+8. At most one active event per venue per calendar date in India (BR-19).
+9. Venues are unique by (lower(name), lower(city)); every event references an existing venue (BR-20).

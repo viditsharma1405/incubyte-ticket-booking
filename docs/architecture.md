@@ -52,6 +52,7 @@ flowchart LR
 | **users**     | User persistence and lookup; admin seed script                                                                                                               | `users` table                                           | —          |
 | **events**    | Create, update, soft-delete, list upcoming, search                                                                                                           | `events` table, except `seats_available` after creation | —          |
 | **inventory** | Every change to `seats_available` (decrement on booking, increment on cancellation, add seats), event row locks, seat limits                                 | `events.seats_available`                                | —          |
+| **venues**    | Venue list and occupancy for the admin form; resolves an event's venue (existing or new) inside the event's transaction; India calendar date                 | `venues` table                                          |
 | **bookings**  | Book, my bookings, cancel; price snapshot; ownership; booking row locks                                                                                      | `bookings` table                                        | inventory  |
 | **shared**    | Config, Prisma client, transaction runner, clock, errors, HTTP helpers, money helpers                                                                        | —                                                       | —          |
 
@@ -59,7 +60,7 @@ flowchart LR
 
 1. A module writes only to data it owns. Bookings never runs `UPDATE events`; it calls inventory functions with the transaction client.
 2. Modules use each other only through each module's public `index.ts`. Deep imports into another module's repository are blocked with ESLint `no-restricted-imports`.
-3. Dependencies point one way: `bookings → inventory`, `auth → users`. No cycles; `events`, `inventory` and `users` depend only on `shared`.
+3. Dependencies point one way: `bookings → inventory`, `auth → users`, `events → venues`. No cycles; `venues`, `inventory` and `users` depend only on `shared`. (The venues module reads `events` rows only to compute occupancy, with the same expression as the unique index.)
 4. Cross-module work that must be atomic runs in one transaction opened by the calling service (bookings), which passes `tx` to inventory.
 
 **Why inventory is separate from events although seats live on the `events` row.** Seat counts change under concurrency (book, cancel, add seats); other event fields change rarely and only by admins. Putting every seat mutation and every event row lock in one small module means there is exactly one place to review for oversell bugs. `PUT /api/events/:id` cannot touch seats (AMB-12), so events and inventory never write the same column.
@@ -156,6 +157,8 @@ flowchart TB
 | 12  | `GET /api/health`                | shared    | Optional (approved)                               |
 | 13  | `GET /api/auth/me`               | auth      | Supporting, required by cookie sessions (ADR-007) |
 | 14  | `POST /api/auth/logout`          | auth      | Supporting, required by cookie sessions (ADR-007) |
+| 15  | `GET /api/events/:id`            | events    | Supporting (Phase 7), details page                |
+| 16  | `GET /api/venues`                | venues    | Enhancement (ADR-019), admin venue picker         |
 
 **The assessment specifies 11 endpoints (1–11).** `GET /api/health` is an optional 12th. Endpoints 13–14 exist only because the token is now an HttpOnly cookie: JavaScript can neither read it to learn who is logged in nor delete it to log out. `/api/events/search` is registered before `/api/events/:id` (EC-SRC-12).
 

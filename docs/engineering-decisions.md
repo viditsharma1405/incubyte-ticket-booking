@@ -204,3 +204,18 @@ Status: **all ADRs Accepted** — Phase 2 reviewed and approved by the developer
 **Decision.** Every response carries `X-Request-Id` (a well-formed incoming id of at most 64 letters, digits, `.`, `_`, `-` is kept, e.g. from a proxy; otherwise a UUID). Logs are one JSON object per line (`time`, `level`, `message`, `requestId`, error `name`/`code`/`message`/`stack`). Request bodies, cookies and headers are never logged. Error bodies are unchanged; the id travels only in the header. Shutdown closes idle connections at once and forces the rest after 10 s.
 **Alternatives.** A logging library such as pino (another dependency for little gain at this size); adding `requestId` to error bodies (changes the approved envelope).
 **Consequences.** Clients can quote `X-Request-Id` when reporting a 500; operators can search logs by it.
+
+## ADR-019 Venues and one event per venue per calendar date — Accepted (enhancement, 2026-12-11)
+
+**Context.** The developer asked for a venue list (20–30 Indian venues plus admin-added ones), a searchable venue picker that greys out venues already booked on the chosen date, and the rule "a venue hosts at most one event per calendar date" enforced by the backend, atomically, with soft-deleted events not counting.
+**Decision.**
+
+- **Data.** A `venues` table (name, city, active, predefined); `events.venue` text becomes `events.venue_id` (FK RESTRICT). Venues are unique by `(lower(name), lower(city))`, with names/cities stored trimmed with single spaces (CHECK), so "wankhede stadium" is "Wankhede Stadium".
+- **The rule in the database.** `UNIQUE (venue_id, (starts_at AT TIME ZONE 'Asia/Kolkata')::date) WHERE deleted_at IS NULL`. PostgreSQL decides concurrent creates and updates: the second insert waits for the first transaction and fails with 23505, mapped by index name to 409 `VENUE_UNAVAILABLE`. An event never conflicts with itself; deleted events free the date. `timezone(text, timestamptz)` is immutable, so the expression is indexable.
+- **Calendar date = India time** (developer decision, AMB-23): the same answer for every admin, wherever the browser is.
+- **API** (developer decision, AMB-24): requests send `venueId` or `newVenue {name, city}`; responses keep `venue` (name) and add `venueId` and `city`. A new venue is created in the **same transaction** as the event (`INSERT … ON CONFLICT DO NOTHING`, then select), so it is reused when it exists, concurrent adds give one row, and a rejected event leaves no venue behind.
+- **Picker.** `GET /api/venues?startsAt&excludeEventId` (admin) returns active venues with `occupied`, computed with the same SQL expression as the index. The UI disables booked venues; the server stays the authority.
+- **Module.** A new `venues` module; `events → venues`. The admin-booking decision (AMB-18 revision: admins cannot book) is unchanged.
+
+**Alternatives.** A stored `event_date` column set by the application (two sources of truth for the date; needs a CHECK to stay consistent); `SELECT … FOR UPDATE` on the venue row before inserting (works, but a check-then-insert that every write path must remember; the index cannot be forgotten); an exclusion constraint on time ranges (models overlap, not "one per date"); UTC dates (an evening event in India could land on the next date).
+**Consequences.** One migration with hand-written SQL (expression indexes, curated rows, data move that refuses clashing legacy data). Event writes now run in a transaction. A venue cannot be deleted while events reference it; retiring one means `is_active = false`, for which there is no endpoint yet (a database change).

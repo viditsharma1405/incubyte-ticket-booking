@@ -25,6 +25,7 @@ Entities considered and **rejected** (YAGNI):
 erDiagram
     USERS ||--o{ BOOKINGS : "makes"
     EVENTS ||--o{ BOOKINGS : "is booked in"
+    VENUES ||--o{ EVENTS : "hosts"
 
     USERS {
         uuid id PK
@@ -40,7 +41,7 @@ erDiagram
         uuid id PK
         varchar code UK "uppercase, reserved permanently, incl. deleted"
         varchar name
-        varchar venue
+        uuid venue_id FK "RESTRICT; one active event per venue per India date"
         event_category category "concert, conference, sports, theatre"
         timestamptz starts_at
         numeric ticket_price "10,2 between 0 and 99999999.99"
@@ -48,6 +49,15 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         timestamptz deleted_at "null means active"
+    }
+
+    VENUES {
+        uuid id PK
+        varchar name "trimmed, single spaces"
+        varchar city "trimmed, single spaces"
+        boolean is_active
+        boolean is_predefined "curated list"
+        timestamptz created_at
     }
 
     BOOKINGS {
@@ -103,7 +113,7 @@ Constraints:
 | id              | uuid           | no   | `gen_random_uuid()` | PK                                                  |
 | code            | varchar(30)    | no   |                     | normalised uppercase                                |
 | name            | varchar(150)   | no   |                     |                                                     |
-| venue           | varchar(150)   | no   |                     |                                                     |
+| venue_id        | uuid           | no   |                     | FK → venues (ADR-019; was `venue varchar(150)`)     |
 | category        | event_category | no   |                     |                                                     |
 | starts_at       | timestamptz    | no   |                     | UTC                                                 |
 | ticket_price    | numeric(10,2)  | no   |                     | max 99 999 999.99                                   |
@@ -117,7 +127,9 @@ Constraints:
 - `events_pkey` PRIMARY KEY (id)
 - `events_code_key` UNIQUE (code) — **full, not partial**: a deleted event's code stays reserved permanently; no new event can reuse it (ADR-006)
 - `events_code_format_chk` CHECK (code ~ '^[A-Z0-9-]{2,30}$')
-- `events_name_not_blank_chk`, `events_venue_not_blank_chk` CHECK (length(trim(x)) > 0)
+- `events_name_not_blank_chk` CHECK (length(trim(name)) > 0)
+- `events_venue_id_fkey` FOREIGN KEY (venue_id) → venues ON DELETE RESTRICT
+- `events_venue_day_key` UNIQUE (venue_id, (starts_at AT TIME ZONE 'Asia/Kolkata')::date) WHERE deleted_at IS NULL — one active event per venue per calendar date in India (ADR-019). Deleted events free the date. Concurrent inserts/updates are decided by the index: the second waits for the first and then fails with 23505. PostgreSQL checks `events_code_key` (older) first, so a taken code is reported before an occupied venue. Also serves the foreign key.
 - `events_ticket_price_chk` CHECK (ticket_price >= 0)
 - `events_seats_available_chk` CHECK (seats_available BETWEEN 0 AND 1000000000) — lower bound: oversell backstop; upper bound: hard ceiling for the configurable capacity limit (§6.4)
 
@@ -158,11 +170,30 @@ Indexes:
 - `bookings_user_id_booked_at_idx` ON (user_id, booked_at DESC) — my bookings, newest first.
 - `bookings_event_id_status_idx` ON (event_id, status) — FK lookups and the confirmed-tickets sum used by add-seats.
 
+### 3.4a `venues` (ADR-019)
+
+| Column        | Type         | Null | Default             | Notes                                                 |
+| ------------- | ------------ | ---- | ------------------- | ----------------------------------------------------- |
+| id            | uuid         | no   | `gen_random_uuid()` | PK                                                    |
+| name          | varchar(150) | no   |                     | stored trimmed with single spaces                     |
+| city          | varchar(80)  | no   |                     | stored trimmed with single spaces                     |
+| is_active     | boolean      | no   | true                | inactive venues are not offered and cannot be chosen  |
+| is_predefined | boolean      | no   | false               | true for the 30 listed venues loaded by the migration |
+| created_at    | timestamptz  | no   | `now()`             |                                                       |
+
+Constraints and indexes:
+
+- `venues_name_normalized_chk`, `venues_city_normalized_chk` CHECK (x <> '' AND x = regexp_replace(btrim(x), '\s+', ' ', 'g'))
+- `venues_name_city_key` UNIQUE (lower(name), lower(city)) — duplicates are decided by the database; `INSERT … ON CONFLICT DO NOTHING` makes concurrent "add venue" requests end with one row.
+
+Migration `20261211071133_venues`: creates the table, loads the curated list (stadiums, convention centres, auditoriums and concert grounds across India), turns each distinct existing free-text venue into an added venue with city "Unspecified", and first stops, before changing anything, if two active events would clash (AMB-26). `prisma migrate diff` reports no drift: Prisma leaves expression indexes alone.
+
 ### 3.5 Referential deletion behaviour
 
 | Relationship      | ON DELETE | Reason                                                                                                          |
 | ----------------- | --------- | --------------------------------------------------------------------------------------------------------------- |
 | bookings → users  | RESTRICT  | Booking history must never disappear. There is no user deletion feature.                                        |
+| events → venues   | RESTRICT  | A venue with events cannot be deleted; retire it with `is_active = false` instead.                              |
 | bookings → events | RESTRICT  | Events are only soft-deleted; RESTRICT makes an accidental hard delete fail instead of silently losing history. |
 
 ## 4. Constraints Prisma can't express
@@ -171,6 +202,7 @@ Added by editing the generated migration (`prisma migrate dev --create-only`, th
 
 - all `CHECK` constraints in §3
 - partial indexes (`WHERE deleted_at IS NULL`)
+- expression indexes (`venues_name_city_key`, `events_venue_day_key`) and the curated venue rows (ADR-019)
 
 Integration tests insert rows that violate each constraint directly through Prisma and assert that the database rejects them (NFR-11), so a forgotten constraint fails a test.
 

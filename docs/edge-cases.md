@@ -184,6 +184,28 @@ Every row is a candidate test. Rows marked ★ are mandatory tests because they 
 | EC-FE-14   | Booking of a removed event in My Bookings                       | "Event removed" label shown                                         |
 | EC-FE-15   | Not logged in, opens events page                                | Redirect to login (AMB-01)                                          |
 
+## 11. Venues (ADR-019)
+
+| ID        | Scenario                                                                 | Expected                                                               |
+| --------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| EC-VEN-01 | Second event at the same venue, same India date, other time              | 409 `VENUE_UNAVAILABLE`, nothing stored                                |
+| EC-VEN-02 | 23:59:59.999 IST vs 00:00 IST the next date                              | Same date → 409; next date → 201                                       |
+| EC-VEN-03 | Same date and time at another venue                                      | 201                                                                    |
+| EC-VEN-04 | The other event at the venue that date is deleted                        | 201 (deleted events do not occupy)                                     |
+| EC-VEN-05 | Code taken **and** venue occupied                                        | 409 `EVENT_CODE_TAKEN` (the code index is checked first)               |
+| EC-VEN-06 | 10 concurrent creates, same venue and date                               | Exactly one 201, nine 409 `VENUE_UNAVAILABLE`                          |
+| EC-VEN-07 | Update: move to an occupied venue or date                                | 409, event unchanged                                                   |
+| EC-VEN-08 | Update: same venue and date, or a new time on the same date              | 200 (never conflicts with itself)                                      |
+| EC-VEN-09 | Two concurrent updates moving two events to the same venue and date      | One 200, one 409                                                       |
+| EC-VEN-10 | `newVenue` equal to an existing venue ignoring case and spaces           | Reuses it; no new row                                                  |
+| EC-VEN-11 | `newVenue` with a taken event code                                       | 409 `EVENT_CODE_TAKEN`; the new venue is not kept                      |
+| EC-VEN-12 | 5 concurrent events adding the same new venue                            | All 201; one venue row                                                 |
+| EC-VEN-13 | No venue; both `venueId` and `newVenue`; non-UUID; old free-text `venue` | 400 `VALIDATION_ERROR` (field `venueId`)                               |
+| EC-VEN-14 | Unknown or inactive `venueId`; `newVenue` matching an inactive venue     | 400 (`venueId` / `newVenue`)                                           |
+| EC-VEN-15 | UI: venue booked on the chosen date                                      | Greyed out, "Booked on this date", not selectable by mouse or keyboard |
+| EC-VEN-16 | UI: date changed after choosing a venue that is booked on the new date   | Message at the venue; saving blocked                                   |
+| EC-VEN-17 | UI: another admin took the venue meanwhile                               | Server 409 shown at the venue; the list is refreshed                   |
+
 ## 10. Cross-cutting
 
 | ID      | Scenario                                                 | Expected                                                                                                                                             |

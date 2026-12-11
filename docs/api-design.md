@@ -5,7 +5,7 @@ Base path `/api`. JSON only. Timestamps in responses are ISO 8601 UTC (`2027-03-
 
 ## Endpoint inventory
 
-**The assessment specifies 11 endpoints.** One optional endpoint was approved, two supporting endpoints are required by the cookie-based session design (ADR-007), and one read endpoint was added in Phase 7 for the event details page (15 in total).
+**The assessment specifies 11 endpoints.** One optional endpoint was approved, two supporting endpoints are required by the cookie-based session design (ADR-007), and one read endpoint was added in Phase 7 for the event details page (15 in total), plus `GET /api/venues` for the venue enhancement (16; ADR-019).
 
 | #   | Method | Path                      | Auth    | Role             | Source                                                                                        |
 | --- | ------ | ------------------------- | ------- | ---------------- | --------------------------------------------------------------------------------------------- |
@@ -24,6 +24,7 @@ Base path `/api`. JSON only. Timestamps in responses are ISO 8601 UTC (`2027-03-
 | 13  | GET    | /api/auth/me              | session | any              | Supporting: the SPA can't read an HttpOnly cookie to learn who is logged in                   |
 | 14  | POST   | /api/auth/logout          | —       | —                | Supporting: only the server can clear an HttpOnly cookie                                      |
 | 15  | GET    | /api/events/:id           | session | any              | Supporting (Phase 7): the event details page must load one event for direct links and reloads |
+| 16  | GET    | /api/venues               | session | admin            | Enhancement (ADR-019): the admin form's venue picker, with booked dates                       |
 
 ---
 
@@ -66,6 +67,7 @@ Error:
 | 409  | `INSUFFICIENT_SEATS`        | tickets > seats available (includes sold out)                                                                                                                                          |
 | 409  | `EVENT_STARTED`             | Book, cancel, update or add seats when `startsAt <= now`                                                                                                                               |
 | 409  | `BOOKING_ALREADY_CANCELLED` | Second cancel                                                                                                                                                                          |
+| 409  | `VENUE_UNAVAILABLE`         | Create/update would put a second active event at a venue on the same India date (ADR-019)                                                                                              |
 | 409  | `SEAT_LIMIT_EXCEEDED`       | Add-seats would push capacity above `MAX_SEATS_PER_EVENT`                                                                                                                              |
 | 413  | `PAYLOAD_TOO_LARGE`         | Body > 10 kb                                                                                                                                                                           |
 | 429  | `RATE_LIMITED`              | Rate limit exceeded                                                                                                                                                                    |
@@ -147,7 +149,9 @@ Never includes `passwordHash`.
   "id": "uuid",
   "code": "ROCK-2027",
   "name": "Rock Night",
-  "venue": "City Arena",
+  "venueId": "uuid",
+  "venue": "Wankhede Stadium",
+  "city": "Mumbai",
   "category": "concert",
   "startsAt": "2027-03-01T14:00:00.000Z",
   "ticketPrice": "49.99",
@@ -157,7 +161,7 @@ Never includes `passwordHash`.
 }
 ```
 
-Deleted events are never returned by event endpoints.
+Deleted events are never returned by event endpoints. `venue` is the venue's name; with `city` it tells apart venues with the same name (ADR-019). A booking's `event` summary carries `venue` and `city` too.
 
 ### Booking
 
@@ -241,7 +245,7 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
   | Param      | Rule                      | Matching                                                  |
   | ---------- | ------------------------- | --------------------------------------------------------- |
   | `name`     | string 1–150              | case-insensitive substring; `%` and `_` matched literally |
-  | `venue`    | string 1–150              | case-insensitive substring                                |
+  | `venue`    | string 1–150              | case-insensitive substring of the venue's name            |
   | `category` | enum                      | exact                                                     |
   | `from`     | ISO date-time with offset | `startsAt >= from`                                        |
   | `to`       | ISO date-time with offset | `startsAt <= to`                                          |
@@ -255,9 +259,9 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 ### 3. `POST /api/events` — FR-EVT-02, FR-EVT-07
 
 - Role: admin. CSRF token required.
-- Body (all required): `code` (trimmed, uppercased, `^[A-Z0-9-]{2,30}$`), `name` (1–150), `venue` (1–150), `category` (enum), `startsAt` (> now), `ticketPrice` (money), `seatsAvailable` (integer 0 – `MAX_SEATS_PER_EVENT`).
+- Body (all required): `code` (trimmed, uppercased, `^[A-Z0-9-]{2,30}$`), `name` (1–150), the venue as **either** `venueId` (UUID of an active venue) **or** `newVenue: { name (1–150), city (1–80) }` (trimmed, inner spaces collapsed; reuses an existing venue with the same name and city ignoring case, otherwise saved in the same transaction), `category` (enum), `startsAt` (> now), `ticketPrice` (money), `seatsAvailable` (integer 0 – `MAX_SEATS_PER_EVENT`).
 - 201: `{ "data": Event }`.
-- Errors: 400, 401, 403, 409 `EVENT_CODE_TAKEN` (also when the code belongs to a deleted event: "Event code ROCK-2027 is already used by an existing or removed event.").
+- Errors: 400 (field `venueId` when neither or both venue fields are given, or the venue is unknown or inactive; `newVenue` when it matches an inactive venue), 401, 403, 409 `EVENT_CODE_TAKEN` (also when the code belongs to a deleted event: "Event code ROCK-2027 is already used by an existing or removed event."; reported first when the venue is also occupied), 409 `VENUE_UNAVAILABLE` ("Wankhede Stadium, Mumbai already has an event on 2027-03-01."; one active event per venue per India date, ADR-019).
 
 ### 15. `GET /api/events/:id` — event details page (Phase 7)
 
@@ -270,8 +274,8 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 ### 6. `PUT /api/events/:id` — FR-EVT-05, FR-EVT-07
 
 - Role: admin. CSRF token required.
-- Body: non-empty subset of `code`, `name`, `venue`, `category`, `startsAt`, `ticketPrice` (same rules as create). `seatsAvailable` is rejected with 400 pointing to add-seats (AMB-12).
-- Rules: not found/deleted → 404; started → 409 `EVENT_STARTED`; new `startsAt` must be > now; own code OK; any other event's code (including deleted) → 409. Existing bookings keep their prices.
+- Body: non-empty subset of `code`, `name`, `venueId` **or** `newVenue`, `category`, `startsAt`, `ticketPrice` (same rules as create). `seatsAvailable` is rejected with 400 pointing to add-seats (AMB-12).
+- Rules: not found/deleted → 404; started → 409 `EVENT_STARTED`; new `startsAt` must be > now; own code OK; any other event's code (including deleted) → 409. A new venue or start time must leave the venue free on that India date, other than this event itself → else 409 `VENUE_UNAVAILABLE`. Existing bookings keep their prices.
 - 200: `{ "data": Event }`.
 
 ### 7. `DELETE /api/events/:id` — FR-EVT-06
@@ -337,6 +341,15 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 
 ---
 
+## 7a. Venues (enhancement, ADR-019)
+
+### 16. `GET /api/venues` — FR-VEN-01, FR-VEN-04
+
+- Role: admin (403 for customers). A read: no CSRF token.
+- Query (optional): `startsAt` (ISO date-time with offset) and `excludeEventId` (UUID, the event being edited).
+- 200: `{ "data": [{ "id", "name", "city", "occupied" }] }` — every **active** venue, listed and added, ordered by city then name. `occupied` is true when another active event (not `excludeEventId`) is at the venue on the India date of `startsAt`; always false without `startsAt`. It uses the same expression as the unique index, so the form and the rule agree. The server still decides on create/update.
+- Errors: 400 (malformed or repeated `startsAt`, non-UUID `excludeEventId`), 401, 403.
+
 ## 8. Endpoint ↔ requirement map
 
 | Endpoint                                | Requirements              | Key edge cases                                          |
@@ -352,5 +365,7 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 | POST /api/events/:id/book               | FR-BKG-01, 05, 06, 07     | EC-BKG-01…21                                            |
 | GET /api/bookings/me                    | FR-BKG-03                 | EC-ME-01…07                                             |
 | POST /api/bookings/:id/cancel           | FR-BKG-04, 08             | EC-CAN-01…11                                            |
+| POST/PUT /api/events (venue rules)      | FR-VEN-02, 03, 05         | EC-VEN-01…14                                            |
+| GET /api/venues                         | FR-VEN-01, 04             | EC-VEN-15…17                                            |
 | GET /api/auth/me, POST /api/auth/logout | FR-AUTH-03 (supporting)   | session/CSRF tests                                      |
 | all protected                           | FR-AUTH-03, 04, NFR-05…09 | EC-MW-01…10 (cookie-based session and CSRF), EC-X-01…06 |
