@@ -10,6 +10,7 @@ function fakeResponse() {
     body: undefined as unknown,
     headersSent: false,
     headers: {} as Record<string, string>,
+    locals: { requestId: 'req-42' } as Record<string, unknown>,
   };
   return Object.assign(res, {
     set(name: string, value: string) {
@@ -56,7 +57,7 @@ describe('error handler', () => {
         message: 'The service is busy. Please try again in a moment.',
       },
     });
-    expect(logger.warn).toHaveBeenCalledWith('Database busy', busy);
+    expect(logger.warn).toHaveBeenCalledWith('Database busy', busy, { requestId: 'req-42' });
     expect(logger.error).not.toHaveBeenCalled();
   });
 
@@ -90,6 +91,9 @@ describe('error handler', () => {
     });
     expect(JSON.stringify(res.body)).not.toContain('secret');
     expect(logger.error).toHaveBeenCalledOnce();
+    expect(logger.error).toHaveBeenCalledWith('Unhandled error', expect.any(Error), {
+      requestId: 'req-42',
+    });
   });
 
   it('treats non-Error throwables as unexpected', () => {

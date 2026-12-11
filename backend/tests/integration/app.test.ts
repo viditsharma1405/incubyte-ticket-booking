@@ -75,6 +75,32 @@ describe('HTTP conventions', () => {
     expect(res.headers['x-powered-by']).toBeUndefined();
   });
 
+  describe('request correlation ids', () => {
+    it('gives every response a generated X-Request-Id', async () => {
+      const first = await request(app).get('/api/health');
+      const second = await request(app).get('/api/nowhere');
+
+      expect(first.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+      expect(second.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+      expect(first.headers['x-request-id']).not.toBe(second.headers['x-request-id']);
+    });
+
+    it('keeps a well-formed id sent by a proxy or client', async () => {
+      const res = await request(app).get('/api/health').set('X-Request-Id', 'edge-7f3a.42_x');
+
+      expect(res.headers['x-request-id']).toBe('edge-7f3a.42_x');
+    });
+
+    it.each([
+      ['too long', 'a'.repeat(65)],
+      ['with spaces or log-injection characters', 'abc def"}{'],
+    ])('replaces an id that is %s', async (_case, id) => {
+      const res = await request(app).get('/api/health').set('X-Request-Id', id);
+
+      expect(res.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+    });
+  });
+
   it('sends no CORS headers (same-origin deployment, ADR-014)', async () => {
     const res = await request(app).get('/api/health').set('Origin', 'https://evil.example');
 
