@@ -42,9 +42,12 @@ describe('PostgreSQL seat feed', () => {
     const event = await createEvent(prisma, { seatsAvailable: 10 });
     const resync = nextMessage((m) => m.type === 'resync');
 
+    // Only this test database's listener: pg_stat_activity covers every database on the server,
+    // and the dev or E2E API may be listening there too.
     await prisma.$executeRawUnsafe(
       `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
-       WHERE query = 'LISTEN event_seats' AND pid <> pg_backend_pid()`,
+       WHERE query = 'LISTEN event_seats' AND datname = current_database()
+         AND pid <> pg_backend_pid()`,
     );
 
     await expect(resync).resolves.toEqual({ type: 'resync' });
