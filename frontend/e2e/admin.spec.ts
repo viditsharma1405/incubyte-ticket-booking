@@ -32,7 +32,8 @@ test('an admin cannot book, and creates, edits, adds seats to and deletes an eve
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Admin' }).click();
   await page.getByRole('link', { name: 'New event' }).first().click(); // header action
 
-  await page.getByLabel('Code').fill(unique('SUM'));
+  // No code to type: the server assigns one (ADR-020).
+  await expect(page.getByLabel('Code')).toHaveCount(0);
   await page.getByLabel('Name').fill(name);
   await page.getByRole('combobox', { name: 'Venue' }).fill('eden');
   await page.getByRole('option', { name: 'Eden Gardens, Kolkata' }).click();
@@ -41,12 +42,16 @@ test('an admin cannot book, and creates, edits, adds seats to and deletes an eve
   await page.getByLabel('Ticket price').fill('40');
   await page.getByLabel('Seats available').fill('10');
   await page.getByRole('button', { name: 'Create event' }).click();
-  await expect(page.getByText(`${name} was created.`)).toBeVisible();
+  const created = page.getByText(new RegExp(`^${name} was created with code EVT-\\d{6,}\\.$`));
+  await expect(created).toBeVisible();
+  const code = /EVT-\d+/.exec((await created.textContent())!)![0];
 
   const row = page.getByRole('row', { name: new RegExp(name) });
   const href = await row.getByRole('link', { name: 'Edit' }).getAttribute('href');
   const eventId = href!.split('/')[3]!;
   await row.getByRole('link', { name: 'Edit' }).click();
+  await expect(page.getByLabel('Code')).toHaveValue(code);
+  await expect(page.getByLabel('Code')).toHaveAttribute('readonly', '');
   await page.getByLabel('Ticket price').fill('45');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText(`${name} was updated.`)).toBeVisible();

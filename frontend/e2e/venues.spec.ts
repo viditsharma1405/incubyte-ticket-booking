@@ -35,13 +35,14 @@ test('booked venues are greyed out, a new venue is saved for reuse, and the serv
   await page.getByRole('option', { name: 'Other – Add a new venue' }).click();
   await page.getByLabel('Venue name').fill(lawn);
   await page.getByLabel('City').fill('Udaipur');
-  await page.getByLabel('Code').fill(unique('GC'));
   await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByLabel('Category').selectOption('concert');
   await page.getByLabel('Ticket price').fill('20');
   await page.getByLabel('Seats available').fill('50');
   await page.getByRole('button', { name: 'Create event' }).click();
-  await expect(page.getByText(`${name} was created.`)).toBeVisible();
+  await expect(
+    page.getByText(new RegExp(`^${name} was created with code EVT-\\d{6,}\\.$`)),
+  ).toBeVisible();
   await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText(`${lawn}, Udaipur`);
 
   await page.goto('/admin/events/new');
