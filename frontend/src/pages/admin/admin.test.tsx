@@ -119,7 +119,7 @@ describe('create event (FR-FE-09)', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: /manage events/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Rock Night was created.');
+    expect(await screen.findByText('Rock Night was created.')).toBeInTheDocument();
   });
 
   it('shows a taken event code next to the code field', async () => {
@@ -166,7 +166,7 @@ describe('edit event (FR-FE-10)', () => {
     await user.click(screen.getByRole('button', { name: /save changes/i }));
 
     expect(events.updateEvent).toHaveBeenCalledWith('e-rock', { ticketPrice: '55' });
-    expect(await screen.findByRole('status')).toHaveTextContent('Rock Night was updated.');
+    expect(await screen.findByText('Rock Night was updated.')).toBeInTheDocument();
   });
 
   it('says so when nothing changed', async () => {

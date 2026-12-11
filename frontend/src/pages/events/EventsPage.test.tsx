@@ -1,3 +1,5 @@
+import type { TicketEvent } from '../../api/types';
+import { deferred } from '../../test/deferred';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
@@ -25,7 +27,7 @@ const card = (name: string) => screen.getByRole('article', { name });
 
 describe('event listing (FR-FE-03)', () => {
   it('shows a loading state, then every upcoming event with its key details', async () => {
-    vi.mocked(events.listEvents).mockResolvedValue([
+    const items = [
       anEvent({
         name: 'Rock Night',
         venue: 'City Arena',
@@ -35,11 +37,14 @@ describe('event listing (FR-FE-03)', () => {
         seatsAvailable: 120,
       }),
       anEvent({ name: 'Tech Summit', venue: 'Expo Hall', category: 'conference' }),
-    ]);
+    ];
+    const pending = deferred<TicketEvent[]>();
+    vi.mocked(events.listEvents).mockReturnValue(pending.promise);
 
     renderApp('/');
 
     expect(await screen.findByRole('status', { name: /loading events/i })).toBeInTheDocument();
+    pending.resolve(items);
     const rock = await screen.findByRole('article', { name: 'Rock Night' });
     expect(rock).toHaveTextContent('City Arena');
     expect(rock).toHaveTextContent(/concert/i);

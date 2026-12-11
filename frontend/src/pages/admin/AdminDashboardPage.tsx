@@ -1,5 +1,155 @@
+import { useState } from 'react';
+import { Link, useLocation } from 'react-router';
+import { listEvents } from '../../api/events';
+import type { TicketEvent } from '../../api/types';
+import { Alert } from '../../components/ui/Alert';
+import { Button, ButtonLink } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { LoadingState } from '../../components/ui/Spinner';
+import { AddSeatsDialog } from '../../features/admin/AddSeatsDialog';
+import { DeleteEventDialog } from '../../features/admin/DeleteEventDialog';
+import { CategoryBadge } from '../../features/events/CategoryBadge';
+import { formatEventDate } from '../../lib/dates';
+import { errorMessage } from '../../lib/errors';
+import { formatMoney } from '../../lib/money';
+import { useAsyncData } from '../../lib/useAsyncData';
+
+type Action = { kind: 'seats' | 'delete'; event: TicketEvent } | null;
 
 export function AdminDashboardPage() {
-  return <PageHeader title="Manage events" />;
+  const location = useLocation();
+  const { state, reload, setData } = useAsyncData(listEvents, []);
+  const [action, setAction] = useState<Action>(null);
+  const [notice, setNotice] = useState<string | null>(
+    (location.state as { notice?: string } | null)?.notice ?? null,
+  );
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="Admin"
+        title="Manage events"
+        description="Create, edit and remove events, and add seats when demand grows."
+        actions={<ButtonLink to="/admin/events/new">New event</ButtonLink>}
+      />
+      {notice && (
+        <div className="mb-6">
+          <Alert tone="success">{notice}</Alert>
+        </div>
+      )}
+      {state.status === 'loading' && <LoadingState label="Loading events…" />}
+      {state.status === 'error' && (
+        <Alert
+          action={
+            <Button variant="secondary" size="sm" onClick={reload}>
+              Try again
+            </Button>
+          }
+        >
+          {errorMessage(state.error)}
+        </Alert>
+      )}
+      {state.status === 'success' && state.data.length === 0 && (
+        <EmptyState
+          title="No upcoming events"
+          description="Create the first event to open bookings."
+          action={<ButtonLink to="/admin/events/new">New event</ButtonLink>}
+        />
+      )}
+      {state.status === 'success' && state.data.length > 0 && (
+        <div className="overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
+          <table className="min-w-full divide-y divide-slate-200 text-sm">
+            <thead className="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
+              <tr>
+                <th scope="col" className="px-4 py-3">
+                  Event
+                </th>
+                <th scope="col" className="px-4 py-3">
+                  Starts
+                </th>
+                <th scope="col" className="px-4 py-3 text-right">
+                  Price
+                </th>
+                <th scope="col" className="px-4 py-3 text-right">
+                  Seats left
+                </th>
+                <th scope="col" className="px-4 py-3 text-right">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {state.data.map((event) => (
+                <tr key={event.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3">
+                    <p className="font-semibold text-slate-900">{event.name}</p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-2 text-slate-500">
+                      <span className="font-mono text-xs">{event.code}</span>
+                      <CategoryBadge category={event.category} />
+                      <span>{event.venue}</span>
+                    </p>
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-slate-600">
+                    {formatEventDate(event.startsAt)}
+                  </td>
+                  <td className="px-4 py-3 text-right font-semibold">
+                    {formatMoney(event.ticketPrice)}
+                  </td>
+                  <td className="px-4 py-3 text-right tabular-nums">{event.seatsAvailable}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-1 whitespace-nowrap">
+                      <Link
+                        to={`/admin/events/${event.id}/edit`}
+                        className="rounded-lg px-2.5 py-1.5 font-semibold text-brand-700 hover:bg-brand-50"
+                      >
+                        Edit
+                      </Link>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setAction({ kind: 'seats', event })}
+                      >
+                        Add seats
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-rose-700 hover:bg-rose-50"
+                        onClick={() => setAction({ kind: 'delete', event })}
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {action?.kind === 'seats' && (
+        <AddSeatsDialog
+          event={action.event}
+          onClose={() => setAction(null)}
+          onAdded={(updated) => {
+            setData((list) => list.map((event) => (event.id === updated.id ? updated : event)));
+            setAction(null);
+            setNotice(`${updated.name} now has ${updated.seatsAvailable} seats available.`);
+          }}
+        />
+      )}
+      {action?.kind === 'delete' && (
+        <DeleteEventDialog
+          event={action.event}
+          onClose={() => setAction(null)}
+          onDeleted={(deleted) => {
+            setData((list) => list.filter((event) => event.id !== deleted.id));
+            setAction(null);
+            setNotice(`${deleted.name} was deleted.`);
+          }}
+        />
+      )}
+    </>
+  );
 }

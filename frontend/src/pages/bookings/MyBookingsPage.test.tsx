@@ -1,3 +1,5 @@
+import type { Booking } from '../../api/types';
+import { deferred } from '../../test/deferred';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as bookings from '../../api/bookings';
@@ -25,7 +27,7 @@ const item = (name: string) => screen.getByRole('article', { name });
 
 describe('My Bookings (FR-FE-07)', () => {
   it('lists the bookings with tickets, booking-time price, total and status', async () => {
-    vi.mocked(bookings.getMyBookings).mockResolvedValue([
+    const items = [
       aBooking(
         { id: 'b-1', tickets: 3, unitPrice: '19.99', totalPrice: '59.97' },
         { name: 'Rock Night' },
@@ -39,13 +41,16 @@ describe('My Bookings (FR-FE-07)', () => {
         },
         { id: 'e-2', name: 'Jazz Evening' },
       ),
-    ]);
+    ];
+    const pending = deferred<Booking[]>();
+    vi.mocked(bookings.getMyBookings).mockReturnValue(pending.promise);
 
     renderApp('/bookings');
 
     expect(
       await screen.findByRole('status', { name: /loading your bookings/i }),
     ).toBeInTheDocument();
+    pending.resolve(items);
     const rock = await screen.findByRole('article', { name: 'Rock Night' });
     expect(rock).toHaveTextContent('3 tickets');
     expect(rock).toHaveTextContent('₹19.99 per ticket');
