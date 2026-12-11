@@ -34,7 +34,8 @@ test('an admin cannot book, and creates, edits, adds seats to and deletes an eve
 
   await page.getByLabel('Code').fill(unique('SUM'));
   await page.getByLabel('Name').fill(name);
-  await page.getByLabel('Venue').fill('Expo Hall');
+  await page.getByRole('combobox', { name: 'Venue' }).fill('eden');
+  await page.getByRole('option', { name: 'Eden Gardens, Kolkata' }).click();
   await page.getByLabel('Category').selectOption('conference');
   await page.getByLabel('Date and time').fill(localInput(daysFromNow(30)));
   await page.getByLabel('Ticket price').fill('40');

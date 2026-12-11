@@ -13,12 +13,18 @@ const shots = fileURLToPath(new URL('../../docs/screenshots/', import.meta.url))
 test.describe.configure({ mode: 'serial' });
 let customer: { email: string; password: string };
 let rockId = '';
+const derbyStart = daysFromNow(5);
+const localInput = (date: Date) => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 
 test.beforeAll(async () => {
   const events = await createEvents([
     {
       name: 'Indie Rock Night',
-      venue: 'City Arena',
+      venue: 'Jio World Garden',
+      city: 'Mumbai',
       category: 'concert',
       ticketPrice: '49.90',
       seatsAvailable: 120,
@@ -26,7 +32,8 @@ test.beforeAll(async () => {
     },
     {
       name: 'Web Engineering Summit',
-      venue: 'Expo Hall',
+      venue: 'Bharat Mandapam',
+      city: 'New Delhi',
       category: 'conference',
       ticketPrice: '199.00',
       seatsAvailable: 300,
@@ -34,15 +41,17 @@ test.beforeAll(async () => {
     },
     {
       name: 'City Derby',
-      venue: 'Harbour Stadium',
+      venue: 'Wankhede Stadium',
+      city: 'Mumbai',
       category: 'sports',
       ticketPrice: '35.00',
       seatsAvailable: 8,
-      startsAt: daysFromNow(5),
+      startsAt: derbyStart,
     },
     {
       name: 'Hamlet Under the Stars',
-      venue: 'Riverside Amphitheatre',
+      venue: 'NCPA Jamshed Bhabha Theatre',
+      city: 'Mumbai',
       category: 'theatre',
       ticketPrice: '0.00',
       seatsAvailable: 60,
@@ -50,7 +59,8 @@ test.beforeAll(async () => {
     },
     {
       name: 'Jazz by the Bay',
-      venue: 'Seaside Pavilion',
+      venue: 'Royal Opera House',
+      city: 'Mumbai',
       category: 'concert',
       ticketPrice: '75.00',
       seatsAvailable: 2,
@@ -58,7 +68,8 @@ test.beforeAll(async () => {
     },
     {
       name: 'Classic Film Marathon',
-      venue: 'Old Town Cinema',
+      venue: 'Siri Fort Auditorium',
+      city: 'New Delhi',
       category: 'theatre',
       ticketPrice: '15.00',
       seatsAvailable: 40,
@@ -135,6 +146,13 @@ for (const width of WIDTHS) {
     await adminPage.goto('/admin/events/new');
     await expect(adminPage.getByRole('heading', { name: 'New event' })).toBeVisible();
     await capture(adminPage, 'admin-new-event', width);
+    // The venue picker on the derby's date: Wankhede Stadium is booked (ADR-019).
+    await adminPage.getByLabel('Date and time').fill(localInput(derbyStart));
+    await adminPage.getByRole('combobox', { name: 'Venue' }).fill('stadium');
+    const wankhede = adminPage.getByRole('option', { name: /Wankhede Stadium, Mumbai/ });
+    await expect(wankhede).toHaveAttribute('aria-disabled', 'true');
+    await wankhede.scrollIntoViewIfNeeded();
+    await capture(adminPage, 'admin-venue-picker', width);
     await adminContext.close();
   });
 }

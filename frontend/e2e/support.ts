@@ -46,7 +46,9 @@ export async function registerUser(name: string): Promise<{ email: string; passw
 
 export interface EventSeed {
   name: string;
+  /** A listed venue (or a new one) by name and city; by default a new venue per event. */
   venue?: string;
+  city?: string;
   category?: 'concert' | 'conference' | 'sports' | 'theatre';
   startsAt?: Date;
   ticketPrice?: string;
@@ -56,10 +58,11 @@ export interface EventSeed {
 export async function createEvents(seeds: EventSeed[]) {
   const { api, send } = await apiAs(admin().email, admin().password);
   const created: { id: string; name: string; code: string }[] = [];
-  for (const [index, seed] of seeds.entries()) {
+  for (const [index, { venue, city, ...seed }] of seeds.entries()) {
+    // newVenue reuses a listed venue with the same name and city (ADR-019).
     const response = await send('post', '/api/events', {
       code: unique('EV'),
-      venue: 'City Arena',
+      newVenue: { name: venue ?? `Hall ${unique('v')}`, city: city ?? 'Pune' },
       category: 'concert',
       ticketPrice: '25.00',
       seatsAvailable: 50,
