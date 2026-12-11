@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { EventCategory } from '../../generated/prisma/enums.js';
-import { requiredString, wholeNumber } from '../../shared/http/validation.js';
+import { isoDateTime, requiredString, wholeNumber } from '../../shared/http/validation.js';
 import { moneySchema } from '../../shared/money/money.js';
 import { newVenueSchema, venueIdSchema, type VenueChoice } from '../venues/index.js';
 
@@ -16,10 +16,8 @@ const category = z.enum(Object.values(EventCategory), {
   error: `must be one of ${Object.values(EventCategory).join(', ')}`,
 });
 
-/** ISO 8601 date-time with an explicit offset or Z (AMB-10); "after now" is checked by the service. */
-export const dateTime = z.iso
-  .datetime({ offset: true, error: 'must be an ISO 8601 date-time with a time zone' })
-  .transform((value) => new Date(value));
+// "after now" is checked by the service.
+const dateTime = isoDateTime;
 
 /** The venue of a new event: exactly one of venueId and newVenue (ADR-019). */
 const venueChoice = z

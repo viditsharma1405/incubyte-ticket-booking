@@ -42,3 +42,8 @@ export function wholeNumber(min: number, max: number) {
     .min(min, `must be at least ${min}`)
     .max(max, `must be at most ${max}`);
 }
+
+/** ISO 8601 date-time with an explicit offset or Z (AMB-10), as a Date. */
+export const isoDateTime = z.iso
+  .datetime({ offset: true, error: 'must be an ISO 8601 date-time with a time zone' })
+  .transform((value) => new Date(value));

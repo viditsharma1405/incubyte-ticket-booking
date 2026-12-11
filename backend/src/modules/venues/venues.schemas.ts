@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { requiredString } from '../../shared/http/validation.js';
+import { isoDateTime, requiredString } from '../../shared/http/validation.js';
 import { normaliseVenueText } from './venues.rules.js';
 
 const venueText = (max: number) =>
@@ -18,3 +18,10 @@ export const venueIdSchema = z.uuid({ error: 'must be a venue id (UUID)' });
 
 /** An event's venue: a listed or saved venue by id, or a new one. */
 export type VenueChoice = { venueId: string } | { newVenue: NewVenueInput };
+
+/** GET /api/venues: occupancy on the India date of startsAt, ignoring the event being edited. */
+export const listVenuesQuerySchema = z.object({
+  startsAt: isoDateTime.optional(),
+  excludeEventId: z.uuid({ error: 'must be an event id (UUID)' }).optional(),
+});
+export type ListVenuesQuery = z.output<typeof listVenuesQuerySchema>;
