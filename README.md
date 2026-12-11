@@ -4,9 +4,9 @@ A full-stack event ticket booking application built for the Incubyte TDD kata (`
 Users register, log in, browse and search upcoming events, book tickets and cancel their bookings;
 administrators manage events and seat inventory.
 
-> **Status:** the application is feature-complete: authentication (Phase 4), event management
-> and seat inventory (Phase 5), booking and cancellation (Phase 6) and the React frontend with
-> end-to-end tests (Phase 7). Hardening follows in Phase 8; the final test report in Phase 9.
+> **Status:** feature-complete and hardened (Phases 1–8). Every assessment requirement is
+> implemented and tested; see the [test report](#test-report) and the traceability matrix in
+> [`docs/requirements.md`](docs/requirements.md). Not deployed: it runs locally (instructions below).
 
 ## Screenshots
 
@@ -38,33 +38,72 @@ Every key page at 375, 768 and 1280 px is in [`docs/screenshots`](docs/screensho
 
 ## Tech stack
 
-| Layer    | Technology                                                        |
-| -------- | ----------------------------------------------------------------- |
-| Backend  | Node.js (≥ 22.12), TypeScript, Express 5, Zod, Prisma 7           |
-| Database | PostgreSQL 16 (Docker Compose, host port 5433)                    |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Router          |
-| Testing  | Vitest, Supertest, React Testing Library (Playwright added later) |
-| Quality  | ESLint, Prettier, strict TypeScript                               |
+| Layer    | Technology                                                                         |
+| -------- | ---------------------------------------------------------------------------------- |
+| Backend  | Node.js (≥ 22.12), TypeScript 6, Express 5, Zod 4, Prisma 7 (`@prisma/adapter-pg`) |
+| Database | PostgreSQL 16 (Docker Compose, host port 5433)                                     |
+| Auth     | bcrypt (bcryptjs), JWT (HS256) in an HttpOnly cookie, signed double-submit CSRF    |
+| Frontend | React 19, TypeScript, Vite 8, Tailwind CSS 4, React Router 8                       |
+| Testing  | Vitest, Supertest (real PostgreSQL), React Testing Library, Playwright             |
+| Quality  | ESLint (type-aware), Prettier, strict TypeScript, `npm audit`                      |
 
-Architecture and design decisions: `docs/architecture.md`, `docs/database-design.md`,
-`docs/api-design.md`, `docs/testing-strategy.md`, `docs/engineering-decisions.md`.
+## Architecture
+
+A **modular monolith**: one Express API with domain modules, and a React single-page application
+served from the same origin (the dev server and `vite preview` proxy `/api`; in production a
+reverse proxy does the same).
+
+```
+Browser (React SPA) ──same origin──▶ /api ──▶ Express
+                                            ├─ middleware: request id → helmet → rate limit → Origin check
+                                            │              → JSON (10 kb) → cookies → authenticate → CSRF → role
+                                            ├─ modules: auth · users · events · inventory · bookings
+                                            │    each: routes → service (business rules) → repository (Prisma)
+                                            └─ shared: config, errors, validation, db (pool, transactions), logger
+                                                          │
+                                                     PostgreSQL 16 (constraints are the last line of defence)
+```
+
+- **Module boundaries** are enforced by ESLint: modules import each other only through `index.ts`;
+  bookings depends on inventory; events and inventory depend only on shared code.
+- **Booking and cancellation** each run in one transaction that locks the event row
+  (`SELECT … FOR UPDATE`, always event before booking), re-checks the rules under the lock and uses
+  conditional updates; CHECK constraints catch anything that slips through (ADR-003).
+- **Dependency injection by factories** (`createApp({ db, config, clock, logger })`), an injectable
+  clock for time rules, and validated configuration that refuses to start when unsafe.
+
+Details: [`docs/architecture.md`](docs/architecture.md) (diagrams, transactions, security, frontend).
+
+## Database design
+
+| Table      | Key columns                                                                              | Notable constraints                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `users`    | id, name, email, password_hash, role (`user`/`admin`)                                    | unique lower-case email                                                                 |
+| `events`   | id, code, name, venue, category, starts_at, ticket_price, seats_available, deleted_at    | unique code (also after deletion); price ≥ 0; seats 0…1e9                               |
+| `bookings` | id, user_id, event_id, tickets, unit_price, total_price, status, booked_at, cancelled_at | FKs `RESTRICT`; tickets 1…1e6; total = unit × tickets; `cancelled_at` set iff cancelled |
+
+Money is `numeric` (never floating point) and the booking stores the price at booking time.
+Deleting an event is a soft delete, so bookings and history survive. 11 CHECK constraints, 2 partial
+indexes, one migration (`backend/prisma/migrations`). Details:
+[`docs/database-design.md`](docs/database-design.md).
 
 ## Repository layout
 
 ```
-backend/    Express API (modular monolith), Prisma schema and migrations, Docker Compose for PostgreSQL
-frontend/   React single-page application (Vite)
-docs/       Assignment, requirements, architecture and decision records
-prompts/    AI conversation history (see "My AI Usage")
-screenshots/ Application screenshots (added at the end)
+backend/            Express API, Prisma schema and migrations, Docker Compose for PostgreSQL, tests/
+frontend/           React SPA (src/), Playwright end-to-end tests (e2e/)
+docs/               Assignment, requirements + traceability, design documents, ADRs, screenshots/
+prompts/            Phase prompts and the AI session histories (see "My AI Usage")
+scripts/            export-claude-session.mjs (copies a session transcript with redactions)
+package.json        Markdown formatting for README.md and docs/ (npm run format:docs:check)
 ```
 
-## Prerequisites
+## Getting started
+
+### Prerequisites
 
 - Node.js 22.12 or newer, npm
 - Docker (for the local PostgreSQL container), or your own PostgreSQL ≥ 14
-
-## Local setup
 
 ### 1. Backend and database
 
@@ -99,7 +138,7 @@ but their codes stay reserved. An event's capacity (available seats plus confirm
 exceed `MAX_SEATS_PER_EVENT` (default 1 000 000). The contracts are in
 [docs/api-design.md](docs/api-design.md) §4–5.
 
-**Bookings.** Any logged-in user (admins included) books with `POST /api/events/:id/book`
+**Bookings.** Customers (role `user`; admin accounts get 403) book with `POST /api/events/:id/book`
 (`{ "tickets": n }`), sees their bookings with `GET /api/bookings/me` (bookings of removed events
 stay listed with `event.removed: true`) and cancels their own booking before the event starts with
 `POST /api/bookings/:id/cancel`. Booking and cancellation each run in one transaction that locks
@@ -141,6 +180,152 @@ at the start of each run, and an administrator seeded with a password generated 
 3100 and 4173 must be free, the database container must be running, and the backend integration
 tests must not run at the same time (they share the test database).
 
+## Configuration
+
+All settings are environment variables in `backend/.env` (template: `backend/.env.example`). They
+are validated at startup; an invalid value stops the API and names the variable, never its value.
+
+| Variable                                         | Default                | Purpose                                                                |
+| ------------------------------------------------ | ---------------------- | ---------------------------------------------------------------------- |
+| `NODE_ENV`, `PORT`                               | `development`, `3000`  | Mode and port                                                          |
+| `DATABASE_URL` / `TEST_DATABASE_URL`             | required               | PostgreSQL connections (the test database name must end in `_test`)    |
+| `JWT_SECRET`, `CSRF_SECRET`                      | required               | ≥ 32 characters each, different from each other                        |
+| `APP_ORIGIN`                                     | required               | The exact browser origin of the frontend (Origin check, ADR-014)       |
+| `COOKIE_SECURE`                                  | `true`                 | `false` only for local http; refused in production                     |
+| `BCRYPT_ROUNDS`                                  | `12`                   | Password hashing cost (4–15)                                           |
+| `AUTH_RATE_LIMIT_MAX`, `API_RATE_LIMIT_MAX`      | `10`/min, `300`/15 min | Per-IP limits for credentials and for the whole API                    |
+| `TRUST_PROXY`                                    | empty (trust nobody)   | Hop count or addresses of your reverse proxies (ADR-017)               |
+| `MAX_SEATS_PER_EVENT`, `MAX_TICKETS_PER_BOOKING` | `1000000`, `100000`    | Defensive limits below the database ceilings (ADR-015)                 |
+| `DB_POOL_MAX`, `DB_POOL_TIMEOUT_MS`              | `10`, `5000`           | Pool size and the longest wait for a connection (ADR-016)              |
+| `DB_LOCK_TIMEOUT_MS`, `DB_STATEMENT_TIMEOUT_MS`  | `2000`, `10000`        | Longest lock wait and statement; then 503 with `Retry-After` (ADR-016) |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`    | — (seed script only)   | The administrator created by `npm run seed:admin`                      |
+
+Frontend: `API_PROXY_TARGET` (dev/preview proxy target) and `VITE_CURRENCY` (default `INR`) in
+`frontend/.env.example`.
+
+## API
+
+All responses use one envelope: `{ "data": … }` or `{ "error": { "code", "message", "details?" } }`.
+Every response carries `X-Request-Id`. Authenticated POST/PUT/DELETE need the `X-CSRF-Token`
+header (the value of the `tb_csrf` cookie).
+
+| Method | Path                        | Who      | Purpose                                                  |
+| ------ | --------------------------- | -------- | -------------------------------------------------------- |
+| POST   | `/api/auth/register`        | public   | Create a customer account (never an admin)               |
+| POST   | `/api/auth/login`           | public   | Log in; sets the session and CSRF cookies                |
+| GET    | `/api/auth/me`              | session  | Current user (re-issues the CSRF cookie if needed)       |
+| POST   | `/api/auth/logout`          | —        | Clears both cookies                                      |
+| GET    | `/api/events`               | session  | Upcoming events                                          |
+| GET    | `/api/events/search`        | session  | Filter by name, venue, category, date range, price range |
+| GET    | `/api/events/:id`           | session  | One event (details page)                                 |
+| POST   | `/api/events`               | admin    | Create an event                                          |
+| PUT    | `/api/events/:id`           | admin    | Update an event (any subset of fields; not seats)        |
+| DELETE | `/api/events/:id`           | admin    | Soft-delete an event (bookings stay valid)               |
+| POST   | `/api/events/:id/add-seats` | admin    | Add seats: `{ "seats": n }`                              |
+| POST   | `/api/events/:id/book`      | customer | Book: `{ "tickets": n }`                                 |
+| GET    | `/api/bookings/me`          | session  | The caller's bookings, newest first                      |
+| POST   | `/api/bookings/:id/cancel`  | owner    | Cancel before the event starts                           |
+| GET    | `/api/health`               | public   | Database connectivity check                              |
+
+Error codes include `VALIDATION_ERROR` (400, with field details), `UNAUTHENTICATED` (401),
+`CSRF_REJECTED`/`FORBIDDEN`/`NOT_BOOKING_OWNER` (403), `EVENT_NOT_FOUND` (404),
+`INSUFFICIENT_SEATS`/`EVENT_STARTED`/`BOOKING_ALREADY_CANCELLED` (409), `RATE_LIMITED` (429) and
+`SERVICE_UNAVAILABLE` (503). Full contracts, shapes, check order and every error code:
+[`docs/api-design.md`](docs/api-design.md); authentication flow and curl examples:
+[`docs/authentication.md`](docs/authentication.md).
+
+## Test report
+
+Actual results of the final verification run (2026-12-11): a fresh clone, `npm ci` in every
+package, and a new PostgreSQL database built only from the migrations.
+
+| Suite                                        | Result                              | Coverage (lines / branches) |
+| -------------------------------------------- | ----------------------------------- | --------------------------- |
+| Backend unit (Vitest)                        | 173 passed                          | —                           |
+| Backend integration (Supertest + PostgreSQL) | 436 passed (27 files)               | —                           |
+| Backend total                                | **609 passed, 0 failed** (38 files) | **99.36 % / 97.29 %**       |
+| Frontend unit and component (RTL)            | **115 passed, 0 failed** (11 files) | **98.68 % / 94.27 %**       |
+| End-to-end (Playwright, Chromium)            | **13 passed, 0 failed**             | —                           |
+
+Also passing in both packages: `tsc` type checks, ESLint, Prettier, production builds and
+`npm audit` (0 vulnerabilities, including `--omit=dev`); `npm run format:docs:check` for the
+Markdown; `prisma migrate diff` reports no drift between migrations and schema. No test is skipped.
+
+What the tests cover, beyond the happy paths:
+
+- **Concurrency on real PostgreSQL:** parallel bookings for the last seats never oversell; parallel
+  cancels return seats exactly once. To check the tests can fail, the safeguards were weakened
+  temporarily (not committed; recorded in commits `3b064c9` and `4021e49`): removing one lock alone
+  still left the data correct because the conditional update caught the race (defence in depth,
+  ADR-003); removing the lock and the condition made tests fail.
+- **Rollback:** failures injected mid-transaction leave no booking and no seat change; a busy
+  database (held row lock, exhausted pool) answers 503 and changes nothing (ADR-016).
+- **Security:** every protected route × missing/expired/forged/deleted-user sessions; CSRF missing,
+  forged and other-session tokens (API and real browser); foreign Origin; role escalation at
+  registration; ownership; rate limits; spoofed `X-Forwarded-For`.
+- **End to end:** customer journey (register → search → book → My Bookings → cancel → seats
+  restored), admin journey (create → edit → add seats → delete → customer sees "Event removed"),
+  and responsive checks at 375, 768 and 1280 px.
+
+Re-run: `cd backend && npm run test:coverage`, `cd frontend && npm run test:coverage`, then
+`cd frontend && npm run test:e2e` (not at the same time as the backend integration tests).
+
+## Running in production (not deployed)
+
+The project has not been deployed. A production setup would be:
+
+1. `cd backend && npm ci && npm run build && npm run db:migrate:deploy && npm run seed:admin:prod`,
+   then `NODE_ENV=production npm start` with real secrets, `COOKIE_SECURE=true` and `APP_ORIGIN` set
+   to the public https origin.
+2. `cd frontend && npm ci && npm run build`, and serve `frontend/dist` from the **same origin** as the
+   API: a reverse proxy (e.g. nginx) serves the static files and forwards `/api` to the API process.
+   Set `TRUST_PROXY` to that proxy (for example `1` or its address).
+3. Terminate TLS at the proxy. Logs are JSON lines on stderr; `GET /api/health` suits a load-balancer
+   check; the process shuts down gracefully on `SIGTERM`.
+
+## Engineering decisions
+
+The decision records are in [`docs/engineering-decisions.md`](docs/engineering-decisions.md)
+(ADR-001…018) and the assumptions in [`docs/assumptions.md`](docs/assumptions.md). The most
+important:
+
+- **Row locks plus conditional updates plus CHECK constraints** for inventory (ADR-003), rather than
+  optimistic retries: simple to reason about and proven by concurrency tests.
+- **Price snapshot** on each booking, money as `numeric` (ADR-005).
+- **Soft delete** keeps bookings and history; bookings of deleted events stay cancellable before the
+  start time (ADR-006).
+- **JWT in an HttpOnly cookie** (no tokens in JavaScript) with **signed double-submit CSRF** and an
+  Origin check, same-origin deployment, no CORS (ADR-007, ADR-014).
+- **Admins cannot book** (revised assumption AMB-18); **cancellation is whole-booking**, as the
+  assessment specifies.
+- **Bounded database waits** answering 503 (ADR-016), **trusted proxies only** (ADR-017), **request
+  ids and JSON logs** (ADR-018).
+
+## Security
+
+Passwords hashed with bcrypt (constant-time comparison, same answer for unknown email and wrong
+password); public registration can never create an admin; JWT algorithm pinned and the user reloaded
+on every request (deleted users and changed roles take effect at once); CSRF and Origin checks; Zod
+validation of every input; parameterised SQL only; helmet security headers; no CORS; rate limits;
+no stack traces or internal details in responses; secrets only in environment variables, validated
+at startup; no secrets in the repository or logs.
+
+## Limitations and future improvements
+
+Accepted limitations (documented in the issue tracker, `docs/engineering-context.md`):
+
+- **Logout does not revoke a copied token:** a JWT copied before logout stays valid until it expires
+  (at most 1 hour). HttpOnly cookies stop scripts from reading it (ADR-007).
+- **Rate limits are in memory, per process:** with several instances each keeps its own counters.
+  A shared store (e.g. Redis) would be needed for a multi-instance deployment.
+- **No pagination** on list and search (AMB-20).
+- **Single currency** per deployment (`VITE_CURRENCY`); prices are stored without a currency code.
+
+Possible future improvements: ticket categories with their own prices and seats (ISS-14), partial
+cancellation (deliberately not built: the assessment defines whole-booking cancellation), pagination,
+live seat updates over WebSockets, email confirmations, a shared rate-limit store for horizontal
+scaling, and a deployment pipeline.
+
 ## Scripts
 
 | Backend (`cd backend`)                                        |                                                                                     |
@@ -166,12 +351,48 @@ tests must not run at the same time (they share the test database).
 
 ## My AI Usage
 
-This project is built with **Claude Code** (Anthropic) as an AI pair programmer, working in reviewed
-phases. For each phase I give written instructions (`prompts/phase-prompts/`); Claude Code proposes
-the requirements, design or code, runs the tests and reports the results, and I review and approve
-or correct the work before it is committed. Every AI-assisted commit carries the trailer
-`Co-authored-by: Claude Code <AI@users.noreply.github.com>`. The complete, unedited AI session
-exports are stored in `prompts/sessions/`.
+**Tools.** I used **Claude Code** (Anthropic) as an AI pair programmer for this project, in the
+terminal on my machine. No other AI tool contributed to the code or documents.
 
-A full account of how AI was used and my reflection on its impact will be added when the project is
-complete.
+**How I worked with it.** I split the work into nine phases and wrote an instruction prompt for each
+(`prompts/phase-prompts/`: requirements, architecture, foundation, authentication, events, booking,
+frontend, hardening, submission) plus standing rules in `CLAUDE.md` (strict TDD, security rules, no
+fabricated results, honest commit history). For each phase Claude Code read the documents and code,
+proposed the design or wrote tests and code, ran the checks, and reported. I reviewed every phase
+report and approved it before the next phase started.
+
+**What the AI assisted with.** Requirements analysis and the traceability matrix; architecture,
+database and API design and the ADRs; the backend and frontend code; unit, integration, concurrency,
+component and end-to-end tests; debugging; documentation including this README.
+
+**Decisions I made.** Claude Code proposed options with trade-offs and I decided, for example: soft
+delete with reserved codes (AMB-07), no pagination (AMB-20), adding `GET /api/events/:id` only once a
+page needed it, keeping cancellation whole-booking, recording ticket categories as a future
+enhancement, revising AMB-18 so admins cannot book, and the resolution plan for every open issue
+(including deferring pool handling and proxy trust to hardening).
+
+**How the generated work was reviewed and tested.**
+
+- **Test first:** every feature was a failing-test commit followed by an implementation commit, so
+  the history shows that the tests came first; tests that passed immediately are labelled as such
+  in their commit messages.
+- **Real dependencies:** integration tests run against PostgreSQL, not mocks; end-to-end tests drive
+  a real browser against the compiled API.
+- **Checking that the safety tests can fail:** the concurrency safeguards were weakened temporarily
+  and the results recorded in the commit messages (`3b064c9`, `4021e49`).
+- **Mistakes were corrected openly:** for example a commit that went in with a failing test
+  (`27029bc`, fixed in `a326480`) and a commit with a missing file (`7a2de8e`, completed in
+  `0444156`) were fixed in new commits, without rewriting history. Playwright caught a real layout
+  bug at 375 px that the component tests could not.
+- **Results:** no result in this repository is estimated; every number in the test report comes from
+  an actual run.
+
+**Impact.** The AI made it practical to work at a depth that would otherwise take much longer:
+thorough edge-case lists, concurrency and rollback tests, and complete documentation. It also needed
+active supervision: I had to keep decisions explicit, check that reported results matched real runs,
+and reject changes that went beyond the assessment.
+
+**Transparency.** Every AI-assisted commit ends with
+`Co-authored-by: Claude Code <AI@users.noreply.github.com>`. The complete session history is stored
+in `prompts/sessions/`, exported with `scripts/export-claude-session.mjs`, unchanged except that my
+email address and local username are redacted.
