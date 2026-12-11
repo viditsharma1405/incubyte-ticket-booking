@@ -6,7 +6,7 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Current Status
 
-- Current phase: **Phase 8 — Production hardening and final submission: complete, awaiting the developer's final review** (not pushed)
+- Current phase: **Phase 8 enhancement — venues and one event per venue per date (ADR-019): complete, awaiting the developer's review** (not pushed). Phase 8 hardening itself is also still awaiting final review.
 - Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11); Phase 5 (approved 2026-12-11); Phase 6 (approved 2026-12-11); Phase 7 (approved 2026-12-11)
 - Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`
 - Next: developer's final review; then (with approval) export the session into `prompts/sessions/`, add a GitHub remote and push
@@ -36,7 +36,7 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Endpoints
 
-All 15 implemented: health, auth (register, login, me, logout), events (`GET /api/events`, `GET /api/events/search`, `GET /api/events/:id`, `POST /api/events`, `PUT /api/events/:id`, `DELETE /api/events/:id`), inventory (`POST /api/events/:id/add-seats`), bookings (`POST /api/events/:id/book`, `GET /api/bookings/me`, `POST /api/bookings/:id/cancel`).
+All 16 implemented (16th: `GET /api/venues`, ADR-019): health, auth (register, login, me, logout), events (`GET /api/events`, `GET /api/events/search`, `GET /api/events/:id`, `POST /api/events`, `PUT /api/events/:id`, `DELETE /api/events/:id`), inventory (`POST /api/events/:id/add-seats`), bookings (`POST /api/events/:id/book`, `GET /api/bookings/me`, `POST /api/bookings/:id/cancel`).
 11 from the assessment + optional `GET /api/health` + 2 supporting auth endpoints (`/api/auth/me`, `/api/auth/logout`) + `GET /api/events/:id` (Phase 7, needed by the details page; any role; started events included; deleted/unknown/malformed → 404) = 15.
 
 ## Technology Stack (installed in Phase 3; exact versions pinned in package.json)
@@ -135,6 +135,14 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Manual smoke: compiled server `/api/health` 200; invalid DATABASE_URL → exit 1 without echoing values; backend + Vite together → `/api/health` 200 through the proxy.
 - TDD cycles run (RED confirmed before GREEN): env config; HTTP foundation; schema constraints (backend); API client; app shell (frontend). Each red/green commit was re-verified in a clean worktree of that commit.
 
+## Venue enhancement (developer request, 2026-12-11; ADR-019)
+
+- Decisions (developer): calendar date in **India (Asia/Kolkata)**; requests `venueId` or `newVenue {name, city}` (same transaction); responses `venue` (name) + `venueId` + `city`; **admins still cannot book** (the brief said otherwise; conflict raised and the committed AMB-18 revision kept).
+- DB (migration `20261211071133_venues`): `venues` (name, city, is_active, is_predefined; 30 listed Indian venues; unique `(lower(name), lower(city))`; normalised-text CHECKs); `events.venue` → `events.venue_id` FK RESTRICT; `events_venue_day_key` UNIQUE (venue_id, (starts_at AT TIME ZONE 'Asia/Kolkata')::date) WHERE deleted_at IS NULL. Legacy free-text venues → added venues with city "Unspecified"; the migration refuses, before any change, if two active events would clash.
+- Backend: `venues` module (`resolveForEvent`, `GET /api/venues?startsAt&excludeEventId`, admin only); events create/update in one transaction; P2002 mapped by index name (`violatedUniqueIndex`): code → `EVENT_CODE_TAKEN` (checked first), venue day → 409 `VENUE_UNAVAILABLE`.
+- Frontend: `VenuePicker` (combobox; booked venues greyed out, not selectable; "Other – Add a new venue"); "Venue, City" everywhere.
+- Commits: `9325237` red, `33fb81a`; `1b52f02` red, `34b5576`; `e967d2c` red, `ca9d84f`; `a14e192` E2E + screenshots; then the docs commits.
+
 ## Implemented in Phase 8 (hardening, 2026-12-11)
 
 - ISS-05: `createPrismaClient(url, {poolMax, poolTimeoutMs, lockTimeoutMs, statementTimeoutMs})`; `isDatabaseBusy` (P2028, 55P03, 57014, pool timeout) → 503 (ADR-016).
@@ -144,6 +152,13 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Verified: compiled server with `NODE_ENV=production` (headers, logs, SIGTERM ~50 ms); missing secrets, `COOKIE_SECURE=false` and `TRUST_PROXY=true` each exit 1 naming only the variable; clean clone + `npm ci` everywhere; a fresh database from migrations only (no drift; 11 CHECK, 2 FK RESTRICT, 2 partial indexes); data survives a database container restart.
 - Security review: bcrypt (12 rounds), HS256 pinned, user reloaded per request, registration cannot set a role, CSRF + Origin, Zod on all input, no raw SQL from input, helmet, no CORS, rate limits, generic 500/503 bodies, secrets only from env; transcript checked: no `.env` secret appears in it.
 - README finalised; requirements matrix reviewed (all Done except PRC-09/10 pending, PRC-12 N/A).
+
+## Tests (actual results, 2026-12-11, after the venue enhancement, clean clone of `a14e192` + fresh migrated database)
+
+- Backend: 675 passed (unit 183, integration 492; 41 files); coverage 99.43 % lines / 97.71 % branches.
+- Frontend: 125 passed (11 files); coverage 98.85 % lines / 94.33 % branches.
+- Playwright: 14 passed. Typecheck, lint, Prettier, builds pass in both packages; Markdown check passes; no migration drift.
+- `npm audit` (and `--omit=dev`): 0 vulnerabilities in backend, frontend and root.
 
 ## Tests (actual results, 2026-12-11, end of Phase 8, clean clone + fresh migrated database)
 
@@ -176,7 +191,9 @@ Statuses: **Open** = to be done in the named phase; **Deferred** = consciously p
 
 ### Open
 
-None. (ISS-01…04 were closed in Phase 7; see Closed.)
+| ID     | Issue                                                                                                                                                                                                                                                             | Next step                                                                                                                                                                                                                                                                                                                  |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ISS-16 | The **development** database (not the test database) has two active events at "Wankhede Stadium" on 2026-12-20 (India date), so the venue migration refuses to run there, by design. Until it runs, the running dev API answers 500 (`P2022`) for event requests. | Developer decides which event moves or goes. The API already runs the new code, so the change is SQL on the dev database (e.g. soft-delete one: `UPDATE events SET deleted_at = now() WHERE code = '…'`, or change its `starts_at`), then `npm run db:migrate:deploy`. Test databases and fresh databases migrate cleanly. |
 
 ### Deferred
 
@@ -190,6 +207,8 @@ None. (ISS-05…07 were closed in Phase 8; see Closed.)
 | ISS-09 | Rate-limit counters (`express-rate-limit` memory store) are per process and reset on restart. **With several instances, each keeps its own counters, so the effective limit multiplies by the instance count.** | Correct for the single-instance assessment deployment. A multi-instance deployment would need a shared store (e.g. Redis), which is out of scope.                                                                            |
 | ISS-10 | No pagination or client-chosen sorting on list/search.                                                                                                                                                          | AMB-20, confirmed by the developer in Phase 5.                                                                                                                                                                               |
 | ISS-14 | No ticket categories (e.g. Silver/Gold with their own price and seats). **Future enhancement**, developer decision 2026-12-11.                                                                                  | Outside the assignment (one price and one seat count per event). Would need a ticket-type table, per-type seats and locking, and changes to booking, add-seats, search and the UI; to be planned as its own phase if wanted. |
+| ISS-17 | No endpoint or UI to rename, deactivate or merge venues (`is_active` exists; changing it is a database operation).                                                                                              | Not requested; the brief asked for listing, choosing and adding venues.                                                                                                                                                      |
+| ISS-18 | Venue duplicates are detected ignoring case and spacing only, not spelling variants ("MA Chidambaram" vs "M. A. Chidambaram").                                                                                  | Exact normalised matching is predictable and enforced by a unique index; fuzzy matching needs human review.                                                                                                                  |
 | ISS-15 | One currency per deployment (`VITE_CURRENCY`, default INR); prices are stored without a currency code.                                                                                                          | Sufficient for the assignment; multi-currency would need a currency column and conversion rules.                                                                                                                             |
 
 ### Closed
@@ -231,8 +250,8 @@ Phase 4 ends with `docs: document authentication and record Phase 4 status` (see
 
 Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; current session `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl`. After the session ends: `node scripts/export-claude-session.mjs <session>.jsonl prompts/sessions --redact "<email>=<redacted-email>" --redact "<username>=<user>"` (trial run passed). Only Claude Code was used; no ChatGPT history exists for this project (developer, 2026-12-11).
 
-## Next Recommended Task
+## Next Recommended Task (updated after the venue enhancement)
 
-1. Developer's final review of Phase 8 (nothing pushed).
+1. Developer's review of the venue enhancement and of Phase 8 (nothing pushed); resolve ISS-16 in the dev database.
 2. After the session ends: export it into `prompts/sessions/` with the script above, inspect, commit.
 3. With approval: add the GitHub remote and push (or create a bundle and run `git bundle verify`).
