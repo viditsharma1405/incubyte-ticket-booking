@@ -4,7 +4,7 @@ import { admin, apiAs, createEvents, daysFromNow, logIn, registerUser } from './
 
 /**
  * Responsive verification at phone, tablet and desktop widths: no page may scroll sideways,
- * and each key page is captured for the README (docs/screenshots).
+ * and each key page is captured for the README (docs/screenshots) when UPDATE_SCREENSHOTS=1.
  */
 const WIDTHS = [375, 768, 1280] as const;
 const shots = fileURLToPath(new URL('../../docs/screenshots/', import.meta.url));
@@ -88,7 +88,10 @@ async function capture(page: Page, name: string, width: number, fullPage = true)
   await page.evaluate(() => document.fonts.ready);
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scrollWidth, `${name} scrolls sideways at ${width}px`).toBeLessThanOrEqual(width);
-  await page.screenshot({ path: `${shots}${name}-${width}.png`, fullPage });
+  // Every run checks the layout; images are rewritten only on request (they differ per run).
+  if (process.env['UPDATE_SCREENSHOTS'] === '1') {
+    await page.screenshot({ path: `${shots}${name}-${width}.png`, fullPage });
+  }
 }
 
 for (const width of WIDTHS) {
