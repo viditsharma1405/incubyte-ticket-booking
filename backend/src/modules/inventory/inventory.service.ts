@@ -1,4 +1,4 @@
-import type { Event } from '../../generated/prisma/client.js';
+import type { EventWithVenue } from './inventory.repository.js';
 import type { Clock } from '../../shared/clock/clock.js';
 import type { Database } from '../../shared/db/prisma.js';
 import { inTransaction } from '../../shared/db/transaction.js';
@@ -6,7 +6,7 @@ import type { InventoryRepository } from './inventory.repository.js';
 import { assertCanAddSeats } from './inventory.rules.js';
 
 export interface InventoryService {
-  addSeats(eventId: string, seats: number): Promise<Event>;
+  addSeats(eventId: string, seats: number): Promise<EventWithVenue>;
 }
 
 export function createInventoryService({

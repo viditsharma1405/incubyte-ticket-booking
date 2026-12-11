@@ -5,6 +5,19 @@ export function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 }
 
+/**
+ * The unique index a P2002 violated (e.g. events_code_key), as reported by the pg driver
+ * adapter; undefined for other errors.
+ */
+export function violatedUniqueIndex(error: unknown): string | undefined {
+  if (!isUniqueViolation(error)) return undefined;
+  const meta = (error as Prisma.PrismaClientKnownRequestError).meta;
+  const cause = (meta?.['driverAdapterError'] as { cause?: { constraint?: { index?: unknown } } })
+    ?.cause;
+  const index = cause?.constraint?.index;
+  return typeof index === 'string' ? index : undefined;
+}
+
 /** True when an update/delete found no row matching its where clause (Prisma P2025). */
 export function isRecordNotFound(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025';

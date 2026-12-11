@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import type { Event } from '../../generated/prisma/client.js';
+import type { EventWithVenue } from './inventory.repository.js';
 import { eventNotFound } from '../../shared/errors/event-errors.js';
 import { parseId } from '../../shared/http/ids.js';
 import { parseInput, wholeNumber } from '../../shared/http/validation.js';
@@ -17,7 +17,7 @@ export function createInventoryRouter({
   auth: AuthMiddleware;
   maxSeatsPerEvent: number;
   /** Event -> response DTO, injected so inventory does not depend on the events module. */
-  presentEvent: (event: Event) => unknown;
+  presentEvent: (event: EventWithVenue) => unknown;
 }): Router {
   const router = Router();
   const { authenticate, requireCsrf, requireRole } = auth;

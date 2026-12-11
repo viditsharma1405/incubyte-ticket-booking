@@ -27,6 +27,7 @@ import {
   createBookingsService,
 } from './modules/bookings/index.js';
 import { createUsersRepository } from './modules/users/index.js';
+import { createVenuesRepository, createVenuesService } from './modules/venues/index.js';
 import { systemClock, type Clock } from './shared/clock/clock.js';
 import type { Database } from './shared/db/prisma.js';
 import { createHealthRouter } from './shared/health/health.routes.js';
@@ -60,7 +61,13 @@ export function createApp({
   const auth = createAuthService({ users, hasher, sessions, csrf });
   const authMiddleware = createAuthMiddleware({ sessions, csrf, users });
   const { authenticate } = authMiddleware;
-  const events = createEventsService({ events: createEventsRepository(db), clock });
+  const venues = createVenuesService({ venues: createVenuesRepository() });
+  const events = createEventsService({
+    db,
+    events: createEventsRepository(db),
+    venues,
+    clock,
+  });
   const inventoryRepository = createInventoryRepository();
   const inventory = createInventoryService({
     db,

@@ -1,8 +1,11 @@
 import type { Clock } from '../../shared/clock/clock.js';
-import { isRecordNotFound, isUniqueViolation } from '../../shared/db/errors.js';
+import { isRecordNotFound, violatedUniqueIndex } from '../../shared/db/errors.js';
+import type { Database } from '../../shared/db/prisma.js';
+import { inTransaction } from '../../shared/db/transaction.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import { eventNotFound, eventStarted } from '../../shared/errors/event-errors.js';
 import { fieldError } from '../../shared/http/validation.js';
+import { venueDateOf, type VenueRecord, type VenuesService } from '../venues/index.js';
 import type { EventRecord, EventsRepository } from './events.repository.js';
 import type { CreateEventInput, SearchEventsQuery, UpdateEventInput } from './events.schemas.js';
 
@@ -24,22 +27,44 @@ function codeTaken(code: string): AppError {
   );
 }
 
+function venueUnavailable(venue: Pick<VenueRecord, 'name' | 'city'>, startsAt: Date): AppError {
+  return new AppError(
+    409,
+    'VENUE_UNAVAILABLE',
+    `${venue.name}, ${venue.city} already has an event on ${venueDateOf(startsAt)}.`,
+  );
+}
+
 export function createEventsService({
+  db,
   events,
+  venues,
   clock,
 }: {
+  db: Database;
   events: EventsRepository;
+  venues: VenuesService;
   clock: Clock;
 }): EventsService {
   return {
-    async create(input) {
+    async create({ venue: choice, ...fields }) {
       // Events must start in the future (AMB-09); "now" is the application clock (ADR-012).
-      if (input.startsAt <= clock.now()) throw fieldError('startsAt', 'must be in the future');
+      if (fields.startsAt <= clock.now()) throw fieldError('startsAt', 'must be in the future');
+      let venue: VenueRecord | undefined;
       try {
-        return await events.create(input);
+        // One transaction: a new venue is kept only if the event is stored (ADR-019).
+        return await inTransaction(db, async (tx) => {
+          venue = await venues.resolveForEvent(tx, choice);
+          return events.create(tx, { ...fields, venueId: venue.id });
+        });
       } catch (error) {
-        // The full unique index also covers deleted events and concurrent creates.
-        if (isUniqueViolation(error)) throw codeTaken(input.code);
+        // Unique indexes decide, also for concurrent requests and deleted events' codes.
+        // PostgreSQL checks the code index first, so a taken code is reported first.
+        const index = violatedUniqueIndex(error);
+        if (index === 'events_code_key') throw codeTaken(fields.code);
+        if (index === 'events_venue_day_key' && venue) {
+          throw venueUnavailable(venue, fields.startsAt);
+        }
         throw error;
       }
     },
@@ -56,16 +81,31 @@ export function createEventsService({
       return event;
     },
 
-    async update(id, changes) {
+    async update(id, { venue: choice, ...changes }) {
       const now = clock.now();
       if (changes.startsAt && changes.startsAt <= now) {
         throw fieldError('startsAt', 'must be in the future');
       }
+      let venue: VenueRecord | undefined;
       try {
         // Deleted/started are checked by the UPDATE itself, so no check-then-act race.
-        return await events.updateIfEditable(id, changes, now);
+        return await inTransaction(db, async (tx) => {
+          if (choice) venue = await venues.resolveForEvent(tx, choice);
+          return events.updateIfEditable(
+            tx,
+            id,
+            venue ? { ...changes, venueId: venue.id } : changes,
+            now,
+          );
+        });
       } catch (error) {
-        if (isUniqueViolation(error)) throw codeTaken(changes.code ?? '');
+        const index = violatedUniqueIndex(error);
+        if (index === 'events_code_key') throw codeTaken(changes.code ?? '');
+        if (index === 'events_venue_day_key') {
+          // The conflict concerns the event's resulting venue and date.
+          const current = await events.findById(id);
+          throw venueUnavailable(venue ?? current!.venue, changes.startsAt ?? current!.startsAt);
+        }
         if (!isRecordNotFound(error)) throw error;
         const current = await events.findById(id);
         if (!current || current.deletedAt) throw eventNotFound();

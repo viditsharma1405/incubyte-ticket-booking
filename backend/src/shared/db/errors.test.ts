@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Prisma } from '../../generated/prisma/client.js';
-import { isDatabaseBusy } from './errors.js';
+import { isDatabaseBusy, violatedUniqueIndex } from './errors.js';
 
 const known = (code: string, meta?: Record<string, unknown>) =>
   new Prisma.PrismaClientKnownRequestError('failed', { code, clientVersion: 'test', meta });
@@ -30,5 +30,31 @@ describe('isDatabaseBusy (ISS-05)', () => {
     ['a non-error value', 'timeout exceeded when trying to connect'],
   ])('does not treat %s as busy', (_case, error) => {
     expect(isDatabaseBusy(error)).toBe(false);
+  });
+});
+
+describe('violatedUniqueIndex', () => {
+  /** How the pg driver adapter reports a unique violation (observed with Prisma 7.10.1). */
+  const uniqueViolation = (index: unknown) =>
+    known('P2002', {
+      driverAdapterError: {
+        name: 'DriverAdapterError',
+        cause: { kind: 'UniqueConstraintViolation', constraint: { index } },
+      },
+    });
+
+  it('names the index', () => {
+    expect(violatedUniqueIndex(uniqueViolation('events_venue_day_key'))).toBe(
+      'events_venue_day_key',
+    );
+  });
+
+  it.each([
+    ['a unique violation without an index name', uniqueViolation(undefined)],
+    ['a unique violation without driver details', known('P2002')],
+    ['another Prisma error', known('P2025')],
+    ['a plain error', new Error('boom')],
+  ])('is undefined for %s', (_case, error) => {
+    expect(violatedUniqueIndex(error)).toBeUndefined();
   });
 });

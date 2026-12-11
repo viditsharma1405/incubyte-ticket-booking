@@ -11,7 +11,7 @@ const withEvent = {
       id: true,
       code: true,
       name: true,
-      venue: true,
+      venue: { select: { name: true, city: true } },
       category: true,
       startsAt: true,
       deletedAt: true,

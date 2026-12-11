@@ -1,4 +1,4 @@
-import { Prisma, type Event } from '../../generated/prisma/client.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import type { Transaction } from '../../shared/db/transaction.js';
 import type { LockedEvent } from './inventory.rules.js';
 
@@ -11,12 +11,15 @@ export interface EventLock extends LockedEvent {
   ticketPrice: Prisma.Decimal;
 }
 
+/** The event as the add-seats response presents it (with its venue). */
+export type EventWithVenue = Prisma.EventGetPayload<{ include: { venue: true } }>;
+
 export interface InventoryRepository {
   /** SELECT ... FOR UPDATE: concurrent writers of this event wait until we commit. */
   lockEvent(tx: Transaction, eventId: string): Promise<EventLock | null>;
   confirmedTickets(tx: Transaction, eventId: string): Promise<number>;
   /** Atomic increment in SQL (seats = seats + n), no read-modify-write in application code. */
-  addSeats(tx: Transaction, eventId: string, seats: number): Promise<Event>;
+  addSeats(tx: Transaction, eventId: string, seats: number): Promise<EventWithVenue>;
   /**
    * Booking: seats = seats - n only WHERE the event is not deleted and has >= n seats. Returns
    * false if no row matched. A safeguard behind the checks made under the lock (ADR-003).
@@ -62,7 +65,11 @@ export function createInventoryRepository(): InventoryRepository {
     },
 
     addSeats: (tx, eventId, seats) =>
-      tx.event.update({ where: { id: eventId }, data: { seatsAvailable: { increment: seats } } }),
+      tx.event.update({
+        where: { id: eventId },
+        data: { seatsAvailable: { increment: seats } },
+        include: { venue: true },
+      }),
 
     async takeSeats(tx, eventId, seats) {
       const { count } = await tx.event.updateMany({

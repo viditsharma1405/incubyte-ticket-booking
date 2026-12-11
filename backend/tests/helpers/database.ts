@@ -16,9 +16,14 @@ export const silentLogger = {
 
 type Prisma = ReturnType<typeof createTestPrisma>;
 
-/** Empties every table between tests. */
+/**
+ * Empties every table between tests. The curated venue list (loaded by the migration, ADR-019)
+ * stays, reactivated; venues added by tests are removed.
+ */
 export async function resetDatabase(prisma: Prisma): Promise<void> {
   await prisma.$executeRawUnsafe('TRUNCATE TABLE bookings, events, users RESTART IDENTITY CASCADE');
+  await prisma.$executeRawUnsafe('DELETE FROM venues WHERE NOT is_predefined');
+  await prisma.$executeRawUnsafe('UPDATE venues SET is_active = true WHERE NOT is_active');
 }
 
 /**

@@ -19,7 +19,10 @@ export async function createEvent(
   overrides: Partial<{
     code: string;
     name: string;
+    /** Name of a new venue just for this event (in its own city, so dates never clash). */
     venue: string;
+    /** An existing venue instead. */
+    venueId: string;
     category: EventCategory;
     startsAt: Date;
     ticketPrice: string;
@@ -28,16 +31,20 @@ export async function createEvent(
   }> = {},
 ) {
   counter += 1;
+  const { venue = 'City Arena', venueId, ...fields } = overrides;
+  const venueRow = venueId
+    ? { id: venueId }
+    : await db.venue.create({ data: { name: venue, city: `Testpur ${counter}` } });
   return db.event.create({
     data: {
       code: `EVT-${counter}`,
       name: `Event ${counter}`,
-      venue: 'City Arena',
+      venueId: venueRow.id,
       category: 'concert',
       startsAt: inFuture(30 * DAY),
       ticketPrice: '25.00',
       seatsAvailable: 100,
-      ...overrides,
+      ...fields,
     },
   });
 }

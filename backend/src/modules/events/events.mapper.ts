@@ -6,7 +6,10 @@ export interface EventDto {
   id: string;
   code: string;
   name: string;
+  venueId: string;
+  /** The venue's name; with `city` it tells apart venues with the same name (ADR-019). */
   venue: string;
+  city: string;
   category: EventCategory;
   startsAt: string;
   ticketPrice: string;
@@ -21,7 +24,9 @@ export function toEventDto(event: EventRecord): EventDto {
     id: event.id,
     code: event.code,
     name: event.name,
-    venue: event.venue,
+    venueId: event.venueId,
+    venue: event.venue.name,
+    city: event.venue.city,
     category: event.category,
     startsAt: event.startsAt.toISOString(),
     ticketPrice: formatMoney(event.ticketPrice),

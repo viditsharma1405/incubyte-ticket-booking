@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { EventCategory } from '../../generated/prisma/enums.js';
 import { requiredString, wholeNumber } from '../../shared/http/validation.js';
 import { moneySchema } from '../../shared/money/money.js';
+import { newVenueSchema, venueIdSchema, type VenueChoice } from '../venues/index.js';
 
 const text = (max: number) =>
   requiredString().trim().min(1, 'must not be blank').max(max, `must be at most ${max} characters`);
@@ -20,16 +21,41 @@ export const dateTime = z.iso
   .datetime({ offset: true, error: 'must be an ISO 8601 date-time with a time zone' })
   .transform((value) => new Date(value));
 
+/** The venue of a new event: exactly one of venueId and newVenue (ADR-019). */
+const venueChoice = z
+  .object({ venueId: venueIdSchema.optional(), newVenue: newVenueSchema.optional() })
+  .superRefine((input, ctx) => {
+    if (input.venueId === undefined && input.newVenue === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['venueId'],
+        message: 'is required (or give newVenue)',
+      });
+    }
+    if (input.venueId !== undefined && input.newVenue !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['venueId'],
+        message: 'give either venueId or newVenue',
+      });
+    }
+  })
+  .transform(({ venueId, newVenue }): VenueChoice =>
+    venueId !== undefined ? { venueId } : { newVenue: newVenue! },
+  );
+
 export function createEventSchema(maxSeatsPerEvent: number) {
-  return z.object({
-    code,
-    name: text(150),
-    venue: text(150),
-    category,
-    startsAt: dateTime,
-    ticketPrice: moneySchema,
-    seatsAvailable: wholeNumber(0, maxSeatsPerEvent),
-  });
+  // An intersection, so a missing venue is reported together with every other invalid field.
+  return z
+    .object({
+      code,
+      name: text(150),
+      category,
+      startsAt: dateTime,
+      ticketPrice: moneySchema,
+      seatsAvailable: wholeNumber(0, maxSeatsPerEvent),
+    })
+    .and(venueChoice.transform((venue) => ({ venue })));
 }
 
 export type CreateEventInput = z.output<ReturnType<typeof createEventSchema>>;
@@ -37,7 +63,8 @@ export type CreateEventInput = z.output<ReturnType<typeof createEventSchema>>;
 const editableFields = {
   code,
   name: text(150),
-  venue: text(150),
+  venueId: venueIdSchema,
+  newVenue: newVenueSchema,
   category,
   startsAt: dateTime,
   ticketPrice: moneySchema,
@@ -56,6 +83,13 @@ export const updateEventSchema = z
       });
       return; // the seats message is the useful one; don't also say "no fields"
     }
+    if (input.venueId !== undefined && input.newVenue !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['venueId'],
+        message: 'give either venueId or newVenue',
+      });
+    }
     if (
       Object.keys(editableFields).every((key) => input[key as keyof typeof input] === undefined)
     ) {
@@ -66,7 +100,11 @@ export const updateEventSchema = z
       });
     }
   })
-  .transform(({ seatsAvailable: _ignored, ...changes }) => changes);
+  .transform(({ seatsAvailable: _ignored, venueId, newVenue, ...changes }) => ({
+    ...changes,
+    ...(venueId !== undefined ? { venue: { venueId } as VenueChoice } : {}),
+    ...(newVenue !== undefined ? { venue: { newVenue } as VenueChoice } : {}),
+  }));
 
 export type UpdateEventInput = z.output<typeof updateEventSchema>;
 

@@ -49,12 +49,29 @@ model User {
   @@map("users")
 }
 
+/// Venues where events take place (ADR-019): a curated list plus venues added by admins.
+/// Names and cities are stored whitespace-normalised; (lower(name), lower(city)) is unique
+/// through the expression index venues_name_city_key, created in the migration.
+model Venue {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name         String   @db.VarChar(150)
+  city         String   @db.VarChar(80)
+  isActive     Boolean  @default(true) @map("is_active")
+  /// True for the curated list loaded by the migration; false for venues added by admins.
+  isPredefined Boolean  @default(false) @map("is_predefined")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  events       Event[]
+
+  @@map("venues")
+}
+
 model Event {
   id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// Uppercase; unique across ALL events, including soft-deleted ones (ADR-006).
   code           String        @unique(map: "events_code_key") @db.VarChar(30)
   name           String        @db.VarChar(150)
-  venue          String        @db.VarChar(150)
+  /// One active event per venue per calendar date in India (events_venue_day_key, ADR-019).
+  venueId        String        @map("venue_id") @db.Uuid
   category       EventCategory
   startsAt       DateTime      @map("starts_at") @db.Timestamptz(3)
   ticketPrice    Decimal       @map("ticket_price") @db.Decimal(10, 2)
@@ -64,6 +81,7 @@ model Event {
   updatedAt      DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   /// Soft-delete marker; null means active (ADR-006).
   deletedAt      DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  venue          Venue         @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "events_venue_id_fkey")
   bookings       Booking[]
 
   @@index([startsAt], map: "events_upcoming_idx", where: raw("deleted_at IS NULL"))
