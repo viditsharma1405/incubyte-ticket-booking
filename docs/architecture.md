@@ -321,12 +321,22 @@ The limit is on the event's **total capacity** (available + confirmed), so cance
 
 ---
 
-## 8. Frontend architecture (detailed in Phase 7)
+## 8. Frontend architecture (implemented in Phase 7)
 - Vite + React + TypeScript + Tailwind; React Router.
 - `api/` — one fetch wrapper: same-origin requests (cookies sent automatically), adds `X-CSRF-Token` from the `tb_csrf` cookie on POST/PUT/DELETE, parses the envelope, throws typed `ApiError`.
 - `auth/` — `AuthProvider` calls `GET /api/auth/me` on load to find the current user; `login`, `logout` call the API; `RequireAuth` / `RequireAdmin` guards.
 - Pages: Login, Register, Events (dashboard + search/filter + booking dialog), My Bookings, Admin (create, edit, delete, add seats).
 - Display rules mirror the server and are never trusted: Book disabled when `seatsAvailable === 0` or `startsAt <= now`; Cancel shown when the booking's `cancellable` is true; removed events labelled "Event removed".
+
+**As implemented (Phase 7)** — `frontend/src`:
+- `api/` — `client.ts` (the only `fetch`; CSRF header; `onSessionExpired` listeners for 401 `UNAUTHENTICATED`), one typed module per backend area (`auth`, `events`, `bookings`, `health`), `types.ts` mirroring the API DTOs (money as strings).
+- `auth/` — `AuthProvider` (the only global state: loading / anonymous / authenticated), `RequireAuth`, `RequireAdmin`, `GuestOnly`.
+- `components/ui/` — the design system (Button, fields, Alert, Badge, EmptyState, PageHeader, Spinner, accessible Modal); `components/layout/` — app shell.
+- `features/` — UI pieces per domain: `events` (EventCard, EventFilters, category styles, display rules), `bookings` (BookingDialog, BookingItem, CancelDialog), `admin` (event form rules, DeleteEventDialog, AddSeatsDialog).
+- `pages/` — route components: auth, events (list, details `/events/:id`), bookings, admin (dashboard, `/admin/events/new`, `/admin/events/:id/edit`).
+- `lib/` — formatting (`money`, `dates`), `errors` (server details → field messages), `useAsyncData` (per-page loading/error/success, ignores stale answers).
+- Data is fetched per page; there is no client cache or global store. Pages update locally from the server's answer (e.g. the booking or event returned) and reload on a 409.
+- Tests: React Testing Library per page (API modules mocked); Playwright in `frontend/e2e` against the compiled API and the production build.
 
 ---
 

@@ -180,16 +180,16 @@ Planned test levels: **U** = unit (Vitest), **I** = API integration against a re
 
 | Req ID | Acceptance criterion | Module | Planned test cases | Status |
 |---|---|---|---|---|
-| FR-FE-01 | Register form submits name/email/password; shows field validation and server errors; on success the user can log in. | fe: auth | C: renders fields; C: shows server error; E: register → login flow | Not started |
-| FR-FE-02 | Login form stores the token and navigates to events; wrong credentials show an error. | fe: auth | C: error display; E: login happy path | Not started |
-| FR-FE-03 | Homepage lists upcoming events with all key fields (name, venue, category, date/time, price, seats). | fe: events | C: renders list from mocked API; C: empty and loading and error states | Not started |
-| FR-FE-04 | Filters for name, venue, category, date range, price range call the search endpoint and update the list. | fe: events | C: changing filters builds correct query; E: search narrows results | Not started |
-| FR-FE-05 | Each event has a "Book" button; user picks a quantity (1…seats available) and confirms; success updates seats shown. | fe: booking | C: quantity input bounds; E: book tickets end-to-end | Not started |
-| FR-FE-06 | "Book" disabled when seats = 0 or start time ≤ now. | fe: booking | C: disabled when sold out; C: disabled when started (injected clock) | Not started |
-| FR-FE-07 | My Bookings lists the user's bookings with event, tickets, total price, booked date, status; bookings of removed events show an "Event removed" label. | fe: bookings | C: renders bookings; C: removed-event label; E: booking appears after booking | Not started |
-| FR-FE-08 | "Cancel" shown only for confirmed bookings of events not yet started; cancelling updates status. | fe: bookings | C: Cancel visibility rules; E: cancel flow | Not started |
-| FR-FE-09…12 | Admin can add, update, delete events and add seats through forms; non-admins don't see these controls. | fe: admin | C: forms validate and submit; C: hidden for USER; E: admin create → appears in list | Not started |
-| FR-FE-13 | Layout usable at 375 px, 768 px and 1280 px; no horizontal scroll; consistent visual design. | fe: all | E: Playwright viewport screenshots; M: visual review | Not started |
+| FR-FE-01 | Register form submits name/email/password; shows field validation and server errors; on success the user can log in. | fe: auth | C: renders fields; C: shows server error; E: register → login flow | Done (Phase 7: RTL `auth.test.tsx`; E2E register in the UI) |
+| FR-FE-02 | Login form stores the token and navigates to events; wrong credentials show an error. | fe: auth | C: error display; E: login happy path | Done (Phase 7: RTL; E2E login. Session is the HttpOnly cookie (ADR-007), not a stored token) |
+| FR-FE-03 | Homepage lists upcoming events with all key fields (name, venue, category, date/time, price, seats). | fe: events | C: renders list from mocked API; C: empty and loading and error states | Done (Phase 7: RTL `EventsPage.test.tsx` incl. loading/empty/error; E2E) |
+| FR-FE-04 | Filters for name, venue, category, date range, price range call the search endpoint and update the list. | fe: events | C: changing filters builds correct query; E: search narrows results | Done (Phase 7: RTL filters → query and URL; E2E search) |
+| FR-FE-05 | Each event has a "Book" button; user picks a quantity (1…seats available) and confirms; success updates seats shown. | fe: booking | C: quantity input bounds; E: book tickets end-to-end | Done (Phase 7: RTL `booking.test.tsx`; E2E book 2 tickets) |
+| FR-FE-06 | "Book" disabled when seats = 0 or start time ≤ now. | fe: booking | C: disabled when sold out; C: disabled when started (injected clock) | Done (Phase 7: RTL sold out / started (fixed clock); E2E sold out) |
+| FR-FE-07 | My Bookings lists the user's bookings with event, tickets, total price, booked date, status; bookings of removed events show an "Event removed" label. | fe: bookings | C: renders bookings; C: removed-event label; E: booking appears after booking | Done (Phase 7: RTL `MyBookingsPage.test.tsx` incl. Event removed; E2E) |
+| FR-FE-08 | "Cancel" shown only for confirmed bookings of events not yet started; cancelling updates status. | fe: bookings | C: Cancel visibility rules; E: cancel flow | Done (Phase 7: RTL cancel rules and flow; E2E cancel) |
+| FR-FE-09…12 | Admin can add, update, delete events and add seats through forms; non-admins don't see these controls. | fe: admin | C: forms validate and submit; C: hidden for USER; E: admin create → appears in list | Done (Phase 7: RTL `admin.test.tsx`; E2E create → edit → add seats → delete) |
+| FR-FE-13 | Layout usable at 375 px, 768 px and 1280 px; no horizontal scroll; consistent visual design. | fe: all | E: Playwright viewport screenshots; M: visual review | Done (Phase 7: E2E no sideways scroll at 375/768/1280 px; screenshots in `docs/screenshots`; manual review) |
 
 ### 4.5 Non-functional and process
 
@@ -197,13 +197,13 @@ Planned test levels: **U** = unit (Vitest), **I** = API integration against a re
 |---|---|---|---|---|
 | FR-PLT-01 | Backend runs as an Express + TypeScript server exposing the endpoints under `/api`. | backend | I: health/smoke test via Supertest | Done (tests passing, Phase 3) |
 | FR-PLT-02 | Data persists in PostgreSQL across server restarts; tests run against a real PostgreSQL test database, not in-memory. | database | I: integration suite uses PostgreSQL; M: restart check | Not started |
-| FR-PLT-03 | Frontend is a React SPA styled with Tailwind; client-side routing without full page reloads. | frontend | C: router renders pages; M: review | Not started |
-| FR-FE-14 | Admin navigation and controls are absent for role USER. | fe: admin | C: role-based rendering | Not started |
-| FR-FE-15 | API error messages are shown to the user verbatim and accessibly. | fe: all | C: error banner shows server message | Not started |
-| NFR-04 | Same as FR-FE-13. | frontend | E: viewport tests | Not started |
+| FR-PLT-03 | Frontend is a React SPA styled with Tailwind; client-side routing without full page reloads. | frontend | C: router renders pages; M: review | Done (Phase 7: React SPA with React Router; RTL route tests) |
+| FR-FE-14 | Admin navigation and controls are absent for role USER. | fe: admin | C: role-based rendering | Done (Phase 7: RTL admin link/route hidden for users; E2E UI and API 403) |
+| FR-FE-15 | API error messages are shown to the user verbatim and accessibly. | fe: all | C: error banner shows server message | Done (Phase 7: RTL server messages shown in alerts/fields; E2E 409 and CSRF messages) |
+| NFR-04 | Same as FR-FE-13. | frontend | E: viewport tests | Done (Phase 7: see FR-FE-13) |
 | NFR-05, NFR-06 | See FR-AUTH-03/04/06; JWT secret read from env; startup fails without it. | auth, config | U: config validation; I: auth tests | In progress (config and auth tests pass; per-route checks follow FR-AUTH-03/04) |
 | NFR-10, NFR-12 | See FR-BKG-08 and the concurrency row; forced failure mid-transaction leaves no partial state. | bookings | I: injected failure → rollback verified | Done (Phase 6: failures injected after earlier writes roll back booking and cancellation) |
-| NFR-14 | Forms have labels; buttons are keyboard-operable. | frontend | C: queries by label/role (RTL) | Not started |
+| NFR-14 | Forms have labels; buttons are keyboard-operable. | frontend | C: queries by label/role (RTL) | Done (Phase 7: every RTL and E2E test finds controls by label or role; dialogs close with Escape and return focus) |
 | NFR-01 | Git history shows test commits preceding implementation commits for backend features. | process | M: `git log` review | Not started |
 | NFR-02 | Coverage report generated; backend service coverage ≥ target. | all | Vitest coverage report | Not started |
 | NFR-03, NFR-13 | Lint passes; modules separated into routes/controllers, services, repositories. | all | Lint/typecheck in CI script; M: review | Not started |

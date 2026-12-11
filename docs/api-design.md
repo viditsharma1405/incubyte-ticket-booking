@@ -5,7 +5,7 @@ Base path `/api`. JSON only. Timestamps in responses are ISO 8601 UTC (`2027-03-
 
 ## Endpoint inventory
 
-**The assessment specifies 11 endpoints.** One optional endpoint was approved, and two supporting endpoints are required by the cookie-based session design (ADR-007).
+**The assessment specifies 11 endpoints.** One optional endpoint was approved, two supporting endpoints are required by the cookie-based session design (ADR-007), and one read endpoint was added in Phase 7 for the event details page (15 in total).
 
 | # | Method | Path | Auth | Role | Source |
 |---|---|---|---|---|---|
@@ -23,6 +23,7 @@ Base path `/api`. JSON only. Timestamps in responses are ISO 8601 UTC (`2027-03-
 | 12 | GET | /api/health | — | — | Optional (approved) |
 | 13 | GET | /api/auth/me | session | any | Supporting: the SPA can't read an HttpOnly cookie to learn who is logged in |
 | 14 | POST | /api/auth/logout | — | — | Supporting: only the server can clear an HttpOnly cookie |
+| 15 | GET | /api/events/:id | session | any | Supporting (Phase 7): the event details page must load one event for direct links and reloads |
 
 ---
 
@@ -175,7 +176,7 @@ Deleted events are never returned by event endpoints.
 ## 4. Events
 
 **Implemented in Phase 5** (`backend/src/modules/events`). Notes:
-- No pagination and no client-chosen sorting (AMB-20, confirmed 2026-12-11): list and search return every match, ordered by `startsAt`, then `name`, then `id`. There is no `GET /api/events/:id` (developer decision 2026-12-11: add it only if a frontend page needs it).
+- No pagination and no client-chosen sorting (AMB-20, confirmed 2026-12-11): list and search return every match, ordered by `startsAt`, then `name`, then `id`. `GET /api/events/:id` was added in Phase 7, test-first, because the event details page needs it (developer decision 2026-12-11: add it only if a frontend page needs it).
 - Search escapes the LIKE wildcards `%` and `_` (and `\`), because Prisma's `contains` doesn't. All queries are parameterised.
 - Update and delete are single conditional `UPDATE`s (`WHERE id = $1 AND deleted_at IS NULL [AND starts_at > now]`), so the deleted and started checks can't race with the write. If nothing matched, a lookup chooses between 404 and 409.
 - Validation (400) runs before any lookup; a malformed `:id` is a 404 before any query (ADR-013).
@@ -207,6 +208,13 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 - Body (all required): `code` (trimmed, uppercased, `^[A-Z0-9-]{2,30}$`), `name` (1–150), `venue` (1–150), `category` (enum), `startsAt` (> now), `ticketPrice` (money), `seatsAvailable` (integer 0 – `MAX_SEATS_PER_EVENT`).
 - 201: `{ "data": Event }`.
 - Errors: 400, 401, 403, 409 `EVENT_CODE_TAKEN` (also when the code belongs to a deleted event: "Event code ROCK-2027 is already used by an existing or removed event.").
+
+### 15. `GET /api/events/:id` — event details page (Phase 7)
+- Auth: session, any role. GET, so no CSRF token.
+- 200: `{ "data": Event }` (same Event shape as the list). Events that have already started are returned too, so the page can say that booking is closed.
+- 404 `EVENT_NOT_FOUND`: unknown id, malformed id (ADR-013) or soft-deleted event (ADR-006). 401 without a session.
+- `/api/events/search` is registered before `/:id`, so it still reaches search.
+- Tests: `backend/tests/integration/events-get.test.ts` (7).
 
 ### 6. `PUT /api/events/:id` — FR-EVT-05, FR-EVT-07
 - Role: admin. CSRF token required.
