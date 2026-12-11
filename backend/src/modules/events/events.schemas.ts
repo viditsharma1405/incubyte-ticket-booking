@@ -3,6 +3,7 @@ import { EventCategory } from '../../generated/prisma/enums.js';
 import { isoDateTime, requiredString, wholeNumber } from '../../shared/http/validation.js';
 import { moneySchema } from '../../shared/money/money.js';
 import { newVenueSchema, venueIdSchema, type VenueChoice } from '../venues/index.js';
+import { RESERVED_CODE_MESSAGE, isReservedCode } from './events.codes.js';
 
 const text = (max: number) =>
   requiredString().trim().min(1, 'must not be blank').max(max, `must be at most ${max} characters`);
@@ -46,7 +47,8 @@ export function createEventSchema(maxSeatsPerEvent: number) {
   // An intersection, so a missing venue is reported together with every other invalid field.
   return z
     .object({
-      code,
+      // Optional: the server generates one when it is left out (ADR-020).
+      code: code.refine((value) => !isReservedCode(value), RESERVED_CODE_MESSAGE).optional(),
       name: text(150),
       category,
       startsAt: dateTime,

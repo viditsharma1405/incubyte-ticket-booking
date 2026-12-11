@@ -1,6 +1,7 @@
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { Database } from '../../shared/db/prisma.js';
 import type { Transaction } from '../../shared/db/transaction.js';
+import { formatGeneratedCode } from './events.codes.js';
 import type { SearchEventsQuery } from './events.schemas.js';
 
 /** Every event is read with its venue (name and city are part of the response, ADR-019). */
@@ -27,6 +28,8 @@ export interface EventsRepository {
    * (events_code_key), or the venue already has an active event that date (events_venue_day_key).
    */
   create(tx: Transaction, event: NewEvent): Promise<EventRecord>;
+  /** The next code from the event_code_seq sequence, e.g. EVT-000123 (ADR-020). */
+  nextGeneratedCode(tx: Transaction): Promise<string>;
   /** Not deleted and starting strictly after `now`, soonest first. */
   listUpcoming(now: Date): Promise<EventRecord[]>;
   /** Upcoming, not deleted, matching every given filter; same order as the list. */
@@ -62,6 +65,11 @@ const upcomingOrder = [{ startsAt: 'asc' }, { name: 'asc' }, { id: 'asc' }] as c
 export function createEventsRepository(db: Database): EventsRepository {
   return {
     create: (tx, event) => tx.event.create({ data: event, include: withVenue }),
+
+    async nextGeneratedCode(tx) {
+      const [row] = await tx.$queryRaw<[{ n: bigint }]>`SELECT nextval('event_code_seq') AS n`;
+      return formatGeneratedCode(row.n);
+    },
 
     // Served by the partial index events_upcoming_idx (starts_at WHERE deleted_at IS NULL).
     listUpcoming: (now) =>

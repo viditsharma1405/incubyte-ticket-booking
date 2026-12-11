@@ -6,6 +6,7 @@ import { AppError } from '../../shared/errors/app-error.js';
 import { eventNotFound, eventStarted } from '../../shared/errors/event-errors.js';
 import { fieldError } from '../../shared/http/validation.js';
 import { venueDateOf, type VenueRecord, type VenuesService } from '../venues/index.js';
+import { RESERVED_CODE_MESSAGE, isReservedCode } from './events.codes.js';
 import type { EventRecord, EventsRepository } from './events.repository.js';
 import type { CreateEventInput, SearchEventsQuery, UpdateEventInput } from './events.schemas.js';
 
@@ -47,21 +48,24 @@ export function createEventsService({
   clock: Clock;
 }): EventsService {
   return {
-    async create({ venue: choice, ...fields }) {
+    async create({ venue: choice, code: requestedCode, ...fields }) {
       // Events must start in the future (AMB-09); "now" is the application clock (ADR-012).
       if (fields.startsAt <= clock.now()) throw fieldError('startsAt', 'must be in the future');
       let venue: VenueRecord | undefined;
+      let code = requestedCode;
       try {
         // One transaction: a new venue is kept only if the event is stored (ADR-019).
         return await inTransaction(db, async (tx) => {
           venue = await venues.resolveForEvent(tx, choice);
-          return events.create(tx, { ...fields, venueId: venue.id });
+          // No code given: the server issues the next one (ADR-020).
+          code ??= await events.nextGeneratedCode(tx);
+          return events.create(tx, { ...fields, code, venueId: venue.id });
         });
       } catch (error) {
         // Unique indexes decide, also for concurrent requests and deleted events' codes.
         // PostgreSQL checks the code index first, so a taken code is reported first.
         const index = violatedUniqueIndex(error);
-        if (index === 'events_code_key') throw codeTaken(fields.code);
+        if (index === 'events_code_key') throw codeTaken(code ?? '');
         if (index === 'events_venue_day_key' && venue) {
           throw venueUnavailable(venue, fields.startsAt);
         }
@@ -85,6 +89,13 @@ export function createEventsService({
       const now = clock.now();
       if (changes.startsAt && changes.startsAt <= now) {
         throw fieldError('startsAt', 'must be in the future');
+      }
+      // Reserved codes (ADR-020): only the event's own generated code may be repeated.
+      if (changes.code !== undefined && isReservedCode(changes.code)) {
+        const current = await events.findById(id);
+        if (current && current.code !== changes.code) {
+          throw fieldError('code', RESERVED_CODE_MESSAGE);
+        }
       }
       let venue: VenueRecord | undefined;
       try {
