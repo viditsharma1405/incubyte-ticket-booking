@@ -11,6 +11,9 @@ import { CategoryGlyph } from './CategoryGlyph';
 import { bookingAvailability } from './eventRules';
 import { seatsLabel } from './seats';
 import { useTilt } from './useTilt';
+import { useLiveSeats } from '../live/live-context';
+import { withLiveSeats } from '../live/liveSeats';
+import { SeatChange } from '../live/SeatChange';
 import { venueLabel } from './venue';
 
 const bookLabels = { open: 'Book', 'sold-out': 'Sold out', started: 'Booking closed' } as const;
@@ -44,7 +47,7 @@ function SeatsTag({ seats }: { seats: number }) {
 
 /** An event as a paper ticket: a coloured stub with the date, a perforation, then the details. */
 export function EventCard({
-  event,
+  event: loaded,
   now,
   onBook,
 }: {
@@ -54,6 +57,9 @@ export function EventCard({
   onBook?: (event: TicketEvent) => void;
 }) {
   const titleId = useId();
+  const { seatsFor } = useLiveSeats();
+  const live = seatsFor(loaded.id);
+  const event = withLiveSeats(loaded, seatsFor);
   const availability = bookingAvailability(event, now);
   const start = new Date(event.startsAt);
   const style = CATEGORY_STYLES[event.category];
@@ -92,7 +98,10 @@ export function EventCard({
           <div className="flex min-w-0 flex-1 flex-col p-5 pl-4">
             <div className="flex items-center justify-between gap-2 font-mono text-[10.5px] font-medium tracking-[0.16em] uppercase">
               <span className="text-ink-soft">{style.label}</span>
-              <SeatsTag seats={event.seatsAvailable} />
+              <span className="flex flex-col items-end gap-1">
+                <SeatsTag seats={event.seatsAvailable} />
+                <SeatChange live={live} />
+              </span>
             </div>
             <h3
               id={titleId}

@@ -10,6 +10,8 @@ import { BookingDialog } from '../../features/bookings/BookingDialog';
 import { EventCard } from '../../features/events/EventCard';
 import { StageHero } from '../../features/stage/StageHero';
 import { EventFilters } from '../../features/events/EventFilters';
+import { useLiveSeats } from '../../features/live/live-context';
+import { LiveBadge } from '../../features/live/LiveBadge';
 import { FILTER_FIELDS, type FilterValues } from '../../features/events/filters';
 import { endOfDayIso, startOfDayIso } from '../../lib/dates';
 import { detailedErrorMessage } from '../../lib/errors';
@@ -90,6 +92,10 @@ export function EventsPage() {
     () => (filtering ? searchEvents(toApiFilters(values)) : listEvents()),
     [query],
   );
+  const { seatsFor } = useLiveSeats();
+  // Events removed while the page is open leave the list (ADR-022).
+  const listed =
+    state.status === 'success' ? state.data.filter((event) => !seatsFor(event.id)?.removed) : [];
 
   function search(next: FilterValues) {
     const entries: [string, string][] = [];
@@ -107,15 +113,18 @@ export function EventsPage() {
       <section className="grid items-center gap-6 lg:grid-cols-[1.05fr_1fr]">
         <div>
           {/* The page's name stays the h1; the punch line below is the display text. */}
-          <motion.h1
-            initial={{ opacity: 0, x: -12 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.1 }}
-            className="flex items-center gap-3 font-mono text-xs tracking-[0.3em] text-spot-400 uppercase"
-          >
-            <span aria-hidden="true" className="h-px w-10 bg-spot-400" />
-            Upcoming events
-          </motion.h1>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <motion.h1
+              initial={{ opacity: 0, x: -12 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.1 }}
+              className="flex items-center gap-3 font-mono text-xs tracking-[0.3em] text-spot-400 uppercase"
+            >
+              <span aria-hidden="true" className="h-px w-10 bg-spot-400" />
+              Upcoming events
+            </motion.h1>
+            <LiveBadge />
+          </div>
           <p className="mt-5 font-display text-[clamp(3.2rem,7vw,5.6rem)] leading-[0.85] font-black tracking-tight uppercase">
             <motion.span
               className="block"
@@ -169,7 +178,7 @@ export function EventsPage() {
             {detailedErrorMessage(state.error)}
           </Alert>
         )}
-        {state.status === 'success' && state.data.length === 0 && (
+        {state.status === 'success' && listed.length === 0 && (
           <EmptyState
             title={filtering ? 'Nothing matches that. Yet.' : 'The stage is empty. For now.'}
             description={
@@ -179,10 +188,10 @@ export function EventsPage() {
             }
           />
         )}
-        {state.status === 'success' && state.data.length > 0 && (
+        {state.status === 'success' && listed.length > 0 && (
           <>
             <p className="mb-6 font-mono text-xs tracking-[0.25em] text-night-400 uppercase">
-              {state.data.length === 1 ? '1 event' : `${state.data.length} events`}
+              {listed.length === 1 ? '1 event' : `${listed.length} events`}
             </p>
             <motion.div
               key={query}
@@ -191,7 +200,7 @@ export function EventsPage() {
               variants={{ show: { transition: { staggerChildren: 0.07 } } }}
               className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3"
             >
-              {state.data.map((event) => (
+              {listed.map((event) => (
                 <EventCard
                   key={event.id}
                   event={event}

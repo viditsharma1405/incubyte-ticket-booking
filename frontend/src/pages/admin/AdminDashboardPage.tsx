@@ -15,12 +15,16 @@ import { errorMessage } from '../../lib/errors';
 import { formatMoney } from '../../lib/money';
 import { useAsyncData } from '../../lib/useAsyncData';
 import { venueLabel } from '../../features/events/venue';
+import { useLiveSeats } from '../../features/live/live-context';
 
 type Action = { kind: 'seats' | 'delete'; event: TicketEvent } | null;
 
 export function AdminDashboardPage() {
   const location = useLocation();
   const { state, reload, setData } = useAsyncData(listEvents, []);
+  const { seatsFor } = useLiveSeats();
+  const liveSeats = (event: { id: string; seatsAvailable: number }) =>
+    seatsFor(event.id)?.seatsAvailable ?? event.seatsAvailable;
   const [action, setAction] = useState<Action>(null);
   const [notice, setNotice] = useState<string | null>(
     (location.state as { notice?: string } | null)?.notice ?? null,
@@ -94,7 +98,7 @@ export function AdminDashboardPage() {
                       {formatEventDate(event.startsAt)}
                     </p>
                     <p className="mt-1 font-semibold text-night-100 sm:hidden">
-                      {formatMoney(event.ticketPrice)} · {event.seatsAvailable} seats left
+                      {formatMoney(event.ticketPrice)} · {liveSeats(event)} seats left
                     </p>
                   </td>
                   <td className="hidden px-4 py-3 whitespace-nowrap text-night-300 lg:table-cell">
@@ -104,7 +108,7 @@ export function AdminDashboardPage() {
                     {formatMoney(event.ticketPrice)}
                   </td>
                   <td className="hidden px-4 py-3 text-right tabular-nums sm:table-cell">
-                    {event.seatsAvailable}
+                    {liveSeats(event)}
                   </td>
                   <td className="px-3 py-3 sm:px-4">
                     <div className="flex flex-col items-end gap-1 whitespace-nowrap sm:flex-row sm:justify-end">

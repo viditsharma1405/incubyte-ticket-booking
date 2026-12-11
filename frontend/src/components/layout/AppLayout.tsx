@@ -1,5 +1,6 @@
 import { motion } from 'motion/react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { LiveSeatsProvider } from '../../features/live/LiveSeatsProvider';
 import { useAuth } from '../../auth/auth-context';
 import { Button } from '../ui/Button';
 import { ApiStatus } from './ApiStatus';
@@ -123,28 +124,31 @@ function Stagelights() {
 
 export function AppLayout() {
   const { pathname } = useLocation();
+  const { state } = useAuth();
   return (
-    <div className="grain relative isolate flex min-h-screen flex-col">
-      <Stagelights />
-      <Header />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
-        <motion.div
-          key={pathname}
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <Outlet />
-        </motion.div>
-      </main>
-      <footer className="border-t border-white/[0.07]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 sm:px-6">
-          <p className="font-mono text-xs tracking-[0.2em] text-night-500 uppercase">
-            Event Tickets · Seen it live &gt; seen it on stories
-          </p>
-          <ApiStatus />
-        </div>
-      </footer>
-    </div>
+    <LiveSeatsProvider enabled={state.status === 'authenticated'}>
+      <div className="grain relative isolate flex min-h-screen flex-col">
+        <Stagelights />
+        <Header />
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
+          <motion.div
+            key={pathname}
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <Outlet />
+          </motion.div>
+        </main>
+        <footer className="border-t border-white/[0.07]">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 sm:px-6">
+            <p className="font-mono text-xs tracking-[0.2em] text-night-500 uppercase">
+              Event Tickets · Seen it live &gt; seen it on stories
+            </p>
+            <ApiStatus />
+          </div>
+        </footer>
+      </div>
+    </LiveSeatsProvider>
   );
 }

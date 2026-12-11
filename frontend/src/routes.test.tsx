@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as auth from './api/auth';
 import { ApiError } from './api/client';
@@ -87,6 +87,8 @@ describe('live seat stream (ADR-022)', () => {
     renderApp('/');
     await screen.findByRole('heading', { level: 1, name: /upcoming events/i });
 
+    // The stream opens in an effect after sign-in; wait for it, but never accept a second one.
+    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
     expect(FakeEventSource.instances).toHaveLength(1);
   });
 });

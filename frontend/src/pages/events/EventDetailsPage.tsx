@@ -17,10 +17,17 @@ import { startsIn } from '../../features/events/countdown';
 import { bookingAvailability } from '../../features/events/eventRules';
 import { seatsLabel } from '../../features/events/seats';
 import { venueLabel } from '../../features/events/venue';
+import { useLiveSeats } from '../../features/live/live-context';
+import { LiveBadge } from '../../features/live/LiveBadge';
+import { withLiveSeats } from '../../features/live/liveSeats';
+import { SeatChange } from '../../features/live/SeatChange';
 import { formatEventDate } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
 import { formatMoney } from '../../lib/money';
 import { useAsyncData } from '../../lib/useAsyncData';
+
+const REMOVED_TEXT =
+  "This event has just been removed by the organiser, so it can't be booked. Existing bookings stay valid.";
 
 const closedText = {
   'sold-out': 'Every seat has been snapped up. Organisers sometimes add more, so check back.',
@@ -39,6 +46,7 @@ export function EventDetailsPage() {
   const { state, reload, setData } = useAsyncData(() => getEvent(id), [id]);
   const canBook = useCurrentUser().role !== 'admin';
   const [booking, setBooking] = useState(false);
+  const { seatsFor } = useLiveSeats();
 
   if (state.status === 'loading') return <LoadingState label="Loading event…" />;
   if (state.status === 'error') {
@@ -58,7 +66,8 @@ export function EventDetailsPage() {
     );
   }
 
-  const event = state.data;
+  const event = withLiveSeats(state.data, seatsFor);
+  const removed = seatsFor(event.id)?.removed === true;
   const now = new Date();
   const availability = bookingAvailability(event, now);
   const style = CATEGORY_STYLES[event.category];
@@ -96,6 +105,7 @@ export function EventDetailsPage() {
             <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
             {startsIn(event.startsAt, now)}
           </motion.p>
+          <LiveBadge className="ml-3 align-middle" />
 
           <motion.dl
             {...rise(0.18)}
@@ -143,13 +153,16 @@ export function EventDetailsPage() {
               <p className="font-display text-6xl leading-none font-black">
                 {formatMoney(event.ticketPrice)}
               </p>
-              <p className="mt-3 text-sm font-semibold text-ink-soft">
+              <p className="mt-3 flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-soft">
                 {seatsLabel(event.seatsAvailable)}
+                <SeatChange live={seatsFor(event.id)} />
               </p>
             </div>
             <div aria-hidden="true" className="mx-6 border-t-2 border-dashed border-ink/20" />
             <div className="p-6">
-              {canBook ? (
+              {removed ? (
+                <p className="text-sm text-ink-soft">{REMOVED_TEXT}</p>
+              ) : canBook ? (
                 <>
                   {availability !== 'open' && (
                     <p className="mb-4 text-sm text-ink-soft">{closedText[availability]}</p>
@@ -186,7 +199,7 @@ export function EventDetailsPage() {
         </motion.aside>
       </div>
 
-      {booking && (
+      {booking && !removed && (
         <BookingDialog
           event={event}
           onClose={() => setBooking(false)}

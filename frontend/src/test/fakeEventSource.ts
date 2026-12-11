@@ -27,7 +27,10 @@ export class FakeEventSource {
   onerror: (() => void) | null = null;
   private readonly listeners = new Map<string, Listener[]>();
 
-  constructor(readonly url: string) {
+  readonly url: string;
+
+  constructor(url: string) {
+    this.url = url;
     FakeEventSource.instances.push(this);
   }
 

@@ -15,6 +15,8 @@ import { errorMessage } from '../../lib/errors';
 import { estimateTotal, formatMoney } from '../../lib/money';
 import { validateTicketQuantity } from '../events/eventRules';
 import { venueLabel } from '../events/venue';
+import { useLiveSeats } from '../live/live-context';
+import { withLiveSeats } from '../live/liveSeats';
 import { PrintedTicket } from './PrintedTicket';
 
 const stepButton =
@@ -26,7 +28,7 @@ const stepButton =
  * onBooked: seats were taken; onConflict: the server refused (409), so seat data is stale.
  */
 export function BookingDialog({
-  event,
+  event: loaded,
   onClose,
   onBooked,
   onConflict,
@@ -36,6 +38,8 @@ export function BookingDialog({
   onBooked: (booking: Booking) => void;
   onConflict: () => void;
 }) {
+  // The limit follows the live count while the dialog is open (ADR-022); the server decides.
+  const event = withLiveSeats(loaded, useLiveSeats().seatsFor);
   const [quantity, setQuantity] = useState('1');
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
