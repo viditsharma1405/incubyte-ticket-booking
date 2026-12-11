@@ -6,10 +6,10 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Current Status
 
-- Current phase: **Phase 7 — Frontend: complete, awaiting review** (not yet approved)
-- Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11); Phase 5 (approved 2026-12-11); Phase 6 (approved 2026-12-11)
+- Current phase: **Phase 8 — Production hardening and final submission: complete, awaiting the developer's final review** (not pushed)
+- Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11); Phase 5 (approved 2026-12-11); Phase 6 (approved 2026-12-11); Phase 7 (approved 2026-12-11)
 - Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`
-- Next phase: Phase 8 — Hardening (`prompts/phase-prompts/phase-08-hardening.md`), only after Phase 7 approval
+- Next: developer's final review; then (with approval) export the session into `prompts/sessions/`, add a GitHub remote and push
 
 ## Documents
 
@@ -135,6 +135,23 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Manual smoke: compiled server `/api/health` 200; invalid DATABASE_URL → exit 1 without echoing values; backend + Vite together → `/api/health` 200 through the proxy.
 - TDD cycles run (RED confirmed before GREEN): env config; HTTP foundation; schema constraints (backend); API client; app shell (frontend). Each red/green commit was re-verified in a clean worktree of that commit.
 
+## Implemented in Phase 8 (hardening, 2026-12-11)
+
+- ISS-05: `createPrismaClient(url, {poolMax, poolTimeoutMs, lockTimeoutMs, statementTimeoutMs})`; `isDatabaseBusy` (P2028, 55P03, 57014, pool timeout) → 503 (ADR-016).
+- ISS-06: `TRUST_PROXY` (ADR-017). ISS-07: Markdown check at the repository root.
+- Request ids (`X-Request-Id`, kept if well formed, else UUID) and JSON log lines with `requestId`; server.ts logs JSON; graceful shutdown closes idle connections and forces the rest after 10 s (ADR-018).
+- `scripts/export-claude-session.mjs`: copies a session transcript with literal redactions and refuses if a value remains or JSON breaks.
+- Verified: compiled server with `NODE_ENV=production` (headers, logs, SIGTERM ~50 ms); missing secrets, `COOKIE_SECURE=false` and `TRUST_PROXY=true` each exit 1 naming only the variable; clean clone + `npm ci` everywhere; a fresh database from migrations only (no drift; 11 CHECK, 2 FK RESTRICT, 2 partial indexes); data survives a database container restart.
+- Security review: bcrypt (12 rounds), HS256 pinned, user reloaded per request, registration cannot set a role, CSRF + Origin, Zod on all input, no raw SQL from input, helmet, no CORS, rate limits, generic 500/503 bodies, secrets only from env; transcript checked: no `.env` secret appears in it.
+- README finalised; requirements matrix reviewed (all Done except PRC-09/10 pending, PRC-12 N/A).
+
+## Tests (actual results, 2026-12-11, end of Phase 8, clean clone + fresh migrated database)
+
+- Backend: 609 passed (unit 173, integration 436; 38 files); coverage 99.36 % lines / 97.29 % branches.
+- Frontend: 115 passed (11 files); coverage 98.68 % lines / 94.27 % branches.
+- Playwright: 13 passed. Typecheck, lint, Prettier, builds: pass in both packages; Markdown check passes.
+- `npm audit` (and `--omit=dev`): 0 vulnerabilities in backend, frontend and root.
+
 ## Implemented in Phase 7 (frontend)
 
 - Backend: `GET /api/events/:id` (`events.service.get`, route after `/search`), 7 integration tests.
@@ -153,7 +170,7 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Typecheck, lint, Prettier and production build pass in both packages; `npm audit` 0 vulnerabilities in both (also `--omit=dev`); migrations up to date.
 - TDD cycles (red → green): CSRF/session expiry, endpoints/formatting/rules, auth/guards/shell, event discovery, booking dialog/details, My Bookings/cancel, admin, E2E (red on the 375 px overflow) → layout fix. Test corrections during GREEN are stated in the commits (loading-state races fixed with a deferred response; ambiguous `role=status` queries; E2E cookie tampering moved after page load).
 
-## Issue tracker (reviewed 2026-12-11, after Phase 6; updated at the end of Phase 7)
+## Issue tracker (reviewed 2026-12-11, after Phase 6; updated at the end of Phases 7 and 8)
 
 Statuses: **Open** = to be done in the named phase; **Deferred** = consciously postponed to the named phase; **Accepted** = permanent limitation, documented, no work planned; **Closed** = done and verified. Deferred items are not resolved until their phase closes them.
 
@@ -161,13 +178,9 @@ Statuses: **Open** = to be done in the named phase; **Deferred** = consciously p
 
 None. (ISS-01…04 were closed in Phase 7; see Closed.)
 
-### Deferred (Phase 8)
+### Deferred
 
-| ID     | Issue                                                                                                                                                                                              | Resolution plan                                                                                                                                                                                                                                                        | Constraint                                                                                               |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| ISS-05 | Pool contention: a booking waiting for the event lock holds one of the `pg` pool's 10 connections; once the pool is exhausted, requests wait up to `maxWait` 5 s and fail with an unexplained 500. | Size the pool and the transaction `maxWait`/`timeout` for production; investigate mapping pool-acquisition / transaction-start timeouts (Prisma P2024 / P2028-style errors) to 503 `SERVICE_UNAVAILABLE` with a "try again" message and `Retry-After`, instead of 500. | Rollback guarantees must stay intact: a timed-out request changes nothing. Tested with a forced timeout. |
-| ISS-06 | Behind a reverse proxy, `req.ip` is the proxy's address, so all clients share one rate-limit counter.                                                                                              | Configure Express `trust proxy` for the actual deployment: exact hop count or the trusted proxy addresses/subnets from configuration.                                                                                                                                  | Never `trust proxy = true`; only known proxy infrastructure is trusted.                                  |
-| ISS-07 | Markdown docs (README, `docs/*.md`) were never formatted; 12 files differ from Prettier.                                                                                                           | Format all Markdown consistently and add a Markdown formatting check to the quality scripts during Phase 8 cleanup.                                                                                                                                                    | Content unchanged; formatting-only commit.                                                               |
+None. (ISS-05…07 were closed in Phase 8; see Closed.)
 
 ### Accepted (no work planned)
 
@@ -177,6 +190,7 @@ None. (ISS-01…04 were closed in Phase 7; see Closed.)
 | ISS-09 | Rate-limit counters (`express-rate-limit` memory store) are per process and reset on restart. **With several instances, each keeps its own counters, so the effective limit multiplies by the instance count.** | Correct for the single-instance assessment deployment. A multi-instance deployment would need a shared store (e.g. Redis), which is out of scope.                                                                            |
 | ISS-10 | No pagination or client-chosen sorting on list/search.                                                                                                                                                          | AMB-20, confirmed by the developer in Phase 5.                                                                                                                                                                               |
 | ISS-14 | No ticket categories (e.g. Silver/Gold with their own price and seats). **Future enhancement**, developer decision 2026-12-11.                                                                                  | Outside the assignment (one price and one seat count per event). Would need a ticket-type table, per-type seats and locking, and changes to booking, add-seats, search and the UI; to be planned as its own phase if wanted. |
+| ISS-15 | One currency per deployment (`VITE_CURRENCY`, default INR); prices are stored without a currency code.                                                                                                          | Sufficient for the assignment; multi-currency would need a currency column and conversion rules.                                                                                                                             |
 
 ### Closed
 
@@ -190,7 +204,14 @@ None. (ISS-01…04 were closed in Phase 7; see Closed.)
 | ISS-03 | CSRF token in the SPA (mandatory).                                                                 | Phase 7: client sends `X-CSRF-Token`; unit tests (missing → no header and 403 surfaced, invalid → 403 surfaced, valid → sent) and real-browser E2E (valid, missing, forged, other session's token, foreign Origin; state unchanged on rejection). |
 | ISS-04 | `GET /api/events/:id`.                                                                             | Phase 7 (`3984ea1`, `c13fb61`): needed by the details page for direct links and reloads; 7 integration tests.                                                                                                                                     |
 
+| ISS-05 | Pool contention → unexplained 500. | Phase 8 (`78704e8` red, `958aff4`): bounded pool wait, `lock_timeout`, `statement_timeout` (configurable `DB_*`); busy → 503 `SERVICE_UNAVAILABLE` + `Retry-After: 1`; integration tests on PostgreSQL show rollback (no booking, seats unchanged) and success after the lock is released (ADR-016). |
+| ISS-06 | Shared rate-limit counter behind a proxy. | Phase 8 (`af6674d` red, `99539b2`): `TRUST_PROXY` (hop count or named addresses/subnets; empty = trust nobody; `true`/catch-alls refused at startup); tests with spoofed `X-Forwarded-For` (ADR-017). |
+| ISS-07 | Unformatted Markdown. | Phase 8 (`f14b758`, `c995219`): root `npm run format:docs` / `format:docs:check` (Prettier 3.10.2); formatting-only diff verified. |
+
 ## Known Issues / notes
+
+- Commit `7a2de8e` on its own fails the backend typecheck (the test helper `silentLogger` lacked `info()`); completed by `0444156` without rewriting history.
+- `src/shared/logger.ts` lines 29–30 (the default stderr writer) are not covered by tests; logs are verified manually on the compiled server.
 
 - Playwright (`frontend`, `npm run test:e2e`) and the backend integration tests both use the `_test` database; run them one after the other, not at the same time. E2E needs ports 3100 and 4173 free.
 - Port 5173 is currently used by another local project of the developer; our Vite config uses `strictPort`, so `npm run dev` fails clearly while that runs (use `npx vite --port 5174` temporarily; same-origin proxy is unaffected).
@@ -200,6 +221,7 @@ None. (ISS-01…04 were closed in Phase 7; see Closed.)
 
 ## Latest Git Commit
 
+Phase 8: `78704e8` … the final `docs: record Phase 8 status` commit (see `git log`); decisions after Phase 7: `325057b`…`e06d221`.
 Phase 7 starts at `fcaf0b6` (issue tracker) and ends with `docs: record Phase 7 frontend status` (see `git log`).
 Phase 6 starts at `4a86d7c` and ends with `docs: record Phase 6 booking status` (see `git log`).
 Phase 5: `6fb4c1e`…`45666cb`.
@@ -207,9 +229,10 @@ Phase 4 ends with `docs: document authentication and record Phase 4 status` (see
 
 ## AI session preservation
 
-Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; current session `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl`. Copy unchanged to `prompts/sessions/` after the session ends. ChatGPT exports: developer provides.
+Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; current session `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl`. After the session ends: `node scripts/export-claude-session.mjs <session>.jsonl prompts/sessions --redact "<email>=<redacted-email>" --redact "<username>=<user>"` (trial run passed). Only Claude Code was used; no ChatGPT history exists for this project (developer, 2026-12-11).
 
 ## Next Recommended Task
 
-1. Developer review of Phase 7 (not started automatically).
-2. After approval, Phase 8 — Hardening (`prompts/phase-prompts/phase-08-hardening.md`): ISS-05 pool contention (503 investigation, rollback intact), ISS-06 trusted proxies only, ISS-07 Markdown formatting and check.
+1. Developer's final review of Phase 8 (nothing pushed).
+2. After the session ends: export it into `prompts/sessions/` with the script above, inspect, commit.
+3. With approval: add the GitHub remote and push (or create a bundle and run `git bundle verify`).
