@@ -75,6 +75,11 @@ Every row is a candidate test. Rows marked ★ are mandatory tests because they 
 | EC-EVT-25   | Update or add seats to a deleted event                             | 404                                                                              |
 | EC-EVT-26   | Deleted event in list/search                                       | Never returned                                                                   |
 | EC-EVT-27   | New event reuses code of a deleted event                           | 409 `EVENT_CODE_TAKEN`; deleted events' codes are reserved permanently (ADR-006) |
+| EC-EVT-28   | Create without a code (ADR-020)                                    | 201 with a generated `EVT-000123`; numbers increase                              |
+| EC-EVT-29   | 10 concurrent creates without a code                               | 10 distinct codes (sequence)                                                     |
+| EC-EVT-30   | Client sends `EVT-<digits>` (any case, spaces) on create or update | 400 field `code` "reserved"; an update repeating its own code → 200              |
+| EC-EVT-31   | A create fails after taking a number                               | The number is skipped (gaps are allowed)                                         |
+| EC-EVT-32   | Reserved code sent to an unknown event                             | 404 `EVENT_NOT_FOUND`                                                            |
 
 ## 4. Events — list / search
 

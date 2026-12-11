@@ -38,6 +38,7 @@ Each item lists the issue, possible interpretations, the recommended default, an
 | AMB-24 | Event API shape for venues           | **DECIDED:** `venueId` or `newVenue` in; `venue` + `venueId` + `city` out | Decided    | Venues, API       |
 | AMB-25 | Duplicate venues                     | Same name + city ignoring case and repeated spaces                        | No         | Venues            |
 | AMB-26 | Existing free-text venues            | Become added venues with city "Unspecified"                               | No         | Venues            |
+| AMB-27 | Who chooses the event code           | **DECIDED:** the server (`EVT-000123`); API still accepts a code          | Decided    | Events, API       |
 
 ---
 
@@ -208,6 +209,10 @@ Create/update take `venueId`, or `newVenue: { name, city }` for "Other" (saved i
 **Default.** The migration turns each distinct venue text (normalised, case-insensitive) into an added venue with city "Unspecified"; an admin can move the event to a listed venue. If two active events would share a venue on the same date, the migration stops before changing anything and asks for one to be moved or deleted.
 
 **Note on AMB-18.** The venue brief (2026-12-11) listed "admins can book" among approved decisions; this conflicted with the committed revision of AMB-18. The developer confirmed: **admins still cannot book**.
+
+### AMB-27 Who chooses the event code? — **Decided 2026-12-11**
+
+The developer asked that admins no longer type codes. Decided: the form has no code field; the server issues `EVT-` + a number of at least six digits from a database sequence (gaps allowed). The API still accepts a client code, so the assessment's rule "adding or updating with an existing code is rejected" stays in force and tested; `EVT-<digits>` is reserved so client and generated codes can never collide. The edit form shows the code read-only (codes stay stable once issued). Alternatives considered: rejecting client codes altogether (the duplicate-code rule would then only apply to updates); category + date codes (long, and misleading after an edit); random codes (need collision retries).
 
 ## Explicitly out of scope (not in the assignment)
 

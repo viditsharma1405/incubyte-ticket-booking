@@ -259,7 +259,7 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 ### 3. `POST /api/events` — FR-EVT-02, FR-EVT-07
 
 - Role: admin. CSRF token required.
-- Body (all required): `code` (trimmed, uppercased, `^[A-Z0-9-]{2,30}$`), `name` (1–150), the venue as **either** `venueId` (UUID of an active venue) **or** `newVenue: { name (1–150), city (1–80) }` (trimmed, inner spaces collapsed; reuses an existing venue with the same name and city ignoring case, otherwise saved in the same transaction), `category` (enum), `startsAt` (> now), `ticketPrice` (money), `seatsAvailable` (integer 0 – `MAX_SEATS_PER_EVENT`).
+- Body (all required except `code`): `code` (optional; trimmed, uppercased, `^[A-Z0-9-]{2,30}$`; left out → the server assigns the next `EVT-000123`, ADR-020; `EVT-` followed by digits is reserved → 400 field `code`), `name` (1–150), the venue as **either** `venueId` (UUID of an active venue) **or** `newVenue: { name (1–150), city (1–80) }` (trimmed, inner spaces collapsed; reuses an existing venue with the same name and city ignoring case, otherwise saved in the same transaction), `category` (enum), `startsAt` (> now), `ticketPrice` (money), `seatsAvailable` (integer 0 – `MAX_SEATS_PER_EVENT`).
 - 201: `{ "data": Event }`.
 - Errors: 400 (field `venueId` when neither or both venue fields are given, or the venue is unknown or inactive; `newVenue` when it matches an inactive venue), 401, 403, 409 `EVENT_CODE_TAKEN` (also when the code belongs to a deleted event: "Event code ROCK-2027 is already used by an existing or removed event."; reported first when the venue is also occupied), 409 `VENUE_UNAVAILABLE` ("Wankhede Stadium, Mumbai already has an event on 2027-03-01."; one active event per venue per India date, ADR-019).
 
@@ -275,7 +275,7 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 
 - Role: admin. CSRF token required.
 - Body: non-empty subset of `code`, `name`, `venueId` **or** `newVenue`, `category`, `startsAt`, `ticketPrice` (same rules as create). `seatsAvailable` is rejected with 400 pointing to add-seats (AMB-12).
-- Rules: not found/deleted → 404; started → 409 `EVENT_STARTED`; new `startsAt` must be > now; own code OK; any other event's code (including deleted) → 409. A new venue or start time must leave the venue free on that India date, other than this event itself → else 409 `VENUE_UNAVAILABLE`. Existing bookings keep their prices.
+- Rules: not found/deleted → 404; started → 409 `EVENT_STARTED`; new `startsAt` must be > now; own code OK; any other event's code (including deleted) → 409; a reserved `EVT-<digits>` code other than the event's own → 400 (unknown event → 404 first). A new venue or start time must leave the venue free on that India date, other than this event itself → else 409 `VENUE_UNAVAILABLE`. Existing bookings keep their prices.
 - 200: `{ "data": Event }`.
 
 ### 7. `DELETE /api/events/:id` — FR-EVT-06

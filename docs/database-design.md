@@ -111,7 +111,7 @@ Constraints:
 | Column          | Type           | Null | Default             | Notes                                               |
 | --------------- | -------------- | ---- | ------------------- | --------------------------------------------------- |
 | id              | uuid           | no   | `gen_random_uuid()` | PK                                                  |
-| code            | varchar(30)    | no   |                     | normalised uppercase                                |
+| code            | varchar(30)    | no   |                     | normalised uppercase; `EVT-000123` when generated   |
 | name            | varchar(150)   | no   |                     |                                                     |
 | venue_id        | uuid           | no   |                     | FK → venues (ADR-019; was `venue varchar(150)`)     |
 | category        | event_category | no   |                     |                                                     |
@@ -188,6 +188,10 @@ Constraints and indexes:
 
 Migration `20261211071133_venues`: creates the table, loads the curated list (stadiums, convention centres, auditoriums and concert grounds across India), turns each distinct existing free-text venue into an added venue with city "Unspecified", and first stops, before changing anything, if two active events would clash (AMB-26). `prisma migrate diff` reports no drift: Prisma leaves expression indexes alone.
 
+### 3.4b Sequence `event_code_seq` (ADR-020)
+
+A bigint sequence; the create transaction calls `nextval()` when no code is given and stores `EVT-` + the number padded to at least six digits. `nextval()` is never rolled back, so concurrent creates get distinct numbers and failed creates leave gaps. Migration `20261211075149_event_code_sequence` starts the sequence after the highest existing `EVT-<digits>` code. Prisma does not model standalone sequences; `prisma migrate diff` reports no drift.
+
 ### 3.5 Referential deletion behaviour
 
 | Relationship      | ON DELETE | Reason                                                                                                          |
@@ -203,6 +207,7 @@ Added by editing the generated migration (`prisma migrate dev --create-only`, th
 - all `CHECK` constraints in §3
 - partial indexes (`WHERE deleted_at IS NULL`)
 - expression indexes (`venues_name_city_key`, `events_venue_day_key`) and the curated venue rows (ADR-019)
+- the `event_code_seq` sequence (ADR-020)
 
 Integration tests insert rows that violate each constraint directly through Prisma and assert that the database rejects them (NFR-11), so a forgotten constraint fails a test.
 

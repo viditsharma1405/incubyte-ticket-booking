@@ -6,7 +6,7 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Current Status
 
-- Current phase: **Phase 8 enhancement — venues and one event per venue per date (ADR-019): complete, awaiting the developer's review** (not pushed). Phase 8 hardening itself is also still awaiting final review.
+- Current phase: **Enhancements after Phase 8 — venues (ADR-019) and server-generated event codes (ADR-020): complete, awaiting the developer's review** (not pushed). Phase 8 hardening itself is also still awaiting final review.
 - Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11); Phase 5 (approved 2026-12-11); Phase 6 (approved 2026-12-11); Phase 7 (approved 2026-12-11)
 - Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`
 - Next: developer's final review; then (with approval) export the session into `prompts/sessions/`, add a GitHub remote and push
@@ -135,6 +135,12 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Manual smoke: compiled server `/api/health` 200; invalid DATABASE_URL → exit 1 without echoing values; backend + Vite together → `/api/health` 200 through the proxy.
 - TDD cycles run (RED confirmed before GREEN): env config; HTTP foundation; schema constraints (backend); API client; app shell (frontend). Each red/green commit was re-verified in a clean worktree of that commit.
 
+## Generated event codes (developer request, 2026-12-11; ADR-020)
+
+- Decisions (developer): the form has no code field; the server issues `EVT-000123` from sequence `event_code_seq` (nextval in the create transaction; gaps allowed); the API still accepts a client code (unique, 409 as before); `EVT-<digits>` reserved (400) except an update repeating its own code; the edit form shows the code read-only.
+- Migration `20261211075149_event_code_sequence` (starts after existing `EVT-<digits>` codes; verified on a scratch DB). Applied to the test DB and, by an unintended default URL, to the dev DB (additive only; the dev server needs it anyway).
+- Commits: `9c5861c` red (did not parse: unbalanced quote), `0969497` fix, `4e6b71f`; `04fb147` red, `7d9deaf`; `a5bc7cf` E2E + screenshots; `cc68938` extra 404 test; then docs.
+
 ## Venue enhancement (developer request, 2026-12-11; ADR-019)
 
 - Decisions (developer): calendar date in **India (Asia/Kolkata)**; requests `venueId` or `newVenue {name, city}` (same transaction); responses `venue` (name) + `venueId` + `city`; **admins still cannot book** (the brief said otherwise; conflict raised and the committed AMB-18 revision kept).
@@ -152,6 +158,12 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Verified: compiled server with `NODE_ENV=production` (headers, logs, SIGTERM ~50 ms); missing secrets, `COOKIE_SECURE=false` and `TRUST_PROXY=true` each exit 1 naming only the variable; clean clone + `npm ci` everywhere; a fresh database from migrations only (no drift; 11 CHECK, 2 FK RESTRICT, 2 partial indexes); data survives a database container restart.
 - Security review: bcrypt (12 rounds), HS256 pinned, user reloaded per request, registration cannot set a role, CSRF + Origin, Zod on all input, no raw SQL from input, helmet, no CORS, rate limits, generic 500/503 bodies, secrets only from env; transcript checked: no `.env` secret appears in it.
 - README finalised; requirements matrix reviewed (all Done except PRC-09/10 pending, PRC-12 N/A).
+
+## Tests (actual results, 2026-12-11, after generated codes, clean clone of `cc68938` + fresh migrated database)
+
+- Backend: 703 passed (unit 196, integration 507; 43 files); coverage 99.45 % lines / 97.47 % branches.
+- Frontend: 126 passed (11 files); coverage 98.84 % lines / 94.46 % branches.
+- Playwright: 14 passed. Typecheck, lint, Prettier, builds pass in both packages; no migration drift; `npm audit` 0 (also `--omit=dev`).
 
 ## Tests (actual results, 2026-12-11, after the venue enhancement, clean clone of `a14e192` + fresh migrated database)
 
@@ -251,6 +263,6 @@ Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; 
 
 ## Next Recommended Task (updated after the venue enhancement)
 
-1. Developer's review of the venue enhancement and of Phase 8 (nothing pushed).
+1. Developer's review of generated codes, the venue enhancement and Phase 8 (nothing pushed).
 2. After the session ends: export it into `prompts/sessions/` with the script above, inspect, commit.
 3. With approval: add the GitHub remote and push (or create a bundle and run `git bundle verify`).

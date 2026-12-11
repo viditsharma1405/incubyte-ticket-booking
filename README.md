@@ -36,6 +36,8 @@ Every key page at 375, 768 and 1280 px is in [`docs/screenshots`](docs/screensho
 - **Administrators** see **Admin** instead of My Bookings: a dashboard of upcoming events with
   create, edit, delete (with confirmation) and add-seats. Admin accounts cannot book (the API answers
   403). The backend enforces every permission; hiding the UI is only convenience.
+- **Event codes** are assigned by the server (`EVT-000123`, ADR-020): the create form has no code
+  field, the confirmation names the new code, and the edit form shows it read-only.
 - **Venues** (enhancement, ADR-019): the event form has a searchable venue picker with 30 well-known
   Indian venues and every venue admins added, each shown as "Name, City". Once a date is chosen,
   venues that already have an event that day are greyed out; "Other – Add a new venue" saves a new
@@ -95,7 +97,8 @@ Details: [`docs/architecture.md`](docs/architecture.md) (diagrams, transactions,
 Money is `numeric` (never floating point) and the booking stores the price at booking time.
 Deleting an event is a soft delete, so bookings and history survive (and its venue date is freed).
 12 CHECK constraints, 3 foreign keys, two partial indexes, a partial expression index (venue and
-India date) and an expression index (venue name and city), two migrations
+India date) and an expression index (venue name and city), a sequence for generated event codes, three
+migrations
 (`backend/prisma/migrations`). Details:
 [`docs/database-design.md`](docs/database-design.md).
 
@@ -221,24 +224,24 @@ All responses use one envelope: `{ "data": … }` or `{ "error": { "code", "mess
 Every response carries `X-Request-Id`. Authenticated POST/PUT/DELETE need the `X-CSRF-Token`
 header (the value of the `tb_csrf` cookie).
 
-| Method | Path                        | Who      | Purpose                                                     |
-| ------ | --------------------------- | -------- | ----------------------------------------------------------- |
-| POST   | `/api/auth/register`        | public   | Create a customer account (never an admin)                  |
-| POST   | `/api/auth/login`           | public   | Log in; sets the session and CSRF cookies                   |
-| GET    | `/api/auth/me`              | session  | Current user (re-issues the CSRF cookie if needed)          |
-| POST   | `/api/auth/logout`          | —        | Clears both cookies                                         |
-| GET    | `/api/events`               | session  | Upcoming events                                             |
-| GET    | `/api/events/search`        | session  | Filter by name, venue, category, date range, price range    |
-| GET    | `/api/events/:id`           | session  | One event (details page)                                    |
-| POST   | `/api/events`               | admin    | Create an event at `venueId`, or at `newVenue {name, city}` |
-| PUT    | `/api/events/:id`           | admin    | Update an event (any subset of fields; not seats)           |
-| GET    | `/api/venues`               | admin    | Venues for the form; `?startsAt=` marks booked ones         |
-| DELETE | `/api/events/:id`           | admin    | Soft-delete an event (bookings stay valid)                  |
-| POST   | `/api/events/:id/add-seats` | admin    | Add seats: `{ "seats": n }`                                 |
-| POST   | `/api/events/:id/book`      | customer | Book: `{ "tickets": n }`                                    |
-| GET    | `/api/bookings/me`          | session  | The caller's bookings, newest first                         |
-| POST   | `/api/bookings/:id/cancel`  | owner    | Cancel before the event starts                              |
-| GET    | `/api/health`               | public   | Database connectivity check                                 |
+| Method | Path                        | Who      | Purpose                                                                                              |
+| ------ | --------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| POST   | `/api/auth/register`        | public   | Create a customer account (never an admin)                                                           |
+| POST   | `/api/auth/login`           | public   | Log in; sets the session and CSRF cookies                                                            |
+| GET    | `/api/auth/me`              | session  | Current user (re-issues the CSRF cookie if needed)                                                   |
+| POST   | `/api/auth/logout`          | —        | Clears both cookies                                                                                  |
+| GET    | `/api/events`               | session  | Upcoming events                                                                                      |
+| GET    | `/api/events/search`        | session  | Filter by name, venue, category, date range, price range                                             |
+| GET    | `/api/events/:id`           | session  | One event (details page)                                                                             |
+| POST   | `/api/events`               | admin    | Create an event at `venueId` or `newVenue {name, city}`; code optional (server assigns `EVT-000123`) |
+| PUT    | `/api/events/:id`           | admin    | Update an event (any subset of fields; not seats)                                                    |
+| GET    | `/api/venues`               | admin    | Venues for the form; `?startsAt=` marks booked ones                                                  |
+| DELETE | `/api/events/:id`           | admin    | Soft-delete an event (bookings stay valid)                                                           |
+| POST   | `/api/events/:id/add-seats` | admin    | Add seats: `{ "seats": n }`                                                                          |
+| POST   | `/api/events/:id/book`      | customer | Book: `{ "tickets": n }`                                                                             |
+| GET    | `/api/bookings/me`          | session  | The caller's bookings, newest first                                                                  |
+| POST   | `/api/bookings/:id/cancel`  | owner    | Cancel before the event starts                                                                       |
+| GET    | `/api/health`               | public   | Database connectivity check                                                                          |
 
 Error codes include `VALIDATION_ERROR` (400, with field details), `UNAUTHENTICATED` (401),
 `CSRF_REJECTED`/`FORBIDDEN`/`NOT_BOOKING_OWNER` (403), `EVENT_NOT_FOUND` (404),
@@ -254,10 +257,10 @@ package, and a new PostgreSQL database built only from the migrations.
 
 | Suite                                        | Result                              | Coverage (lines / branches) |
 | -------------------------------------------- | ----------------------------------- | --------------------------- |
-| Backend unit (Vitest)                        | 183 passed                          | —                           |
-| Backend integration (Supertest + PostgreSQL) | 492 passed (29 files)               | —                           |
-| Backend total                                | **675 passed, 0 failed** (41 files) | **99.43 % / 97.71 %**       |
-| Frontend unit and component (RTL)            | **125 passed, 0 failed** (11 files) | **98.85 % / 94.33 %**       |
+| Backend unit (Vitest)                        | 196 passed                          | —                           |
+| Backend integration (Supertest + PostgreSQL) | 507 passed (30 files)               | —                           |
+| Backend total                                | **703 passed, 0 failed** (43 files) | **99.45 % / 97.47 %**       |
+| Frontend unit and component (RTL)            | **126 passed, 0 failed** (11 files) | **98.84 % / 94.46 %**       |
 | End-to-end (Playwright, Chromium)            | **14 passed, 0 failed**             | —                           |
 
 Also passing in both packages: `tsc` type checks, ESLint, Prettier, production builds and
@@ -302,7 +305,7 @@ The project has not been deployed. A production setup would be:
 ## Engineering decisions
 
 The decision records are in [`docs/engineering-decisions.md`](docs/engineering-decisions.md)
-(ADR-001…019) and the assumptions in [`docs/assumptions.md`](docs/assumptions.md). The most
+(ADR-001…020) and the assumptions in [`docs/assumptions.md`](docs/assumptions.md). The most
 important:
 
 - **Row locks plus conditional updates plus CHECK constraints** for inventory (ADR-003), rather than

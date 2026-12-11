@@ -19,6 +19,7 @@ Enforcement layers: **V** = request validation (Zod), **S** = service/domain log
 - Comparison is case-insensitive after trimming; codes are stored uppercase (D, AMB-05).
 - Enforced: S (friendly pre-check) + DB unique index (authoritative; also covers two concurrent creates).
 - Failure: `409 Conflict`, e.g. `Event code "ROCK-2027" already exists.` No row created or changed.
+- **Generated codes (E, ADR-020):** when a create leaves the code out (the admin form always does), the server issues the next `EVT-000123` from a database sequence. `EVT-` followed by digits is reserved for generated codes: a client sending one gets 400, except an update repeating the event's own code. Codes are not editable in the UI once issued; the API still allows changing a code on update (same uniqueness rule).
 
 ### BR-02 Required event attributes (A)
 
