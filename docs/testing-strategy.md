@@ -9,11 +9,11 @@ Tools (from `CLAUDE.md`): Vitest, Supertest, React Testing Library, Playwright.
 
 Every business feature follows RED → GREEN → REFACTOR, visible in Git:
 
-| Step | What happens | Commit |
-|---|---|---|
-| RED | Write one focused failing test; **run it and confirm it fails for the expected reason** (not a typo or import error). | `test: <behaviour> (red)` |
-| GREEN | Minimum code to pass; run the module's tests. | `feat: <behaviour>` |
-| REFACTOR | Improve names/structure with tests green; run the full backend suite. | `refactor: <what>` (only when there is something to refactor) |
+| Step     | What happens                                                                                                          | Commit                                                        |
+| -------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| RED      | Write one focused failing test; **run it and confirm it fails for the expected reason** (not a typo or import error). | `test: <behaviour> (red)`                                     |
+| GREEN    | Minimum code to pass; run the module's tests.                                                                         | `feat: <behaviour>`                                           |
+| REFACTOR | Improve names/structure with tests green; run the full backend suite.                                                 | `refactor: <what>` (only when there is something to refactor) |
 
 - Small cycles: one behaviour (one acceptance criterion or edge case) per cycle, not one endpoint per cycle.
 - RED commits contain failing tests by design. That's acceptable on the working branch and is what the assessment asks to see. `main` is only expected to be green at GREEN/REFACTOR commits.
@@ -30,24 +30,26 @@ Every business feature follows RED → GREEN → REFACTOR, visible in Git:
     ┌───┴────────────────────┴───┐  Unit: pure rules, validation schemas, mappers, money, token, config
 ```
 
-| Level | Scope | Database | Speed | Main purpose |
-|---|---|---|---|---|
-| Unit (backend) | `*.rules.ts`, Zod schemas, mappers, money, token service, config parsing, error mapping | none | ms | Business decisions with an injected clock; boundary values |
-| Integration (backend) | HTTP endpoints end to end, repositories, transactions, constraints, concurrency | real PostgreSQL test DB | ~10–100 ms each | Contract, status codes, persisted state, invariants |
-| Component (frontend) | Forms, event card (Book disabled rules), bookings list (Cancel rules), admin forms, auth guards | API client mocked with `vi.mock` | ms | UI behaviour and states |
-| E2E | Real browser, real backend, real DB | dedicated E2E DB | seconds | Critical journeys + responsive screenshots |
+| Level                 | Scope                                                                                           | Database                         | Speed           | Main purpose                                               |
+| --------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------- | --------------- | ---------------------------------------------------------- |
+| Unit (backend)        | `*.rules.ts`, Zod schemas, mappers, money, token service, config parsing, error mapping         | none                             | ms              | Business decisions with an injected clock; boundary values |
+| Integration (backend) | HTTP endpoints end to end, repositories, transactions, constraints, concurrency                 | real PostgreSQL test DB          | ~10–100 ms each | Contract, status codes, persisted state, invariants        |
+| Component (frontend)  | Forms, event card (Book disabled rules), bookings list (Cancel rules), admin forms, auth guards | API client mocked with `vi.mock` | ms              | UI behaviour and states                                    |
+| E2E                   | Real browser, real backend, real DB                                                             | dedicated E2E DB                 | seconds         | Critical journeys + responsive screenshots                 |
 
 **Most backend business behaviour is tested at the integration level against real PostgreSQL** (ADR-010). Mocking Prisma would test the mocks, and the most important guarantees (unique constraints, row locks, rollbacks, CHECKs) exist only in the real database. Pure rules still get fast unit tests so that boundary conditions (exactly now, exactly the seats left) are cheap to cover exhaustively.
 
 ## 3. Backend test architecture
 
 ### 3.1 Test database
+
 - Separate database `ticket_booking_test` on the same Docker PostgreSQL. `DATABASE_URL` comes from `.env.test`; **tests refuse to run if the URL's database name doesn't end in `_test`** (guards against wiping a dev DB).
 - Schema applied with `prisma migrate deploy` in Vitest `globalSetup` — the same migrations as production, so constraints are tested for real.
 - Isolation: `TRUNCATE bookings, events, users RESTART IDENTITY CASCADE` in `beforeEach` for integration files.
 - Integration test files run **sequentially** (`fileParallelism: false` for the integration project) because they share one database. Unit tests run in parallel.
 
 ### 3.2 Helpers
+
 - `createTestApp({ now })` → `createApp` with the test Prisma client, a controllable clock, and lenient rate limits.
 - Factories: `createUser`, `createAdmin`, `createEvent({ startsAt, seats, price, deleted })`, `createBooking`. Factories write **directly through Prisma**, so tests can set up states the API forbids (past events, deleted events, cancelled bookings).
 - `loginAs(user)` → logs in through the real `POST /api/auth/login`, parses `Set-Cookie`, and returns ready-made headers `{ Cookie: 'tb_session=…; tb_csrf=…', 'X-CSRF-Token': … }`. Headers are set explicitly rather than relying on a Supertest cookie jar, because jars don't send `Secure` cookies over the plain-HTTP test connection.
@@ -55,9 +57,11 @@ Every business feature follows RED → GREEN → REFACTOR, visible in Git:
 - Assertion helpers: `expectError(res, status, code)`, `expectSeats(eventId, n)`, `expectBookingCount(n)`.
 
 ### 3.3 "State unchanged" assertions
+
 Every rejected mutation test asserts the response **and** the database: seats identical, booking count identical, booking status identical. This is the assignment's "seats available must not change" made executable.
 
 ### 3.4 Concurrency tests (Phase 6)
+
 - Fire N requests at once with `Promise.all` against the same app instance. Node handles them concurrently, and Prisma's pool (≥ 5 connections) sends them to PostgreSQL in parallel.
 - Cases:
   - 20 × 1 ticket on a 10-seat event → exactly 10 × 201 and 10 × 409, seats 0, never negative;
@@ -72,11 +76,14 @@ Every rejected mutation test asserts the response **and** the database: seats id
 - Safeguard tests: the conditional decrement / conditional cancel are tested directly at repository level (0 rows affected → error and rollback), since under the lock that path can't be reached through the API.
 
 ### 3.5 Time
+
 - The app clock is injected; rule tests use exact boundaries: `startsAt = now` (not bookable), `now − 1 ms`, `now + 1 ms`.
 - Integration tests create "future" events relative to the fixed clock, not the wall clock, so tests don't depend on today's date.
 
 ### 3.6 Security tests
+
 Table-driven:
+
 - every protected route × {no session cookie, malformed JWT, wrong signature, expired, `alg: none`, session of a deleted user} → 401 (EC-MW-01…05, 07);
 - every state-changing authenticated route × {no `X-CSRF-Token`, header ≠ cookie, token signed for another session's `jti`, token with bad signature, foreign `Origin`} → 403 `CSRF_REJECTED`, state unchanged (EC-MW-09, EC-MW-10);
 - register/login/logout × foreign `Origin` → 403; no `Origin` (curl) → allowed;
@@ -87,11 +94,13 @@ Table-driven:
 - production error handler hides stack; rate limiter → 429.
 
 ### 3.7 Defensive limits and constraints
+
 - `tickets = MAX_TICKETS_PER_BOOKING` accepted (if seats allow), `+1` → 400; add-seats reaching exactly `MAX_SEATS_PER_EVENT` capacity → 200, `+1` → 409 `SEAT_LIMIT_EXCEEDED`; capacity counts confirmed tickets (cancel after add-seats never exceeds the limit).
 - Largest price × largest ticket count stores without numeric overflow (`numeric(16,2)`).
 - Direct inserts violating each CHECK (tickets 0 or > 1 000 000, seats < 0 or > 1 000 000 000, wrong total, cancelled without `cancelled_at`, lowercase code/email) are rejected by PostgreSQL.
 
 ## 4. Frontend test architecture
+
 - Vitest + jsdom + React Testing Library + `@testing-library/user-event`.
 - Tests query by role/label (doubles as an accessibility check, NFR-14).
 - API client mocked per test with `vi.mock`. MSW is not added unless the mocks become repetitive (YAGNI).
@@ -101,20 +110,24 @@ Table-driven:
 - Each page tests loading, empty, error and success states.
 
 ## 5. E2E (Playwright) — Phase 8
+
 Journeys (same-origin via the Vite proxy, real cookies): register → login → reload page stays logged in → browse → book → see in My Bookings → cancel; logout → protected pages redirect to login; search/filter; sold-out disables Book; admin create → edit → add seats → delete (booking stays confirmed, shows "Event removed", can still be cancelled); non-admin blocked from admin UI. Viewports 375 / 768 / 1280 for responsiveness and README screenshots.
 
 ## 6. Coverage and reporting
+
 - Vitest coverage (v8). Targets: backend `src/modules/**` and `src/shared/**` ≥ 90 % lines and branches; frontend ≥ 80 % lines. Coverage is a check that the tests are complete, not a goal by itself; untested lines are reviewed, not padded.
 - Test report for submission (PRC-08): Vitest JSON/HTML report + coverage summary for backend and frontend, Playwright HTML report, and a summary table in the README with the actual numbers from the final run.
 
 ## 7. Commands (to be created in Phase 3)
-| Command | Runs |
-|---|---|
-| `npm test` (backend) | unit + integration |
-| `npm run test:unit` / `test:integration` | one level |
-| `npm run test:coverage` | with coverage |
-| `npm test` (frontend) | component tests |
-| `npm run test:e2e` | Playwright |
+
+| Command                                  | Runs               |
+| ---------------------------------------- | ------------------ |
+| `npm test` (backend)                     | unit + integration |
+| `npm run test:unit` / `test:integration` | one level          |
+| `npm run test:coverage`                  | with coverage      |
+| `npm test` (frontend)                    | component tests    |
+| `npm run test:e2e`                       | Playwright         |
 
 ## 8. Mapping to requirements
+
 Every row of the traceability matrix in `docs/requirements.md` names its planned test level (U/I/C/E/M). Each implementation phase updates the matrix **Status** column only after the tests have been run and pass.

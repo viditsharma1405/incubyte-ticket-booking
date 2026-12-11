@@ -7,76 +7,79 @@ Base path `/api`. JSON only. Timestamps in responses are ISO 8601 UTC (`2027-03-
 
 **The assessment specifies 11 endpoints.** One optional endpoint was approved, two supporting endpoints are required by the cookie-based session design (ADR-007), and one read endpoint was added in Phase 7 for the event details page (15 in total).
 
-| # | Method | Path | Auth | Role | Source |
-|---|---|---|---|---|---|
-| 1 | POST | /api/auth/register | — | — | Assessment |
-| 2 | POST | /api/auth/login | — | — | Assessment |
-| 3 | POST | /api/events | session | admin | Assessment |
-| 4 | GET | /api/events | session | any | Assessment |
-| 5 | GET | /api/events/search | session | any | Assessment |
-| 6 | PUT | /api/events/:id | session | admin | Assessment |
-| 7 | DELETE | /api/events/:id | session | admin | Assessment |
-| 8 | POST | /api/events/:id/book | session | user (not admin) | Assessment |
-| 9 | POST | /api/events/:id/add-seats | session | admin | Assessment |
-| 10 | GET | /api/bookings/me | session | any | Assessment |
-| 11 | POST | /api/bookings/:id/cancel | session | owner | Assessment |
-| 12 | GET | /api/health | — | — | Optional (approved) |
-| 13 | GET | /api/auth/me | session | any | Supporting: the SPA can't read an HttpOnly cookie to learn who is logged in |
-| 14 | POST | /api/auth/logout | — | — | Supporting: only the server can clear an HttpOnly cookie |
-| 15 | GET | /api/events/:id | session | any | Supporting (Phase 7): the event details page must load one event for direct links and reloads |
+| #   | Method | Path                      | Auth    | Role             | Source                                                                                        |
+| --- | ------ | ------------------------- | ------- | ---------------- | --------------------------------------------------------------------------------------------- |
+| 1   | POST   | /api/auth/register        | —       | —                | Assessment                                                                                    |
+| 2   | POST   | /api/auth/login           | —       | —                | Assessment                                                                                    |
+| 3   | POST   | /api/events               | session | admin            | Assessment                                                                                    |
+| 4   | GET    | /api/events               | session | any              | Assessment                                                                                    |
+| 5   | GET    | /api/events/search        | session | any              | Assessment                                                                                    |
+| 6   | PUT    | /api/events/:id           | session | admin            | Assessment                                                                                    |
+| 7   | DELETE | /api/events/:id           | session | admin            | Assessment                                                                                    |
+| 8   | POST   | /api/events/:id/book      | session | user (not admin) | Assessment                                                                                    |
+| 9   | POST   | /api/events/:id/add-seats | session | admin            | Assessment                                                                                    |
+| 10  | GET    | /api/bookings/me          | session | any              | Assessment                                                                                    |
+| 11  | POST   | /api/bookings/:id/cancel  | session | owner            | Assessment                                                                                    |
+| 12  | GET    | /api/health               | —       | —                | Optional (approved)                                                                           |
+| 13  | GET    | /api/auth/me              | session | any              | Supporting: the SPA can't read an HttpOnly cookie to learn who is logged in                   |
+| 14  | POST   | /api/auth/logout          | —       | —                | Supporting: only the server can clear an HttpOnly cookie                                      |
+| 15  | GET    | /api/events/:id           | session | any              | Supporting (Phase 7): the event details page must load one event for direct links and reloads |
 
 ---
 
 ## 1. Conventions
 
 ### 1.1 Response envelope
+
 Success: `{ "data": … }` (object or array). `204 No Content` has no body.
 
 Error:
+
 ```json
 {
   "error": {
     "code": "INSUFFICIENT_SEATS",
     "message": "Only 3 seats are available for this event.",
-    "details": [ { "field": "tickets", "message": "Must be at most 3" } ]
+    "details": [{ "field": "tickets", "message": "Must be at most 3" }]
   }
 }
 ```
+
 `code` is stable and machine-readable; `message` is safe to display; `details` only for validation errors.
 
 ### 1.2 Status codes and error codes
 
-| HTTP | `error.code` | When |
-|---|---|---|
-| 400 | `VALIDATION_ERROR` | Body/query fails schema or a configurable defensive limit (with `details`) |
-| 400 | `INVALID_JSON` | Body is not valid JSON |
-| 401 | `UNAUTHENTICATED` | Missing, malformed, tampered or expired session cookie; user no longer exists |
-| 401 | `INVALID_CREDENTIALS` | Login failed (same for unknown email and wrong password) |
-| 403 | `CSRF_REJECTED` | Unsafe request with a disallowed `Origin`, or missing/invalid `X-CSRF-Token` |
-| 403 | `FORBIDDEN` | Authenticated but not an admin |
-| 403 | `NOT_BOOKING_OWNER` | Cancelling someone else's booking |
-| 404 | `EVENT_NOT_FOUND` | No such event, deleted event, or `:id` not a UUID |
-| 404 | `BOOKING_NOT_FOUND` | No such booking, or `:id` not a UUID |
-| 404 | `ROUTE_NOT_FOUND` | Unknown route |
-| 409 | `EMAIL_TAKEN` | Registration with an existing email |
-| 409 | `EVENT_CODE_TAKEN` | Code used by any other event, **including deleted events** |
-| 409 | `INSUFFICIENT_SEATS` | tickets > seats available (includes sold out) |
-| 409 | `EVENT_STARTED` | Book, cancel, update or add seats when `startsAt <= now` |
-| 409 | `BOOKING_ALREADY_CANCELLED` | Second cancel |
-| 409 | `SEAT_LIMIT_EXCEEDED` | Add-seats would push capacity above `MAX_SEATS_PER_EVENT` |
-| 413 | `PAYLOAD_TOO_LARGE` | Body > 10 kb |
-| 429 | `RATE_LIMITED` | Rate limit exceeded |
-| 500 | `INTERNAL_ERROR` | Anything unexpected; no internals exposed |
-| 503 | `SERVICE_UNAVAILABLE` | Health check: database unreachable |
+| HTTP | `error.code`                | When                                                                          |
+| ---- | --------------------------- | ----------------------------------------------------------------------------- |
+| 400  | `VALIDATION_ERROR`          | Body/query fails schema or a configurable defensive limit (with `details`)    |
+| 400  | `INVALID_JSON`              | Body is not valid JSON                                                        |
+| 401  | `UNAUTHENTICATED`           | Missing, malformed, tampered or expired session cookie; user no longer exists |
+| 401  | `INVALID_CREDENTIALS`       | Login failed (same for unknown email and wrong password)                      |
+| 403  | `CSRF_REJECTED`             | Unsafe request with a disallowed `Origin`, or missing/invalid `X-CSRF-Token`  |
+| 403  | `FORBIDDEN`                 | Authenticated but not an admin                                                |
+| 403  | `NOT_BOOKING_OWNER`         | Cancelling someone else's booking                                             |
+| 404  | `EVENT_NOT_FOUND`           | No such event, deleted event, or `:id` not a UUID                             |
+| 404  | `BOOKING_NOT_FOUND`         | No such booking, or `:id` not a UUID                                          |
+| 404  | `ROUTE_NOT_FOUND`           | Unknown route                                                                 |
+| 409  | `EMAIL_TAKEN`               | Registration with an existing email                                           |
+| 409  | `EVENT_CODE_TAKEN`          | Code used by any other event, **including deleted events**                    |
+| 409  | `INSUFFICIENT_SEATS`        | tickets > seats available (includes sold out)                                 |
+| 409  | `EVENT_STARTED`             | Book, cancel, update or add seats when `startsAt <= now`                      |
+| 409  | `BOOKING_ALREADY_CANCELLED` | Second cancel                                                                 |
+| 409  | `SEAT_LIMIT_EXCEEDED`       | Add-seats would push capacity above `MAX_SEATS_PER_EVENT`                     |
+| 413  | `PAYLOAD_TOO_LARGE`         | Body > 10 kb                                                                  |
+| 429  | `RATE_LIMITED`              | Rate limit exceeded                                                           |
+| 500  | `INTERNAL_ERROR`            | Anything unexpected; no internals exposed                                     |
+| 503  | `SERVICE_UNAVAILABLE`       | Health check: database unreachable                                            |
 
 **Order of checks:** origin check (403 `CSRF_REJECTED`) → authentication (401) → CSRF token (403 `CSRF_REJECTED`) → role (403 `FORBIDDEN`) → request validation (400) → then, inside the service: existence (404) → ownership (403) → state conflicts (409).
 
 ### 1.3 Sessions, cookies and CSRF (ADR-007, ADR-014)
 
-| Cookie | Value | Attributes | Readable by JS |
-|---|---|---|---|
-| `tb_session` | JWT (`sub`, `role`, `jti`, `exp`) | `HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=3600` | No |
-| `tb_csrf` | `<random>.<HMAC(CSRF_SECRET, random + jti)>` | `Secure; SameSite=Strict; Path=/; Max-Age=3600` | Yes (by design) |
+| Cookie       | Value                                        | Attributes                                                   | Readable by JS  |
+| ------------ | -------------------------------------------- | ------------------------------------------------------------ | --------------- |
+| `tb_session` | JWT (`sub`, `role`, `jti`, `exp`)            | `HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=3600` | No              |
+| `tb_csrf`    | `<random>.<HMAC(CSRF_SECRET, random + jti)>` | `Secure; SameSite=Strict; Path=/; Max-Age=3600`              | Yes (by design) |
 
 - **Set** by `POST /api/auth/login`. `GET /api/auth/me` re-issues `tb_csrf` if it's missing or not valid for the current session (e.g. left over from an earlier session). **Cleared** by `POST /api/auth/logout` (both cookies, `Max-Age=0`, on the same paths they were set on).
 - **Authenticated state-changing requests** (POST/PUT/DELETE except register/login/logout) must send `X-CSRF-Token: <value of tb_csrf>`. The server checks: header present; header equals cookie (`crypto.timingSafeEqual`); and `HMAC-SHA256(CSRF_SECRET, r + "." + jti)` recomputed with the `jti` of the session that `authenticate` just verified matches the token's signature (constant-time). A missing, mismatched, forged or other-session token → 403 `CSRF_REJECTED`, state unchanged.
@@ -86,30 +89,34 @@ Error:
 - Manual testing with curl: log in with a cookie jar (`-c jar -b jar`), then send `-H "X-CSRF-Token: <tb_csrf value from the jar>"` on POST/PUT/DELETE. Documented in the README in Phase 9.
 
 ### 1.4 Path IDs
+
 UUIDs. A non-UUID returns the resource's 404 code (ADR-013).
 
 ### 1.5 Data types
+
 - Money: string with two decimals, e.g. `"49.99"`. Accepted in requests as a JSON number or numeric string, ≥ 0, ≤ 99 999 999.99, at most 2 decimals.
 - Counts (`tickets`, `seats`, `seatsAvailable`): JSON integers only (AMB-11).
 - Request dates: ISO 8601 date-time **with** offset or `Z` (AMB-10).
 
 ### 1.6 Rate limits (implemented in Phase 4)
+
 Per client IP, in memory (one process), with draft-8 `RateLimit` / `RateLimit-Policy` headers and `Retry-After` on 429:
 
-| Limiter | Applies to | Default | Setting |
-|---|---|---|---|
-| API | every `/api` request | 300 per 15 minutes | `API_RATE_LIMIT_MAX` |
-| Credentials | `POST /api/auth/register` and `POST /api/auth/login`, counted together | 10 per minute | `AUTH_RATE_LIMIT_MAX` |
+| Limiter     | Applies to                                                             | Default            | Setting               |
+| ----------- | ---------------------------------------------------------------------- | ------------------ | --------------------- |
+| API         | every `/api` request                                                   | 300 per 15 minutes | `API_RATE_LIMIT_MAX`  |
+| Credentials | `POST /api/auth/register` and `POST /api/auth/login`, counted together | 10 per minute      | `AUTH_RATE_LIMIT_MAX` |
 
 Behind a reverse proxy, Express's `trust proxy` must be set so the limit applies to the client's IP (Phase 8, deployment).
 
 ### 1.7 Configurable defensive limits (ADR-015)
+
 These are **not assessment requirements**. They're configurable input-sanity limits whose maximum allowed values match database CHECK ceilings, so configuration can never conflict with the database.
 
-| Setting | Default | Allowed config range | Effect |
-|---|---|---|---|
-| `MAX_TICKETS_PER_BOOKING` | 100 000 | 1 – 1 000 000 | `tickets` above it → 400 `VALIDATION_ERROR` |
-| `MAX_SEATS_PER_EVENT` | 1 000 000 | 1 – 1 000 000 000 | `seatsAvailable` at creation or `seats` in add-seats above it → 400; resulting capacity above it → 409 `SEAT_LIMIT_EXCEEDED` |
+| Setting                   | Default   | Allowed config range | Effect                                                                                                                       |
+| ------------------------- | --------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `MAX_TICKETS_PER_BOOKING` | 100 000   | 1 – 1 000 000        | `tickets` above it → 400 `VALIDATION_ERROR`                                                                                  |
+| `MAX_SEATS_PER_EVENT`     | 1 000 000 | 1 – 1 000 000 000    | `seatsAvailable` at creation or `seats` in add-seats above it → 400; resulting capacity above it → 409 `SEAT_LIMIT_EXCEEDED` |
 
 The assessment rule "tickets must not exceed the seats available" is separate and always applies (409 `INSUFFICIENT_SEATS`).
 
@@ -118,30 +125,62 @@ The assessment rule "tickets must not exceed the seats available" is separate an
 ## 2. Resource shapes
 
 ### User
+
 ```json
-{ "id": "uuid", "name": "Asha Rao", "email": "asha@example.com", "role": "user", "createdAt": "..." }
+{
+  "id": "uuid",
+  "name": "Asha Rao",
+  "email": "asha@example.com",
+  "role": "user",
+  "createdAt": "..."
+}
 ```
+
 Never includes `passwordHash`.
 
 ### Event
+
 ```json
 {
-  "id": "uuid", "code": "ROCK-2027", "name": "Rock Night", "venue": "City Arena",
-  "category": "concert", "startsAt": "2027-03-01T14:00:00.000Z",
-  "ticketPrice": "49.99", "seatsAvailable": 120, "createdAt": "...", "updatedAt": "..."
+  "id": "uuid",
+  "code": "ROCK-2027",
+  "name": "Rock Night",
+  "venue": "City Arena",
+  "category": "concert",
+  "startsAt": "2027-03-01T14:00:00.000Z",
+  "ticketPrice": "49.99",
+  "seatsAvailable": 120,
+  "createdAt": "...",
+  "updatedAt": "..."
 }
 ```
+
 Deleted events are never returned by event endpoints.
 
 ### Booking
+
 ```json
 {
-  "id": "uuid", "tickets": 2, "unitPrice": "49.99", "totalPrice": "99.98",
-  "status": "confirmed", "bookedAt": "...", "cancelledAt": null, "cancellable": true,
-  "event": { "id": "uuid", "code": "ROCK-2027", "name": "Rock Night", "venue": "City Arena",
-             "category": "concert", "startsAt": "...", "removed": false }
+  "id": "uuid",
+  "tickets": 2,
+  "unitPrice": "49.99",
+  "totalPrice": "99.98",
+  "status": "confirmed",
+  "bookedAt": "...",
+  "cancelledAt": null,
+  "cancellable": true,
+  "event": {
+    "id": "uuid",
+    "code": "ROCK-2027",
+    "name": "Rock Night",
+    "venue": "City Arena",
+    "category": "concert",
+    "startsAt": "...",
+    "removed": false
+  }
 }
 ```
+
 - `cancellable` = `status === "confirmed" && event.startsAt > now` (server clock). Deletion doesn't affect it.
 - `event.removed` = the event was soft-deleted. A removed event's confirmed booking stays `confirmed` and remains cancellable until the event's start time (ADR-006).
 
@@ -150,23 +189,27 @@ Deleted events are never returned by event endpoints.
 ## 3. Auth
 
 ### 1. `POST /api/auth/register` — FR-AUTH-01, FR-AUTH-05
+
 - Auth: none. Origin check. Rate limit: auth limiter.
 - Body: `name` (string, trimmed, 1–100), `email` (valid, ≤ 254, trimmed, lowercased), `password` (at least 8 characters and at most 72 **bytes** in UTF-8: bcrypt ignores everything after 72 bytes, EC-AUTH-06). Unknown fields, including `role`, are stripped; the user is always `role: "user"`.
 - 201: `{ "data": { "user": User } }`. Sets no cookies; the frontend logs in next.
 - Errors: 400 `VALIDATION_ERROR`/`INVALID_JSON`, 403 `CSRF_REJECTED` (bad Origin), 409 `EMAIL_TAKEN`, 429.
 
 ### 2. `POST /api/auth/login` — FR-AUTH-02, FR-AUTH-03
+
 - Auth: none. Origin check. Rate limit: auth limiter.
 - Body: `email` (same normalisation as register), `password` (1 character to 72 bytes).
 - 200: `{ "data": { "user": User, "expiresAt": "ISO" } }` and `Set-Cookie: tb_session=…`, `Set-Cookie: tb_csrf=…`. **No token in the body.**
 - Errors: 400, 401 `INVALID_CREDENTIALS`, 403 `CSRF_REJECTED` (bad Origin), 429.
 
 ### 13. `GET /api/auth/me` — supporting
+
 - Auth: session.
 - 200: `{ "data": { "user": User, "expiresAt": "ISO" } }`; re-issues `tb_csrf` if missing.
 - Errors: 401 (the SPA treats this as "not logged in").
 
 ### 14. `POST /api/auth/logout` — supporting
+
 - Auth: none required (works with an expired session). Origin check.
 - 204; clears `tb_session` and `tb_csrf`.
 - Note: the JWT remains valid until expiry if it was copied elsewhere; HttpOnly prevents scripts from copying it, and expiry is 1 h (ADR-007).
@@ -176,6 +219,7 @@ Deleted events are never returned by event endpoints.
 ## 4. Events
 
 **Implemented in Phase 5** (`backend/src/modules/events`). Notes:
+
 - No pagination and no client-chosen sorting (AMB-20, confirmed 2026-12-11): list and search return every match, ordered by `startsAt`, then `name`, then `id`. `GET /api/events/:id` was added in Phase 7, test-first, because the event details page needs it (developer decision 2026-12-11: add it only if a frontend page needs it).
 - Search escapes the LIKE wildcards `%` and `_` (and `\`), because Prisma's `contains` doesn't. All queries are parameterised.
 - Update and delete are single conditional `UPDATE`s (`WHERE id = $1 AND deleted_at IS NULL [AND starts_at > now]`), so the deleted and started checks can't race with the write. If nothing matched, a lookup chooses between 404 and 409.
@@ -184,32 +228,37 @@ Deleted events are never returned by event endpoints.
 All require a valid session (401 otherwise). Unsafe methods also require the CSRF token.
 
 ### 4. `GET /api/events` — FR-EVT-03
+
 - Role: any.
 - 200: `{ "data": Event[] }` — not deleted, `startsAt > now`, ordered by `startsAt` then `name`; sold-out events included; empty → `[]`.
 
 ### 5. `GET /api/events/search` — FR-EVT-04
+
 - Role: any. Query params (optional, AND-combined):
 
-  | Param | Rule | Matching |
-  |---|---|---|
-  | `name` | string 1–150 | case-insensitive substring; `%` and `_` matched literally |
-  | `venue` | string 1–150 | case-insensitive substring |
-  | `category` | enum | exact |
-  | `from` | ISO date-time with offset | `startsAt >= from` |
-  | `to` | ISO date-time with offset | `startsAt <= to` |
-  | `minPrice` | money | `ticketPrice >= minPrice` |
-  | `maxPrice` | money | `ticketPrice <= maxPrice` |
+  | Param      | Rule                      | Matching                                                  |
+  | ---------- | ------------------------- | --------------------------------------------------------- |
+  | `name`     | string 1–150              | case-insensitive substring; `%` and `_` matched literally |
+  | `venue`    | string 1–150              | case-insensitive substring                                |
+  | `category` | enum                      | exact                                                     |
+  | `from`     | ISO date-time with offset | `startsAt >= from`                                        |
+  | `to`       | ISO date-time with offset | `startsAt <= to`                                          |
+  | `minPrice` | money                     | `ticketPrice >= minPrice`                                 |
+  | `maxPrice` | money                     | `ticketPrice <= maxPrice`                                 |
 
   `from <= to` and `minPrice <= maxPrice` or 400. Unknown params ignored. Always restricted to upcoming, non-deleted events.
+
 - 200: `{ "data": Event[] }`, same ordering as the list.
 
 ### 3. `POST /api/events` — FR-EVT-02, FR-EVT-07
+
 - Role: admin. CSRF token required.
 - Body (all required): `code` (trimmed, uppercased, `^[A-Z0-9-]{2,30}$`), `name` (1–150), `venue` (1–150), `category` (enum), `startsAt` (> now), `ticketPrice` (money), `seatsAvailable` (integer 0 – `MAX_SEATS_PER_EVENT`).
 - 201: `{ "data": Event }`.
 - Errors: 400, 401, 403, 409 `EVENT_CODE_TAKEN` (also when the code belongs to a deleted event: "Event code ROCK-2027 is already used by an existing or removed event.").
 
 ### 15. `GET /api/events/:id` — event details page (Phase 7)
+
 - Auth: session, any role. GET, so no CSRF token.
 - 200: `{ "data": Event }` (same Event shape as the list). Events that have already started are returned too, so the page can say that booking is closed.
 - 404 `EVENT_NOT_FOUND`: unknown id, malformed id (ADR-013) or soft-deleted event (ADR-006). 401 without a session.
@@ -217,6 +266,7 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 - Tests: `backend/tests/integration/events-get.test.ts` (7).
 
 ### 6. `PUT /api/events/:id` — FR-EVT-05, FR-EVT-07
+
 - Role: admin. CSRF token required.
 - Body: non-empty subset of `code`, `name`, `venue`, `category`, `startsAt`, `ticketPrice` (same rules as create). `seatsAvailable` is rejected with 400 pointing to add-seats (AMB-12).
 - Rules: not found/deleted → 404; started → 409 `EVENT_STARTED`; new `startsAt` must be > now; own code OK; any other event's code (including deleted) → 409. Existing bookings keep their prices.
@@ -225,6 +275,7 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 ### 7. `DELETE /api/events/:id` — FR-EVT-06
 
 **Events with bookings (Phase 5 review of the assignment).** The assignment only says "delete an event". It also requires every booking to be stored with its user, event and price, and only the owner may cancel a booking. A hard delete would either break the bookings' foreign key (`ON DELETE RESTRICT` makes it fail) or erase booking history. So deletion is a soft delete (AMB-07, ADR-006): the event row stays with `deleted_at` set, no booking is changed or cancelled, and owners can still cancel before the start time (Phase 6).
+
 - Role: admin. CSRF token required.
 - Soft delete; allowed for past and future events. **Existing bookings are not cancelled**: they stay `confirmed`, owners may cancel them before the start time, and seats return to the hidden event. The event's code stays reserved permanently.
 - 204.
@@ -237,6 +288,7 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 **Implemented in Phase 5** (`backend/src/modules/inventory`): one transaction that locks the event row (`SELECT … FOR UPDATE`), sums its confirmed tickets, runs the pure `assertCanAddSeats` on the locked row, then runs `UPDATE … SET seats_available = seats_available + n`. "Total seats" is the computed capacity (ADR-004, Phase 5 confirmation). A concurrency test shows the lock keeps racing additions within `MAX_SEATS_PER_EVENT`; with the lock removed, the same test failed.
 
 ### 9. `POST /api/events/:id/add-seats` — FR-BKG-02
+
 - Role: admin. CSRF token required.
 - Body: `{ "seats": integer 1 – MAX_SEATS_PER_EVENT }`.
 - One transaction with the event row locked; allowed for sold-out events.
@@ -248,11 +300,13 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 ## 6. Bookings
 
 **Implemented in Phase 6** (`backend/src/modules/bookings`, seat writes in `modules/inventory`). Notes:
+
 - Check order for booking: session (401) → CSRF (403) → role (403 `FORBIDDEN` for admins) → `tickets` (400) → id format (404) → under the event lock: missing/deleted (404) → started (409) → seats (409). For cancel: session → CSRF → id format (404) → booking exists (404) → under the locks: owner (403) → status (409) → started (409).
 - `INSUFFICIENT_SEATS` messages: "Only N seats are available for this event.", "Only 1 seat is available for this event.", "This event is sold out." The conditional-update safeguard, reachable only if the lock were bypassed, says "Not enough seats are available for this event."
 - Transaction and locking details, and the concurrency evidence: ADR-003 "Implementation and verification (Phase 6)".
 
 ### 8. `POST /api/events/:id/book` — FR-BKG-01, 05, 06, 07
+
 - Role: `user` only; admins get 403 `FORBIDDEN` (AMB-18 revised 2026-12-11). CSRF token required.
 - Body: `{ "tickets": integer }`, 1 ≤ tickets ≤ `MAX_TICKETS_PER_BOOKING` (defensive limit); "≤ seats available" is checked under the row lock.
 - One transaction: lock event; check deleted (404), started (409), seats (409); conditional decrement; insert booking with the price snapshot.
@@ -260,10 +314,12 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 - Errors: 400 (state unchanged), 401, 403 `CSRF_REJECTED`, 404 `EVENT_NOT_FOUND`, 409 `EVENT_STARTED`, 409 `INSUFFICIENT_SEATS` ("Only 3 seats are available for this event." / "This event is sold out.").
 
 ### 10. `GET /api/bookings/me` — FR-BKG-03
+
 - Role: any. Caller's bookings only, both statuses, including removed events; newest `bookedAt` first.
 - 200: `{ "data": Booking[] }`.
 
 ### 11. `POST /api/bookings/:id/cancel` — FR-BKG-04, FR-BKG-08
+
 - Role: owner only (admins get no exception). CSRF token required. Body ignored.
 - One transaction: lock event, lock booking, revalidate owner/status/deletion/start time, conditional cancel, restore seats once.
 - 200: `{ "data": Booking }` (`status: "cancelled"`, `cancellable: false`).
@@ -274,24 +330,25 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 ## 7. Operational
 
 ### 12. `GET /api/health` — optional
+
 - Auth: none. 200 `{ "data": { "status": "ok" } }` after `SELECT 1`; 503 `SERVICE_UNAVAILABLE` if the DB is unreachable. Exposes no data.
 
 ---
 
 ## 8. Endpoint ↔ requirement map
 
-| Endpoint | Requirements | Key edge cases |
-|---|---|---|
-| POST /api/auth/register | FR-AUTH-01, 05, 06 | EC-AUTH-01…09 |
-| POST /api/auth/login | FR-AUTH-02, 03 | EC-AUTH-10…13 |
-| GET /api/events | FR-EVT-03 | EC-LST-01…04 |
-| GET /api/events/search | FR-EVT-04 | EC-SRC-01…13 |
-| POST /api/events | FR-EVT-01, 02, 07 | EC-EVT-01…13 |
-| PUT /api/events/:id | FR-EVT-05, 07 | EC-EVT-14…20 |
-| DELETE /api/events/:id | FR-EVT-06 | EC-EVT-21…27 |
-| POST /api/events/:id/add-seats | FR-BKG-02 | EC-SEAT-01…07 |
-| POST /api/events/:id/book | FR-BKG-01, 05, 06, 07 | EC-BKG-01…21 |
-| GET /api/bookings/me | FR-BKG-03 | EC-ME-01…07 |
-| POST /api/bookings/:id/cancel | FR-BKG-04, 08 | EC-CAN-01…11 |
-| GET /api/auth/me, POST /api/auth/logout | FR-AUTH-03 (supporting) | session/CSRF tests |
-| all protected | FR-AUTH-03, 04, NFR-05…09 | EC-MW-01…10 (cookie-based session and CSRF), EC-X-01…06 |
+| Endpoint                                | Requirements              | Key edge cases                                          |
+| --------------------------------------- | ------------------------- | ------------------------------------------------------- |
+| POST /api/auth/register                 | FR-AUTH-01, 05, 06        | EC-AUTH-01…09                                           |
+| POST /api/auth/login                    | FR-AUTH-02, 03            | EC-AUTH-10…13                                           |
+| GET /api/events                         | FR-EVT-03                 | EC-LST-01…04                                            |
+| GET /api/events/search                  | FR-EVT-04                 | EC-SRC-01…13                                            |
+| POST /api/events                        | FR-EVT-01, 02, 07         | EC-EVT-01…13                                            |
+| PUT /api/events/:id                     | FR-EVT-05, 07             | EC-EVT-14…20                                            |
+| DELETE /api/events/:id                  | FR-EVT-06                 | EC-EVT-21…27                                            |
+| POST /api/events/:id/add-seats          | FR-BKG-02                 | EC-SEAT-01…07                                           |
+| POST /api/events/:id/book               | FR-BKG-01, 05, 06, 07     | EC-BKG-01…21                                            |
+| GET /api/bookings/me                    | FR-BKG-03                 | EC-ME-01…07                                             |
+| POST /api/bookings/:id/cancel           | FR-BKG-04, 08             | EC-CAN-01…11                                            |
+| GET /api/auth/me, POST /api/auth/logout | FR-AUTH-03 (supporting)   | session/CSRF tests                                      |
+| all protected                           | FR-AUTH-03, 04, NFR-05…09 | EC-MW-01…10 (cookie-based session and CSRF), EC-X-01…06 |

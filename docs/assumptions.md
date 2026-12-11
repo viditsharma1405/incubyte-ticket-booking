@@ -10,36 +10,37 @@ Each item lists the issue, possible interpretations, the recommended default, an
 
 ## Summary
 
-| ID | Topic | Default / decision | Essential? | Affects |
-|---|---|---|---|---|
-| AMB-01 | Are event listing and search public? | **DECIDED:** token required for all event endpoints | Decided | Auth, frontend |
-| AMB-02 | How are admins created? | **DECIDED:** seed script from env vars; registration always creates USER | Decided | Auth, setup |
-| AMB-03 | Meaning of "upcoming" | `startsAt > now` | No | Events |
-| AMB-04 | Does search include past events? | No, upcoming only | No | Events |
-| AMB-05 | Event code case sensitivity | Case-insensitive, stored uppercase | No | Events |
-| AMB-06 | Category: fixed list or free text | Fixed: concert, conference, sports, theatre | No | Events, DB |
-| AMB-07 | Deleting an event that has bookings | **DECIDED:** soft delete; booking history kept and shown as removed | Decided | Events, DB |
-| AMB-08 | Price type and free events | Decimal(10,2), ≥ 0 | No | Events, DB |
-| AMB-09 | Creating/updating events in the past | Rejected | No | Events |
-| AMB-10 | Timezones | Store UTC; API takes ISO 8601 with offset | No | All |
-| AMB-11 | `"2"` vs `2` for tickets | Only JSON integers accepted | No | Bookings |
-| AMB-12 | Can PUT change seats available? | No; use add-seats | No | Events, inventory |
-| AMB-13 | Cancel by non-owner: 403 or 404? | 403 | No | Bookings |
-| AMB-14 | Add-seats limits and past events | Integer 1…100 000; rejected for started events | No | Inventory |
-| AMB-15 | Registration fields | name, email, password | No | Auth |
-| AMB-16 | Error status codes and shape | 400/401/403/404/409/429/500, uniform JSON | No | All |
-| AMB-17 | AI co-author trailer identity | **DECIDED:** `Co-authored-by: Claude Code <AI@users.noreply.github.com>` | Decided | Git |
-| AMB-18 | Can admins book tickets? | No (revised 2026-12-11; was Yes) | No | Bookings |
-| AMB-19 | Multiple bookings for the same event | Allowed | No | Bookings |
-| AMB-20 | Pagination | Not implemented | No | Events |
-| AMB-21 | PUT: full replace or partial | Partial (any subset of fields) | No | Events |
-| AMB-22 | Phase prompt files inside `prompts/` | **DECIDED:** `prompts/phase-prompts/` + `prompts/sessions/` (applied) | Decided | Submission |
+| ID     | Topic                                | Default / decision                                                       | Essential? | Affects           |
+| ------ | ------------------------------------ | ------------------------------------------------------------------------ | ---------- | ----------------- |
+| AMB-01 | Are event listing and search public? | **DECIDED:** token required for all event endpoints                      | Decided    | Auth, frontend    |
+| AMB-02 | How are admins created?              | **DECIDED:** seed script from env vars; registration always creates USER | Decided    | Auth, setup       |
+| AMB-03 | Meaning of "upcoming"                | `startsAt > now`                                                         | No         | Events            |
+| AMB-04 | Does search include past events?     | No, upcoming only                                                        | No         | Events            |
+| AMB-05 | Event code case sensitivity          | Case-insensitive, stored uppercase                                       | No         | Events            |
+| AMB-06 | Category: fixed list or free text    | Fixed: concert, conference, sports, theatre                              | No         | Events, DB        |
+| AMB-07 | Deleting an event that has bookings  | **DECIDED:** soft delete; booking history kept and shown as removed      | Decided    | Events, DB        |
+| AMB-08 | Price type and free events           | Decimal(10,2), ≥ 0                                                       | No         | Events, DB        |
+| AMB-09 | Creating/updating events in the past | Rejected                                                                 | No         | Events            |
+| AMB-10 | Timezones                            | Store UTC; API takes ISO 8601 with offset                                | No         | All               |
+| AMB-11 | `"2"` vs `2` for tickets             | Only JSON integers accepted                                              | No         | Bookings          |
+| AMB-12 | Can PUT change seats available?      | No; use add-seats                                                        | No         | Events, inventory |
+| AMB-13 | Cancel by non-owner: 403 or 404?     | 403                                                                      | No         | Bookings          |
+| AMB-14 | Add-seats limits and past events     | Integer 1…100 000; rejected for started events                           | No         | Inventory         |
+| AMB-15 | Registration fields                  | name, email, password                                                    | No         | Auth              |
+| AMB-16 | Error status codes and shape         | 400/401/403/404/409/429/500, uniform JSON                                | No         | All               |
+| AMB-17 | AI co-author trailer identity        | **DECIDED:** `Co-authored-by: Claude Code <AI@users.noreply.github.com>` | Decided    | Git               |
+| AMB-18 | Can admins book tickets?             | No (revised 2026-12-11; was Yes)                                         | No         | Bookings          |
+| AMB-19 | Multiple bookings for the same event | Allowed                                                                  | No         | Bookings          |
+| AMB-20 | Pagination                           | Not implemented                                                          | No         | Events            |
+| AMB-21 | PUT: full replace or partial         | Partial (any subset of fields)                                           | No         | Events            |
+| AMB-22 | Phase prompt files inside `prompts/` | **DECIDED:** `prompts/phase-prompts/` + `prompts/sessions/` (applied)    | Decided    | Submission        |
 
 ---
 
 ## Details
 
 ### AMB-01 Are event listing and search public? — **Essential**
+
 **Issue.** The assignment puts all event endpoints under the heading "Events (Protected)", including `GET /api/events` and `GET /api/events/search`. Many booking sites let visitors browse without logging in.
 **Interpretations.** (a) All event endpoints need a token. (b) Reads are public, writes need a token.
 **Default.** (a). It is the literal text, and an assessor checking "protected" endpoints would test it. The frontend then shows the events page only after login, with the login page as the landing page.
@@ -48,6 +49,7 @@ Each item lists the issue, possible interpretations, the recommended default, an
 **DECISION (approved).** All event endpoints, including `GET /api/events` and `GET /api/events/search`, require a valid token, because the PDF lists them under "Events (Protected)". Unauthenticated visitors see the login/register pages only.
 
 ### AMB-02 How are admins created? — **Essential**
+
 **Issue.** The assignment requires admin-only endpoints but does not say how an admin comes to exist. `CLAUDE.md` forbids creating admins through public registration.
 **Interpretations.** (a) Seed script that creates an admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` env vars. (b) A CLI command to promote an existing user. (c) An admin-only "create admin" endpoint (needs a first admin anyway).
 **Default.** (a), idempotent, documented in the README with demo credentials for local use only. The role is stored on the user and included in the login response.
@@ -55,59 +57,75 @@ Each item lists the issue, possible interpretations, the recommended default, an
 **DECISION (approved).** An idempotent admin seed script reads `ADMIN_EMAIL`, `ADMIN_PASSWORD` (and optional `ADMIN_NAME`) from environment variables, hashes the password, and creates or promotes that account to ADMIN. Credentials are never hardcoded or committed; `.env.example` holds placeholders only. Public registration always creates role USER and never accepts a role from the client.
 
 ### AMB-03 Meaning of "upcoming"
+
 **Default.** `startsAt > now` (server time, UTC). An event that has started is no longer upcoming, matching "has already started" in the frontend rule. Sold-out upcoming events are still listed.
 
 ### AMB-04 Does search include past events?
+
 **Issue.** Search supports a date range, which could point to the past.
 **Default.** Search returns only upcoming events, consistent with the dashboard and with "book" being the purpose. A past-only date range returns an empty list. Admins have no separate "all events" view (not required).
 
 ### AMB-05 Event code case sensitivity and format
+
 **Default.** Trim, uppercase, unique on the normalised value; 2–30 characters of `A–Z`, `0–9`, `-`. So `rock-1` and `ROCK-1` are duplicates. The code can be changed via update (the assignment implies this by mentioning updates with a duplicate code).
 
 ### AMB-06 Category: fixed list or free text
+
 **Issue.** "category (e.g., concert, conference, sports, theatre)" — "e.g." could mean examples of an open set.
 **Default.** Fixed enum of the four named values. It makes filtering reliable and keeps the dropdown simple; adding a value later is a small migration. Not adding an "other" value, to avoid inventing one.
 
 ### AMB-07 Deleting an event that has bookings — **Essential**
+
 **Issue.** The assignment requires `DELETE /api/events/:id` and also requires every booking to be stored with its event. A hard delete either fails on the foreign key or destroys booking history.
 **Interpretations.**
+
 - (a) **Soft delete**: set `deletedAt`; the event disappears from listings, search, booking and admin edits; existing bookings remain visible in My Bookings marked as "event removed".
 - (b) **Restrict**: refuse to delete (409) when any booking exists; hard delete otherwise.
 - (c) **Cascade**: delete the event and its bookings.
-**Default.** (a). It satisfies "delete" from the user's view, keeps the booking record the assignment requires, and never fails unexpectedly for the admin. Cost: every event query must filter `deletedAt IS NULL` (handled once in the repository).
-**Open sub-question.** Should confirmed bookings of a deleted upcoming event be cancelled automatically (tickets no longer usable)? Default: leave them as they are and show "event removed"; there is no payment to refund. Tell me if you prefer automatic cancellation.
-(c) is not recommended: it silently loses data.
+  **Default.** (a). It satisfies "delete" from the user's view, keeps the booking record the assignment requires, and never fails unexpectedly for the admin. Cost: every event query must filter `deletedAt IS NULL` (handled once in the repository).
+  **Open sub-question.** Should confirmed bookings of a deleted upcoming event be cancelled automatically (tickets no longer usable)? Default: leave them as they are and show "event removed"; there is no payment to refund. Tell me if you prefer automatic cancellation.
+  (c) is not recommended: it silently loses data.
 
 **DECISION (approved).** Events are soft-deleted (`deletedAt` set). Deleted events are excluded from listing, search, booking, add-seats, update and second delete (all return 404). Booking history is preserved: My Bookings still shows bookings of a removed event, labelled "Event removed", with its stored name/date/price data. The soft delete is applied uniformly to every deleted event (with or without bookings), which keeps one code path and never loses history. Existing confirmed bookings are not auto-cancelled (no payments exist); whether the Cancel button stays available for them is settled in Phase 2.
 
 ### AMB-08 Price type and free events
+
 **Default.** `DECIMAL(10,2)`, value ≥ 0, at most 2 decimals. Free events (0) allowed. Currency is not specified; prices are a plain amount and the frontend shows one currency symbol from configuration (choose it in Phase 7).
 
 ### AMB-09 Creating/updating events in the past
+
 **Default.** Rejected (400). The assignment only forbids booking past events, but creating one has no use and would never be listed. Updating other fields of an event that already started is also rejected (409) to keep history stable.
 
 ### AMB-10 Timezones
+
 **Default.** Stored as `timestamptz` (UTC). API requires ISO 8601 strings with an offset (`2027-03-01T19:30:00+05:30` or `Z`). Frontend shows local time and sends ISO with offset.
 
 ### AMB-11 `"2"` vs `2` for tickets
+
 **Default.** Only JSON integers. `"2"` → 400. The assignment's example uses a number; strict typing avoids surprises like `"2abc"`.
 
 ### AMB-12 Can PUT change seats available?
+
 **Issue.** Seats available is an event attribute, but the assignment provides a dedicated add-seats endpoint, and bookings change seats continuously.
 **Default.** PUT does not accept `seatsAvailable`; seats change only through booking, cancellation and add-seats. Avoids an admin overwriting seats and silently undoing concurrent bookings. Reducing seats is therefore not possible (not required).
 
 ### AMB-13 Cancel by a non-owner: 403 or 404?
+
 **Default.** 403 `You can only cancel your own bookings.` Clear and matches the wording. (404 would hide that the booking exists; acceptable but less clear for the assessment.)
 
 ### AMB-14 Add-seats limits and past events
-*Phase 2 update:* the numeric limit is superseded by ADR-015 (configurable `MAX_SEATS_PER_EVENT` applied to total capacity); the started-event rule below is unchanged.
+
+_Phase 2 update:_ the numeric limit is superseded by ADR-015 (configurable `MAX_SEATS_PER_EVENT` applied to total capacity); the started-event rule below is unchanged.
 **Default.** Integer from 1 to 100 000 per call (prevents overflow). Rejected with 409 for started events, because the seats could never be sold. Allowed for sold-out events (that is the main use).
 
 ### AMB-15 Registration fields
+
 **Default.** `name` (1–100 chars), `email` (valid, unique, case-insensitive), `password` (8–72 characters). Registration returns the created user (201) but does not log in automatically; the frontend logs in right after for convenience.
 
 ### AMB-16 Error status codes and shape
+
 **Default.**
+
 - `400` malformed or invalid input (schema)
 - `401` missing/invalid/expired token, bad credentials
 - `403` authenticated but not allowed (role, ownership)
@@ -119,6 +137,7 @@ Body: `{ "error": { "code": "INSUFFICIENT_SEATS", "message": "Only 3 seats left.
 Some teams use 422 for business-rule failures; 409 is chosen for consistency. Confirmed in Phase 2 (ADR-009); the final code list is in `api-design.md` §1.2.
 
 ### AMB-17 AI co-author trailer identity — **Essential (before the first commit)**
+
 **Issue.** The assignment shows `Co-authored-by: AI Tool Name <AI@users.noreply.github.com>` and `CLAUDE.md` asks for "the actual AI tool identity accepted by the assessment". The identity must be honest and consistent.
 **Options.** (a) `Co-authored-by: Claude <noreply@anthropic.com>` (Anthropic's standard Claude Code trailer). (b) Follow the example's domain literally, e.g. `Co-authored-by: Claude <claude@users.noreply.github.com>`.
 **Default.** (a), because it is Claude Code's real identity. Both follow the "two empty lines before the trailer" format. Please confirm.
@@ -132,29 +151,36 @@ Co-authored-by: Claude Code <AI@users.noreply.github.com>
 The trailer is added only to commits where Claude Code actually contributed. If another AI tool (e.g. ChatGPT) contributed to a commit, its own truthful trailer is added as well. AI co-authorship is never fabricated.
 
 ### AMB-18 Can admins book tickets?
+
 **Original default (Phase 1).** Yes. The assignment restricts certain actions to admins but never forbids admins from booking. They can cancel only their own bookings.
 
 **Revised by the developer, 2026-12-11 (after Phase 7): No.** Admin accounts operate the catalogue; customers book from their own accounts. `POST /api/events/:id/book` requires role `user` (403 `FORBIDDEN` for admins, checked before validation); the UI hides Book buttons and My Bookings from admins. `GET /api/bookings/me` and cancellation are unchanged, so any booking an admin made before the change stays visible to and cancellable by its owner through the API.
 
 ### AMB-19 Multiple bookings for the same event
+
 **Default.** Allowed; each is a separate booking record. No per-user maximum (none is specified).
 
 ### AMB-20 Pagination
+
 **Default.** Not implemented (YAGNI); a sensible result limit can be added later. The assignment says "a list of all upcoming events".
 **Confirmed (2026-12-11, Phase 5).** The Phase 5 prompt asked for pagination and sorting; the developer chose to keep this approved decision. List and search return every match, ordered by start time, then name, then id.
 
 ### AMB-21 PUT: full replace or partial
+
 **Default.** Accept any non-empty subset of editable fields (code, name, venue, category, startsAt, ticketPrice) and validate each provided field. Slightly less REST-pure than full replacement, but simpler for the admin form and for manual testing.
 
 ### AMB-22 Phase prompt files inside `prompts/` — **Essential (before submission)**
+
 **Issue.** The assignment says `prompts/` must hold the AI chat history "exactly as your tool exports or saves it", for every session. `prompts/` currently holds hand-written phase prompts (`phase-01…09.md`). These are inputs, not chat exports. Assessors might read them as edited or summarised history.
 **Default.** Keep the phase prompts but move them to `prompts/phase-prompts/`, and store each session's raw export (for example Claude Code's `.jsonl` transcript or `/export` output) in `prompts/sessions/` without editing. Redact only credentials, personal data (including your email address) and local paths. The README explains the layout. No files will be moved without your approval.
 
 **DECISION (approved, applied 2026-12-10).**
+
 - `prompts/phase-prompts/` — hand-written phase instructions (moved there from `prompts/`).
 - `prompts/sessions/` — complete, original, unedited exports of **every** AI session used for this assessment, from **both Claude Code and ChatGPT**. Only credentials, personal information (including email addresses) and local file paths may be redacted.
 
 Preservation plan:
+
 - Claude Code: each session's raw `.jsonl` transcript is saved by Claude Code under `~/.claude/projects/<encoded-working-dir>/<session-id>.jsonl`. The current session's transcript is `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl` (the session started in the home folder). Copy each file unchanged into `prompts/sessions/` once its session ends (copying mid-session captures an incomplete log), and optionally also save `/export` output.
 - ChatGPT: only the developer can export these (ChatGPT data export or public share links). Save each conversation unchanged into `prompts/sessions/`, named with the tool, e.g. `chatgpt-<topic>.json` or a `.txt`/`.md` file containing the share link.
 - A checklist of every session is verified in Phase 9 before submission.

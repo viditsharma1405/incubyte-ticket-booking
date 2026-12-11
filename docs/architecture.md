@@ -4,6 +4,7 @@
 **Inputs:** approved Phase 1 documents (`requirements.md`, `business-rules.md`, `edge-cases.md`, `assumptions.md`).
 
 Companion documents:
+
 - `docs/database-design.md` — schema, ER diagram, constraints, transactions
 - `docs/api-design.md` — endpoint contracts, cookies/CSRF, error convention
 - `docs/testing-strategy.md` — TDD workflow and test architecture
@@ -36,6 +37,7 @@ flowchart LR
 **Why a modular monolith.** The domain is small, and every important rule (no overselling, atomic cancel) needs one ACID transaction across events and bookings. A single process and database give that directly. Microservices would turn one transaction into a distributed-consistency problem for no benefit. Module boundaries keep the code organised as if it could be split later.
 
 **Runtime environment.**
+
 - Node.js ≥ 22 LTS (developer machine runs 25; `engines` will require ≥ 22).
 - PostgreSQL 16 via Docker Compose on host port **5433** (a local PostgreSQL 14 already uses 5432). Any PostgreSQL ≥ 14 works.
 - Vite as the frontend build tool and dev server (needed by React; pairs with Vitest).
@@ -44,16 +46,17 @@ flowchart LR
 
 ## 2. Backend modules
 
-| Module | Responsibility | Owns (data) | Depends on |
-|---|---|---|---|
-| **auth** | Register, login, logout, current user; password hashing; JWT issue/verify; session and CSRF cookies; `authenticate`, `requireCsrf`, `requireRole` middleware | — (uses users) | users |
-| **users** | User persistence and lookup; admin seed script | `users` table | — |
-| **events** | Create, update, soft-delete, list upcoming, search | `events` table, except `seats_available` after creation | — |
-| **inventory** | Every change to `seats_available` (decrement on booking, increment on cancellation, add seats), event row locks, seat limits | `events.seats_available` | — |
-| **bookings** | Book, my bookings, cancel; price snapshot; ownership; booking row locks | `bookings` table | inventory |
-| **shared** | Config, Prisma client, transaction runner, clock, errors, HTTP helpers, money helpers | — | — |
+| Module        | Responsibility                                                                                                                                               | Owns (data)                                             | Depends on |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | ---------- |
+| **auth**      | Register, login, logout, current user; password hashing; JWT issue/verify; session and CSRF cookies; `authenticate`, `requireCsrf`, `requireRole` middleware | — (uses users)                                          | users      |
+| **users**     | User persistence and lookup; admin seed script                                                                                                               | `users` table                                           | —          |
+| **events**    | Create, update, soft-delete, list upcoming, search                                                                                                           | `events` table, except `seats_available` after creation | —          |
+| **inventory** | Every change to `seats_available` (decrement on booking, increment on cancellation, add seats), event row locks, seat limits                                 | `events.seats_available`                                | —          |
+| **bookings**  | Book, my bookings, cancel; price snapshot; ownership; booking row locks                                                                                      | `bookings` table                                        | inventory  |
+| **shared**    | Config, Prisma client, transaction runner, clock, errors, HTTP helpers, money helpers                                                                        | —                                                       | —          |
 
 ### Boundary rules
+
 1. A module writes only to data it owns. Bookings never runs `UPDATE events`; it calls inventory functions with the transaction client.
 2. Modules use each other only through each module's public `index.ts`. Deep imports into another module's repository are blocked with ESLint `no-restricted-imports`.
 3. Dependencies point one way: `bookings → inventory`, `auth → users`. No cycles; `events`, `inventory` and `users` depend only on `shared`.
@@ -137,26 +140,27 @@ flowchart TB
 
 ### Route ownership
 
-| # | Route | Module | Source |
-|---|---|---|---|
-| 1 | `POST /api/auth/register` | auth | Assessment |
-| 2 | `POST /api/auth/login` | auth | Assessment |
-| 3 | `POST /api/events` | events | Assessment |
-| 4 | `GET /api/events` | events | Assessment |
-| 5 | `GET /api/events/search` | events | Assessment |
-| 6 | `PUT /api/events/:id` | events | Assessment |
-| 7 | `DELETE /api/events/:id` | events | Assessment |
-| 8 | `POST /api/events/:id/book` | bookings | Assessment |
-| 9 | `POST /api/events/:id/add-seats` | inventory | Assessment |
-| 10 | `GET /api/bookings/me` | bookings | Assessment |
-| 11 | `POST /api/bookings/:id/cancel` | bookings | Assessment |
-| 12 | `GET /api/health` | shared | Optional (approved) |
-| 13 | `GET /api/auth/me` | auth | Supporting, required by cookie sessions (ADR-007) |
-| 14 | `POST /api/auth/logout` | auth | Supporting, required by cookie sessions (ADR-007) |
+| #   | Route                            | Module    | Source                                            |
+| --- | -------------------------------- | --------- | ------------------------------------------------- |
+| 1   | `POST /api/auth/register`        | auth      | Assessment                                        |
+| 2   | `POST /api/auth/login`           | auth      | Assessment                                        |
+| 3   | `POST /api/events`               | events    | Assessment                                        |
+| 4   | `GET /api/events`                | events    | Assessment                                        |
+| 5   | `GET /api/events/search`         | events    | Assessment                                        |
+| 6   | `PUT /api/events/:id`            | events    | Assessment                                        |
+| 7   | `DELETE /api/events/:id`         | events    | Assessment                                        |
+| 8   | `POST /api/events/:id/book`      | bookings  | Assessment                                        |
+| 9   | `POST /api/events/:id/add-seats` | inventory | Assessment                                        |
+| 10  | `GET /api/bookings/me`           | bookings  | Assessment                                        |
+| 11  | `POST /api/bookings/:id/cancel`  | bookings  | Assessment                                        |
+| 12  | `GET /api/health`                | shared    | Optional (approved)                               |
+| 13  | `GET /api/auth/me`               | auth      | Supporting, required by cookie sessions (ADR-007) |
+| 14  | `POST /api/auth/logout`          | auth      | Supporting, required by cookie sessions (ADR-007) |
 
 **The assessment specifies 11 endpoints (1–11).** `GET /api/health` is an optional 12th. Endpoints 13–14 exist only because the token is now an HttpOnly cookie: JavaScript can neither read it to learn who is logged in nor delete it to log out. `/api/events/search` is registered before `/api/events/:id` (EC-SRC-12).
 
 ### Composition and dependency inversion
+
 - `createApp(deps)` builds the Express app from explicitly passed dependencies (Prisma client, clock, config). `server.ts` passes the real ones; tests pass a test DB client and a controllable clock. No DI container (ADR-011).
 - Services get collaborators through factory functions (`createBookingService({ inventory, bookingRepo, tx, clock })`). This serves testing and module boundaries, not abstraction for its own sake.
 - No generic repository base class, no CQRS, no event bus.
@@ -282,13 +286,13 @@ The limit is on the event's **total capacity** (available + confirmed), so cance
 
 ## 6. Concurrency summary
 
-| Operation | Locks (in order) | Checks done under lock | Extra safeguard |
-|---|---|---|---|
-| Book | event | deleted, started, seats ≥ tickets | conditional decrement `WHERE seats_available >= n`; CHECK `seats_available >= 0` |
-| Cancel | event → booking | owner, status, deletion state, started | conditional `WHERE status = 'confirmed'`; CHECK on `cancelled_at` |
-| Add seats | event | deleted, started, capacity limit | CHECK `seats_available <= 1 000 000 000` |
-| Update / delete event | event (implicit, single `UPDATE`) | deleted (`WHERE deleted_at IS NULL`), started (update) | unique code index |
-| Create event / register | — | — | unique index (`P2002` → 409) |
+| Operation               | Locks (in order)                  | Checks done under lock                                 | Extra safeguard                                                                  |
+| ----------------------- | --------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Book                    | event                             | deleted, started, seats ≥ tickets                      | conditional decrement `WHERE seats_available >= n`; CHECK `seats_available >= 0` |
+| Cancel                  | event → booking                   | owner, status, deletion state, started                 | conditional `WHERE status = 'confirmed'`; CHECK on `cancelled_at`                |
+| Add seats               | event                             | deleted, started, capacity limit                       | CHECK `seats_available <= 1 000 000 000`                                         |
+| Update / delete event   | event (implicit, single `UPDATE`) | deleted (`WHERE deleted_at IS NULL`), started (update) | unique code index                                                                |
+| Create event / register | —                                 | —                                                      | unique index (`P2002` → 409)                                                     |
 
 - One consistent lock order (event before booking) means no deadlock cycle can form. If PostgreSQL ever reports a deadlock or a lock timeout, the transaction rolls back and the API returns 500 with no partial state.
 - Isolation `READ COMMITTED` (PostgreSQL default) is enough: a `FOR UPDATE` that waited re-reads the newest committed row version before continuing.
@@ -298,30 +302,31 @@ The limit is on the event's **total capacity** (available + confirmed), so cance
 
 ## 7. Security architecture
 
-| Concern | Design |
-|---|---|
-| Session token | HS256 JWT (`sub`, `role`, `jti`, `exp` 1 h), algorithm pinned on verify, `JWT_SECRET` ≥ 32 chars. Sent **only** as cookie `tb_session`: `HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=3600`. Never in a response body, never readable by JavaScript (ADR-007). |
-| CSRF | Three layers (ADR-014): (1) `SameSite=Strict` session cookie; (2) **signed double-submit token, cryptographically bound to the session**: login and `/auth/me` set cookie `tb_csrf` (`Secure; SameSite=Strict; Path=/`, readable by JS) = `r.HMAC-SHA256(CSRF_SECRET, r + "." + jti)` with `r` = 32 random bytes. Every state-changing request with a session must send it back in `X-CSRF-Token`; the server requires the header, compares it with the cookie using `crypto.timingSafeEqual`, and recomputes the HMAC with the `jti` of the verified session (constant-time compare). Tokens from other sessions or forged tokens → 403; (3) **Origin check**: `APP_ORIGIN` (the frontend origin) is required config, validated at startup; any POST/PUT/PATCH/DELETE whose `Origin` header is present and not exactly `APP_ORIGIN` → 403. Register and login have no session yet and are protected by the Origin check (blocks login CSRF). |
-| Current user | `authenticate` reads the cookie, verifies the JWT, loads the user by id. Deleted users get 401, and role changes take effect immediately; the DB role is used for authorization. |
-| Authorization | `requireRole('admin')` on admin routes. Ownership is checked inside the cancellation transaction (bookings service), not in middleware. |
-| Passwords | bcrypt (`bcryptjs`) cost 12 (`BCRYPT_ROUNDS`, lowered only in tests). 8–72 chars. Never logged or returned. |
-| Login enumeration | Same 401 `INVALID_CREDENTIALS` for unknown email and wrong password; dummy hash compare for unknown emails. |
-| Logout | Clears `tb_session` and `tb_csrf`. The JWT stays cryptographically valid until expiry; with HttpOnly cookies it can't be read by scripts, and the 1-hour expiry bounds the risk. Server-side revocation is out of scope (documented trade-off). |
-| Admin creation | Only the seed script (`src/scripts/seed-admin.ts`, `npm run seed:admin`) from `ADMIN_EMAIL` / `ADMIN_PASSWORD`; registration strips `role` (ADR-008). |
-| Input validation | Zod on every body, path and query param; unknown fields stripped; body ≤ 10 kb; malformed JSON → 400. Defensive limits are configurable (ADR-015). |
-| SQL injection | Prisma parameterised queries; raw SQL only via tagged `$queryRaw` (parameterised). |
-| Rate limiting | `express-rate-limit`: register + login together 10 req/min/IP (`AUTH_RATE_LIMIT_MAX`); all API 300 req/15 min/IP (`API_RATE_LIMIT_MAX`); in-memory, single process. |
-| Headers / CORS | `helmet` defaults. **No CORS middleware**: same-origin only, so browsers block cross-origin reads by default. |
-| Cookies in development | `COOKIE_SECURE=true` by default. Chrome and Firefox accept `Secure` cookies on `http://localhost`; `COOKIE_SECURE=false` is allowed only for local development and refused at startup when `NODE_ENV=production`. |
-| Errors | Central handler; unknown errors → 500 `INTERNAL_ERROR` without stack in production. |
-| Configuration | `config/env.ts` validates all env vars and limits at startup; process exits with a clear message if missing, weak or out of range. `.env.example` has placeholders only. |
-| Frontend | Never sees the JWT. Reads `tb_csrf` and sends it as `X-CSRF-Token` on unsafe requests. React escaping, no `dangerouslySetInnerHTML`. On 401: clear auth state and go to login. |
+| Concern                | Design                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Session token          | HS256 JWT (`sub`, `role`, `jti`, `exp` 1 h), algorithm pinned on verify, `JWT_SECRET` ≥ 32 chars. Sent **only** as cookie `tb_session`: `HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=3600`. Never in a response body, never readable by JavaScript (ADR-007).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| CSRF                   | Three layers (ADR-014): (1) `SameSite=Strict` session cookie; (2) **signed double-submit token, cryptographically bound to the session**: login and `/auth/me` set cookie `tb_csrf` (`Secure; SameSite=Strict; Path=/`, readable by JS) = `r.HMAC-SHA256(CSRF_SECRET, r + "." + jti)` with `r` = 32 random bytes. Every state-changing request with a session must send it back in `X-CSRF-Token`; the server requires the header, compares it with the cookie using `crypto.timingSafeEqual`, and recomputes the HMAC with the `jti` of the verified session (constant-time compare). Tokens from other sessions or forged tokens → 403; (3) **Origin check**: `APP_ORIGIN` (the frontend origin) is required config, validated at startup; any POST/PUT/PATCH/DELETE whose `Origin` header is present and not exactly `APP_ORIGIN` → 403. Register and login have no session yet and are protected by the Origin check (blocks login CSRF). |
+| Current user           | `authenticate` reads the cookie, verifies the JWT, loads the user by id. Deleted users get 401, and role changes take effect immediately; the DB role is used for authorization.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Authorization          | `requireRole('admin')` on admin routes. Ownership is checked inside the cancellation transaction (bookings service), not in middleware.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Passwords              | bcrypt (`bcryptjs`) cost 12 (`BCRYPT_ROUNDS`, lowered only in tests). 8–72 chars. Never logged or returned.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Login enumeration      | Same 401 `INVALID_CREDENTIALS` for unknown email and wrong password; dummy hash compare for unknown emails.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Logout                 | Clears `tb_session` and `tb_csrf`. The JWT stays cryptographically valid until expiry; with HttpOnly cookies it can't be read by scripts, and the 1-hour expiry bounds the risk. Server-side revocation is out of scope (documented trade-off).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Admin creation         | Only the seed script (`src/scripts/seed-admin.ts`, `npm run seed:admin`) from `ADMIN_EMAIL` / `ADMIN_PASSWORD`; registration strips `role` (ADR-008).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Input validation       | Zod on every body, path and query param; unknown fields stripped; body ≤ 10 kb; malformed JSON → 400. Defensive limits are configurable (ADR-015).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| SQL injection          | Prisma parameterised queries; raw SQL only via tagged `$queryRaw` (parameterised).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Rate limiting          | `express-rate-limit`: register + login together 10 req/min/IP (`AUTH_RATE_LIMIT_MAX`); all API 300 req/15 min/IP (`API_RATE_LIMIT_MAX`); in-memory, single process.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Headers / CORS         | `helmet` defaults. **No CORS middleware**: same-origin only, so browsers block cross-origin reads by default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Cookies in development | `COOKIE_SECURE=true` by default. Chrome and Firefox accept `Secure` cookies on `http://localhost`; `COOKIE_SECURE=false` is allowed only for local development and refused at startup when `NODE_ENV=production`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Errors                 | Central handler; unknown errors → 500 `INTERNAL_ERROR` without stack in production.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Configuration          | `config/env.ts` validates all env vars and limits at startup; process exits with a clear message if missing, weak or out of range. `.env.example` has placeholders only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Frontend               | Never sees the JWT. Reads `tb_csrf` and sends it as `X-CSRF-Token` on unsafe requests. React escaping, no `dangerouslySetInnerHTML`. On 401: clear auth state and go to login.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
-**Residual risk, stated honestly:** HttpOnly stops token *theft* by XSS, but an XSS payload running in the page could still make requests as the user while the page is open (it can read `tb_csrf`). XSS prevention therefore remains essential: React escaping, no raw HTML, helmet's default headers.
+**Residual risk, stated honestly:** HttpOnly stops token _theft_ by XSS, but an XSS payload running in the page could still make requests as the user while the page is open (it can read `tb_csrf`). XSS prevention therefore remains essential: React escaping, no raw HTML, helmet's default headers.
 
 ---
 
 ## 8. Frontend architecture (implemented in Phase 7)
+
 - Vite + React + TypeScript + Tailwind; React Router.
 - `api/` — one fetch wrapper: same-origin requests (cookies sent automatically), adds `X-CSRF-Token` from the `tb_csrf` cookie on POST/PUT/DELETE, parses the envelope, throws typed `ApiError`.
 - `auth/` — `AuthProvider` calls `GET /api/auth/me` on load to find the current user; `login`, `logout` call the API; `RequireAuth` / `RequireAdmin` guards.
@@ -329,6 +334,7 @@ The limit is on the event's **total capacity** (available + confirmed), so cance
 - Display rules mirror the server and are never trusted: Book disabled when `seatsAvailable === 0` or `startsAt <= now`; Cancel shown when the booking's `cancellable` is true; removed events labelled "Event removed".
 
 **As implemented (Phase 7)** — `frontend/src`:
+
 - `api/` — `client.ts` (the only `fetch`; CSRF header; `onSessionExpired` listeners for 401 `UNAUTHENTICATED`), one typed module per backend area (`auth`, `events`, `bookings`, `health`), `types.ts` mirroring the API DTOs (money as strings).
 - `auth/` — `AuthProvider` (the only global state: loading / anonymous / authenticated), `RequireAuth`, `RequireAdmin`, `GuestOnly`.
 - `components/ui/` — the design system (Button, fields, Alert, Badge, EmptyState, PageHeader, Spinner, accessible Modal); `components/layout/` — app shell.
@@ -342,14 +348,14 @@ The limit is on the event's **total capacity** (available + confirmed), so cance
 
 ## 9. Requirement coverage
 
-| Requirement group | Covered by |
-|---|---|
-| FR-PLT-01…03 | §1, §2, §8 |
-| FR-AUTH-01…06 | auth + users modules, §7, `api-design.md` §3 |
-| FR-EVT-01…07 | events module, `database-design.md` §3.3, `api-design.md` §4 |
-| FR-BKG-01…08 | inventory + bookings modules, §3–6, `database-design.md` §5–6 |
-| FR-FE-01…15 | §8 (details Phase 7) |
-| NFR-01, NFR-02 | `testing-strategy.md` |
-| NFR-05…12 | §6, §7, `database-design.md` |
-| NFR-13 | §2 |
-| PRC-* | `engineering-context.md`, Phase 9 |
+| Requirement group | Covered by                                                    |
+| ----------------- | ------------------------------------------------------------- |
+| FR-PLT-01…03      | §1, §2, §8                                                    |
+| FR-AUTH-01…06     | auth + users modules, §7, `api-design.md` §3                  |
+| FR-EVT-01…07      | events module, `database-design.md` §3.3, `api-design.md` §4  |
+| FR-BKG-01…08      | inventory + bookings modules, §3–6, `database-design.md` §5–6 |
+| FR-FE-01…15       | §8 (details Phase 7)                                          |
+| NFR-01, NFR-02    | `testing-strategy.md`                                         |
+| NFR-05…12         | §6, §7, `database-design.md`                                  |
+| NFR-13            | §2                                                            |
+| PRC-*             | `engineering-context.md`, Phase 9                             |

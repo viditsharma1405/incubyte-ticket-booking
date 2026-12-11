@@ -6,19 +6,19 @@ Contracts: `api-design.md` §1.2–1.6 and §3. Code: `backend/src/modules/auth`
 
 ## Flow
 
-| Step | Endpoint | Result |
-|---|---|---|
-| Register | `POST /api/auth/register` `{ name, email, password }` | 201 `{ data: { user } }`, always `role: "user"`; no cookies |
-| Log in | `POST /api/auth/login` `{ email, password }` | 200 `{ data: { user, expiresAt } }` + cookies `tb_session` and `tb_csrf` |
-| Who am I | `GET /api/auth/me` | 200 `{ data: { user, expiresAt } }`, or 401 (= not logged in) |
-| Log out | `POST /api/auth/logout` | 204, both cookies expired |
+| Step     | Endpoint                                              | Result                                                                   |
+| -------- | ----------------------------------------------------- | ------------------------------------------------------------------------ |
+| Register | `POST /api/auth/register` `{ name, email, password }` | 201 `{ data: { user } }`, always `role: "user"`; no cookies              |
+| Log in   | `POST /api/auth/login` `{ email, password }`          | 200 `{ data: { user, expiresAt } }` + cookies `tb_session` and `tb_csrf` |
+| Who am I | `GET /api/auth/me`                                    | 200 `{ data: { user, expiresAt } }`, or 401 (= not logged in)            |
+| Log out  | `POST /api/auth/logout`                               | 204, both cookies expired                                                |
 
 ## Cookies
 
-| Cookie | Content | Attributes |
-|---|---|---|
-| `tb_session` | HS256 JWT: `sub` (user id), `role`, `jti`, `iat`, `exp` = 1 h | `HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=3600` |
-| `tb_csrf` | `<32 random bytes>.<HMAC-SHA256(CSRF_SECRET, random + "." + jti)>`, base64url | `Secure; SameSite=Strict; Path=/; Max-Age=3600` (readable by JS) |
+| Cookie       | Content                                                                       | Attributes                                                       |
+| ------------ | ----------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `tb_session` | HS256 JWT: `sub` (user id), `role`, `jti`, `iat`, `exp` = 1 h                 | `HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=3600`     |
+| `tb_csrf`    | `<32 random bytes>.<HMAC-SHA256(CSRF_SECRET, random + "." + jti)>`, base64url | `Secure; SameSite=Strict; Path=/; Max-Age=3600` (readable by JS) |
 
 `Secure` is dropped only when `COOKIE_SECURE=false`, which startup refuses in production.
 
@@ -28,13 +28,13 @@ Contracts: `api-design.md` §1.2–1.6 and §3. Code: `backend/src/modules/auth`
 origin check (all unsafe methods) → authenticate → requireCsrf (unsafe methods) → requireRole('admin') → validation → service
 ```
 
-| Layer | Fails with | Notes |
-|---|---|---|
-| Rate limit | 429 `RATE_LIMITED` | API: 300 / 15 min / IP. Register + login together: 10 / min / IP |
-| Origin check | 403 `CSRF_REJECTED` | Present `Origin` must equal `APP_ORIGIN` exactly; no `Origin` (curl) passes |
-| `authenticate` | 401 `UNAUTHENTICATED` | Verifies the JWT (HS256 pinned, expiry from the app clock), then **loads the user from the database**: deleted users are rejected and role changes apply on the next request |
-| `requireCsrf` | 403 `CSRF_REJECTED` | `X-CSRF-Token` must equal the `tb_csrf` cookie (constant-time) and be signed for this session's `jti` |
-| `requireRole('admin')` | 403 `FORBIDDEN` | Uses the database role, never the token claim |
+| Layer                  | Fails with            | Notes                                                                                                                                                                        |
+| ---------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rate limit             | 429 `RATE_LIMITED`    | API: 300 / 15 min / IP. Register + login together: 10 / min / IP                                                                                                             |
+| Origin check           | 403 `CSRF_REJECTED`   | Present `Origin` must equal `APP_ORIGIN` exactly; no `Origin` (curl) passes                                                                                                  |
+| `authenticate`         | 401 `UNAUTHENTICATED` | Verifies the JWT (HS256 pinned, expiry from the app clock), then **loads the user from the database**: deleted users are rejected and role changes apply on the next request |
+| `requireCsrf`          | 403 `CSRF_REJECTED`   | `X-CSRF-Token` must equal the `tb_csrf` cookie (constant-time) and be signed for this session's `jti`                                                                        |
+| `requireRole('admin')` | 403 `FORBIDDEN`       | Uses the database role, never the token claim                                                                                                                                |
 
 Register, login and logout have no session, so they rely on the Origin check (which also blocks
 login CSRF). `GET` requests never change state and need no CSRF token.
@@ -83,17 +83,17 @@ curl -s -b jar -X POST $B/auth/logout
 
 ## Tests
 
-| File | Covers |
-|---|---|
-| `src/config/env.test.ts` | Secrets, origin, cookie and limit settings refused when missing or invalid |
-| `src/modules/auth/password-hasher.test.ts` | Hashing, salting, cost, unknown-user path |
-| `src/modules/auth/session-token.test.ts` | Expiry boundary, wrong secret, tampering, `alg: none`, other algorithms, bad claims |
-| `src/modules/auth/csrf-token.test.ts` | Header/cookie match, other session, forged and malformed tokens |
-| `tests/integration/auth-register.test.ts` | EC-AUTH-01…09 |
-| `tests/integration/auth-login.test.ts` | EC-AUTH-10…12, cookie attributes |
-| `tests/integration/auth-session.test.ts` | `/me`, logout, EC-MW-01…05, 07, 08 |
-| `tests/integration/auth-authorization.test.ts` | `requireCsrf`, `requireRole`, check order (EC-MW-06, 08, 09) |
-| `tests/integration/security-origin.test.ts` | Origin check (EC-MW-10) |
-| `tests/integration/security-rate-limit.test.ts` | EC-AUTH-13 and the API limit |
-| `tests/integration/admin-seed.test.ts` | Seed behaviour, env validation, CLI |
-| `tests/integration/app.test.ts` | EC-AUTH-14 (database down) |
+| File                                            | Covers                                                                              |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `src/config/env.test.ts`                        | Secrets, origin, cookie and limit settings refused when missing or invalid          |
+| `src/modules/auth/password-hasher.test.ts`      | Hashing, salting, cost, unknown-user path                                           |
+| `src/modules/auth/session-token.test.ts`        | Expiry boundary, wrong secret, tampering, `alg: none`, other algorithms, bad claims |
+| `src/modules/auth/csrf-token.test.ts`           | Header/cookie match, other session, forged and malformed tokens                     |
+| `tests/integration/auth-register.test.ts`       | EC-AUTH-01…09                                                                       |
+| `tests/integration/auth-login.test.ts`          | EC-AUTH-10…12, cookie attributes                                                    |
+| `tests/integration/auth-session.test.ts`        | `/me`, logout, EC-MW-01…05, 07, 08                                                  |
+| `tests/integration/auth-authorization.test.ts`  | `requireCsrf`, `requireRole`, check order (EC-MW-06, 08, 09)                        |
+| `tests/integration/security-origin.test.ts`     | Origin check (EC-MW-10)                                                             |
+| `tests/integration/security-rate-limit.test.ts` | EC-AUTH-13 and the API limit                                                        |
+| `tests/integration/admin-seed.test.ts`          | Seed behaviour, env validation, CLI                                                 |
+| `tests/integration/app.test.ts`                 | EC-AUTH-14 (database down)                                                          |

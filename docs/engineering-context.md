@@ -1,15 +1,18 @@
 # Engineering Context
 
 ## Project
+
 Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (authoritative). Project rules: `CLAUDE.md`.
 
 ## Current Status
+
 - Current phase: **Phase 7 — Frontend: complete, awaiting review** (not yet approved)
 - Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11); Phase 5 (approved 2026-12-11); Phase 6 (approved 2026-12-11)
 - Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`
 - Next phase: Phase 8 — Hardening (`prompts/phase-prompts/phase-08-hardening.md`), only after Phase 7 approval
 
 ## Documents
+
 - Phase 1 (approved): `requirements.md` (+ traceability matrix), `business-rules.md`, `edge-cases.md`, `assumptions.md`
 - Phase 2 (approved): `architecture.md`, `database-design.md`, `api-design.md`, `testing-strategy.md`, `engineering-decisions.md` (ADR-001…015, all Accepted)
 - Phase 7: `api-design.md` endpoint 15 (`GET /api/events/:id`); `architecture.md` §8 "As implemented"; requirements matrix FR-FE-01…15, NFR-04, NFR-14, FR-PLT-03 done; README status, screenshots, UI overview and E2E instructions; `docs/screenshots/` (7 pages × 3 widths)
@@ -18,10 +21,12 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 - Phase 4: `authentication.md` (flow, cookies, middleware order, seed, curl, test map); `api-design.md` §1.6 rate limits added (old §1.6 is now §1.7); ADR-008 implementation note; requirements matrix statuses updated (also Phase 3 rows FR-PLT-01, NFR-11)
 
 ## Approved decisions
+
 - Phase 1: AMB-01 all event endpoints need a session; AMB-02 admin via seed script from env; AMB-07 soft delete; AMB-17 trailer `Co-authored-by: Claude Code <AI@users.noreply.github.com>` after two blank lines (`git commit --cleanup=verbatim`); AMB-22 `prompts/phase-prompts/` + `prompts/sessions/`.
 - Phase 2 review: modular monolith; modules auth/users/events/inventory/bookings; routes → controller → service → repository; `SELECT … FOR UPDATE`; Decimal money + price snapshot; soft delete with codes reserved permanently; bookings of deleted events stay confirmed and owners can cancel before start (seats return to the hidden event); 409 for conflicts; Express 5; PostgreSQL in Docker on 5433; optional health endpoint.
 
 ## Key Phase 2 decisions (Accepted)
+
 - ADR-007: JWT only in cookie `tb_session` (HttpOnly, Secure, SameSite=Strict, Path=/api, 1 h). No localStorage, no token in bodies. Supporting endpoints `GET /api/auth/me`, `POST /api/auth/logout`.
 - ADR-014: CSRF = SameSite=Strict + signed double-submit (`tb_csrf` = r.HMAC-SHA256(CSRF_SECRET, r.jti), sent as `X-CSRF-Token` on authenticated POST/PUT/DELETE; verified with timingSafeEqual against the verified session's jti) + Origin check (present `Origin` must exactly equal required config `APP_ORIGIN`) on all state-changing methods. Same-origin deployment (Vite proxy in dev); no CORS.
 - ADR-003: lock order always event → booking. Booking checks deleted/started/seats under the event lock + conditional decrement `WHERE seats_available >= n`. Cancel: read event_id → BEGIN → lock event → lock booking → revalidate owner/status/deletion/start → conditional cancel (`WHERE status='confirmed'`, must hit 1 row) → only then increment seats → COMMIT.
@@ -30,10 +35,12 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 - ADR-005 fix: `total_price numeric(16,2)` (the old `numeric(12,2)` could overflow).
 
 ## Endpoints
+
 All 15 implemented: health, auth (register, login, me, logout), events (`GET /api/events`, `GET /api/events/search`, `GET /api/events/:id`, `POST /api/events`, `PUT /api/events/:id`, `DELETE /api/events/:id`), inventory (`POST /api/events/:id/add-seats`), bookings (`POST /api/events/:id/book`, `GET /api/bookings/me`, `POST /api/bookings/:id/cancel`).
 11 from the assessment + optional `GET /api/health` + 2 supporting auth endpoints (`/api/auth/me`, `/api/auth/logout`) + `GET /api/events/:id` (Phase 7, needed by the details page; any role; started events included; deleted/unknown/malformed → 404) = 15.
 
 ## Technology Stack (installed in Phase 3; exact versions pinned in package.json)
+
 - Backend: Node ≥ 22.12 (dev: 25.2), TypeScript 6.0.3 (not 7: typescript-eslint 8.75 supports < 6.1), Express 5.3.0, Zod 4.6.7, Prisma 7.10.1 + @prisma/adapter-pg + pg 8.23.1 (Prisma 7 requires a driver adapter), helmet 9.0.0. Dev: tsx, Vitest 5.1.2, Supertest 7.3.2, ESLint 10.16 + typescript-eslint 8.75, Prettier 3.10.2.
 - Phase 4 added (exact pins): jsonwebtoken 9.0.3, bcryptjs 3.0.3, cookie-parser 1.4.7, express-rate-limit 8.7.6; dev: @types/jsonwebtoken, @types/cookie-parser.
 - npm `overrides`: `effect` 3.22.6 (fixes high-severity ReDoS advisory in Prisma CLI dependency, dev-only). `npm audit`: 0 vulnerabilities in both packages.
@@ -42,15 +49,18 @@ All 15 implemented: health, auth (register, login, me, logout), events (`GET /ap
 - Frontend: React 19.3.1, React Router 8.5.4, Vite 8.4.2, Tailwind 4.3.5 (@tailwindcss/vite), TypeScript 6.0.3; Vitest + jsdom + RTL 16 + jest-dom 8; ESLint (replaced the template's oxlint to match the approved stack). Phase 7 added only `@playwright/test` 1.66.0 (dev; Chromium downloaded to the user cache with `npx playwright install chromium`). No runtime dependencies were added.
 
 ## Database Design
+
 - `users`(id, name, email unique lowercase, password_hash, role user|admin, timestamps)
 - `events`(id, code unique incl. deleted, name, venue, category enum, starts_at, ticket_price numeric(10,2) ≥ 0, seats_available int 0..1e9, timestamps, deleted_at)
 - `bookings`(id, user_id FK RESTRICT, event_id FK RESTRICT, tickets 1..1e6, unit_price numeric(10,2), total_price numeric(16,2) = unit_price × tickets, status confirmed|cancelled, booked_at, cancelled_at iff cancelled)
 - CHECKs and partial indexes added by migration SQL.
 
 ## Key Business Invariants
+
 Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking of started or deleted events; price snapshot; atomic book/cancel/add-seats; no overselling; owner-only cancel before start, exactly once; capacity (seats + Σ confirmed) changes only via add-seats and stays ≤ MAX_SEATS_PER_EVENT.
 
 ## Implemented in Phase 6 (bookings)
+
 - Config: `MAX_TICKETS_PER_BOOKING` (1..1e6, default 100 000).
 - inventory additions: `lockEvent` also returns `ticketPrice` (type `EventLock`); `takeSeats` (UPDATE … seats − n WHERE not deleted AND seats ≥ n → boolean); `returnSeats` (increment, no deleted filter).
 - bookings module: `bookings.rules` (pure `assertCanBook`, `assertCanCancel`, `isCancellable`; errors BOOKING_NOT_FOUND, NOT_BOOKING_OWNER, BOOKING_ALREADY_CANCELLED, INSUFFICIENT_SEATS), `bookings.repository` (create with event summary, `listForUser` bookedAt DESC then id, `findEventId`, `lockBooking` via `$queryRaw … FOR UPDATE`, `markCancelled` = conditional update → null when not confirmed), `bookings.service` (book: lock → now → rules → takeSeats → insert with locked price; cancel: findEventId → lock event → lock booking → now → rules → markCancelled → returnSeats; listMine), `bookings.mapper` (`toBookingDto(booking, now)`: price strings, cancellable, event summary with removed), `bookings.routes` mounted at `/api` (`authenticate` + `requireCsrf` on book/cancel; book also `requireRole('user')` since the AMB-18 revision; ownership checked in the service on locked rows).
@@ -58,16 +68,19 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Test helpers: `forgedSessionToken` (auth.ts), `capacityOf` (events.ts).
 
 ## Developer decisions after Phase 7 (2026-12-11)
+
 - **AMB-18 revised: admins cannot book.** API 403 `FORBIDDEN` (role check before validation); UI hides Book and My Bookings for admins (`RequireCustomer` sends `/bookings` to `/admin`; details page offers Edit event). Commits `325057b`…`c9df5d2`.
 - **Partial cancellation: not adopted.** Cancellation stays whole-booking, as the assignment specifies ("marks the booking as cancelled … cannot be cancelled twice"). Customers who may cancel some tickets later can make separate bookings.
 - **Ticket categories (Silver, Gold…): future enhancement (ISS-14), not built.** The assignment defines one price and one seat count per event.
 
 ## Phase 5 developer decisions (2026-12-11)
+
 - No pagination or client sorting (AMB-20 kept): list/search return all matches ordered by startsAt, name, id; plain `{ data: Event[] }`.
 - ADR-004 kept: no `total_seats` column / `totalSeats` field; "total seats" = available + Σ confirmed tickets; add-seats raises both by N (tested).
 - No `GET /api/events/:id` now; add in Phase 7 only if a page needs it.
 
 ## Implemented in Phase 5 (events, inventory)
+
 - Config: `MAX_SEATS_PER_EVENT` (1..1e9, default 1e6).
 - shared: `money/money.ts` (`moneySchema`: number or string, ≤ 2 decimals, 0..99999999.99 → exact "x.yy" string; `formatMoney`), `http/ids.ts` (`parseId` → resource 404 for non-UUIDs), `http/validation.ts` (+ `fieldError`, `requiredString`, `wholeNumber`), `db/errors.ts` (+ `isRecordNotFound` P2025), `db/transaction.ts` (`inTransaction`, maxWait 5 s, timeout 10 s), `errors/event-errors.ts` (`eventNotFound`, `eventStarted` shared by events/inventory/bookings).
 - events module: schemas (create, partial update rejecting `seatsAvailable` and empty bodies, search with from ≤ to and min ≤ max), repository (create, listUpcoming, search with LIKE-wildcard escaping, findById, `updateIfEditable` = one conditional UPDATE, `softDelete` = conditional updateMany), service (future-start check on create/update, P2002 → 409 EVENT_CODE_TAKEN, P2025 diagnosed into 404/409 EVENT_STARTED), routes (all `authenticate`; writes `authenticate → requireCsrf → requireRole('admin')`), `toEventDto` (no deletedAt, price string).
@@ -75,6 +88,7 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Test helpers: `tests/helpers/events.ts` (NOW, DAY, inFuture, createEvent, createConfirmedBooking).
 
 ## Implemented in Phase 4 (auth, users)
+
 - Config (`config/env.ts`): JWT_SECRET, CSRF_SECRET (≥ 32, must differ), APP_ORIGIN (exact http(s) origin), COOKIE_SECURE (default true; false refused in production), BCRYPT_ROUNDS (4–15, default 12), AUTH_RATE_LIMIT_MAX (10/min), API_RATE_LIMIT_MAX (300/15 min). `parseConfig` shared helper.
 - `createApp({ db, config, clock?, logger? })`; middleware order: helmet → API rate limit → origin check → json → cookie-parser → routes.
 - auth module: `password-hasher` (bcryptjs, dummy-hash compare for unknown users), `session-token` (HS256 pinned, 1 h from injected clock, null on any invalid token), `csrf-token` (r.HMAC bound to jti, timingSafeEqual), `auth.service` (register always role user; P2002 → 409 EMAIL_TAKEN; login → 401 INVALID_CREDENTIALS identical for unknown email/wrong password), `auth.cookies`, `auth.middleware` (`createAuthMiddleware` → authenticate [reloads user from DB every request], requireCsrf, requireRole; caller stored in a WeakMap, read with `currentAuth(req)`), routes register/login/me/logout.
@@ -84,6 +98,7 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Test helpers: `tests/helpers/app.ts` (createTestApp, testConfig, createSettableClock), `auth.ts` (createUser, loginAs → explicit Cookie + X-CSRF-Token headers), `cookies.ts` (setCookies), `http.ts` (expectError, detailFields).
 
 ## Implemented in Phase 3 (foundation)
+
 - Backend: `createApp(deps)` (helmet, JSON 10 kb, no CORS) / `server.ts` (env load via `process.loadEnvFile`, graceful shutdown); `config/env.ts` (Zod: NODE_ENV, PORT, DATABASE_URL); `shared/errors/AppError`; `shared/http/error-handler` (envelope; INVALID_JSON, PAYLOAD_TOO_LARGE, ROUTE_NOT_FOUND, generic 500); `shared/db/prisma.ts` (createPrismaClient with PrismaPg); `shared/health` (`GET /api/health` → 200 / 503 SERVICE_UNAVAILABLE); `shared/logger`.
 - Module folders auth/users/events/inventory/bookings and shared/clock, shared/money exist as empty placeholders (.gitkeep). ESLint `no-restricted-imports` regex enforces imports via other modules' `index.js` (verified with a temporary violation).
 - Prisma: schema (users, events, bookings, 3 enums), migration `20261210182618_init` incl. hand-written CHECK constraints; partial indexes via preview feature `partialIndexes` (so Prisma won't drop them; drift check produced an empty migration). Generated client in `backend/src/generated/prisma` (gitignored, `postinstall` regenerates).
@@ -91,24 +106,28 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - README: initial setup and scripts; initial `## My AI Usage` section.
 
 ## Tests (actual results, 2026-12-11, end of Phase 6)
+
 - See the final Phase 6 report for the full run. Before the docs commit: backend **548/548** (33 files), every bookings and inventory file 100 % lines.
 - Phase 6 TDD cycles (red commit → green commit): MAX_TICKETS config, booking/cancel rules (unit), book endpoint, My Bookings, cancel endpoint. Tests that passed on first run are labelled so in their commits: booking concurrency, cancellation concurrency, rollback/failure injection, booking authorization table, safeguard tests. Each concurrency/rollback file was shown to fail when the protection it covers was removed temporarily (ADR-003 table).
 - Correction during GREEN, stated in the commit: the My Bookings past-event test kept a session that had expired after the clock moved 2 days; it now logs in again.
 - Manual smoke (compiled build, NODE_ENV=production, test DB, then emptied): book 3 of 5 (59.97), 3 more → 409 "Only 2 seats…", string tickets 400, other user cancel 403, delete event, My Bookings shows removed: true and cancellable, booking the deleted event 404, owner cancel 200, second cancel 409, seats back to 5 on the hidden event.
 
 ## Tests (actual results, 2026-12-11, end of Phase 5)
+
 - See the final Phase 5 report; summary of the backend run before the docs commit: **437/437 passing** (24 files). Event/inventory files ≥ 95 % lines.
 - Phase 5 TDD cycles (red commit → green commit): MAX_SEATS config, money, create, list, search, update, delete, add-seats rule (unit), add-seats endpoint. Extra tests that passed at once are labelled so in their commits (lock race test, verified to fail without FOR UPDATE; table-driven authorization; coverage gap tests).
 - Corrections during GREEN, stated in commits: list test codes 'A'/'B' violated the code CHECK (changed to ALPHA/BETA, constraint untouched); search '%' matched everything until wildcards were escaped; `27029bc` was committed with 1 failing test (seats-only update produced two details) and fixed in `a326480`.
 - Manual smoke (compiled build, NODE_ENV=production, test DB, then truncated): create (code uppercased, +05:30 → UTC, "49.9" → "49.90"), duplicate 409, list, search, update, PUT seats 400, add-seats 120 → 150, user add-seats 403, delete 204, list empty, reuse deleted code 409.
 
 ## Tests (actual results, 2026-12-11, end of Phase 4)
+
 - Backend: **207/207 passing** (14 files; unit 70, integration 137). Coverage: 99.06 % lines, 98.01 % branches; every file in modules/auth and modules/users 100 % lines and branches. Uncovered: `consoleLogger` body, error-handler default branch (both Phase 3). Seed CLI excluded from coverage (tested end to end in a child process).
 - Frontend: 10/10 (unchanged in Phase 4). Typecheck, lint, Prettier, build pass in both packages; `npm audit` 0 vulnerabilities in both.
 - Phase 4 TDD cycles (red commit → green commit): config, password hashing, session tokens, CSRF tokens, registration, login/cookies, me/logout, Origin check, CSRF/role middleware, rate limiting, admin seed. Test corrections made during GREEN are stated in the commit messages (rate-limit policy header).
 - Manual smoke (compiled build, NODE_ENV=production, test DB): seed created then unchanged; register with role admin → user; cross-site register 403; login cookies with exact attributes; /me with cookie jar 200; logout expires both; 8th of the 10-per-minute credential requests → 429 after earlier ones.
 
 ## Tests at the end of Phase 3
+
 - Backend: 45/45 passing — unit 15 (env 11, error handler 4), integration 30 (app/HTTP 7, schema & constraints 23). Coverage: 95.7 % lines, 90.5 % branches.
 - Frontend: 10/10 passing (API client 7, app shell 3). Coverage: 97.6 % lines.
 - Typecheck, lint, Prettier, production build: pass in both packages. `prisma migrate status`: up to date.
@@ -117,6 +136,7 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - TDD cycles run (RED confirmed before GREEN): env config; HTTP foundation; schema constraints (backend); API client; app shell (frontend). Each red/green commit was re-verified in a clean worktree of that commit.
 
 ## Implemented in Phase 7 (frontend)
+
 - Backend: `GET /api/events/:id` (`events.service.get`, route after `/search`), 7 integration tests.
 - Structure: see `architecture.md` §8 "As implemented". Routes: `/login`, `/register` (GuestOnly); `/` events, `/events/:id`, `/bookings` (RequireAuth); `/admin`, `/admin/events/new`, `/admin/events/:id/edit` (RequireAdmin); `*` not found.
 - API client: CSRF header from `tb_csrf` on POST/PUT/DELETE (ISS-03); `onSessionExpired` → AuthProvider switches to anonymous with "Your session has expired. Please log in again."
@@ -126,6 +146,7 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Frontend gate used before each green commit: `tsc -b && eslint . && prettier --check . && vitest run`.
 
 ## Tests (actual results, 2026-12-11, end of Phase 7)
+
 - Backend: **555/555** (34 files); coverage 99.52 % lines, 98.04 % branches; `GET /api/events/:id` 7/7.
 - Frontend unit/component: **112/112** (11 files); coverage 98.09 % lines, 93.88 % branches. Low files: `api/health.ts` 0 % (mocked in all page tests; exercised by E2E), `auth/auth-context.ts` 57 % (the "useAuth outside provider" guard).
 - Playwright: **13/13** — 3 responsive (375/768/1280 px, no sideways scroll on 7 pages), 3 customer journeys, 2 admin (UI + API 403; create/edit/add seats/delete → "Event removed" booking still cancellable), 4 CSRF (valid; missing and forged/other-session token → 403 shown in the dialog, seats unchanged; reload re-issues the token; foreign Origin → 403), 1 ownership (another user's cancel → 403 NOT_BOOKING_OWNER, booking unchanged).
@@ -133,38 +154,44 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - TDD cycles (red → green): CSRF/session expiry, endpoints/formatting/rules, auth/guards/shell, event discovery, booking dialog/details, My Bookings/cancel, admin, E2E (red on the 375 px overflow) → layout fix. Test corrections during GREEN are stated in the commits (loading-state races fixed with a deferred response; ambiguous `role=status` queries; E2E cookie tampering moved after page load).
 
 ## Issue tracker (reviewed 2026-12-11, after Phase 6; updated at the end of Phase 7)
+
 Statuses: **Open** = to be done in the named phase; **Deferred** = consciously postponed to the named phase; **Accepted** = permanent limitation, documented, no work planned; **Closed** = done and verified. Deferred items are not resolved until their phase closes them.
 
 ### Open
+
 None. (ISS-01…04 were closed in Phase 7; see Closed.)
 
 ### Deferred (Phase 8)
-| ID | Issue | Resolution plan | Constraint |
-|---|---|---|---|
+
+| ID     | Issue                                                                                                                                                                                              | Resolution plan                                                                                                                                                                                                                                                        | Constraint                                                                                               |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | ISS-05 | Pool contention: a booking waiting for the event lock holds one of the `pg` pool's 10 connections; once the pool is exhausted, requests wait up to `maxWait` 5 s and fail with an unexplained 500. | Size the pool and the transaction `maxWait`/`timeout` for production; investigate mapping pool-acquisition / transaction-start timeouts (Prisma P2024 / P2028-style errors) to 503 `SERVICE_UNAVAILABLE` with a "try again" message and `Retry-After`, instead of 500. | Rollback guarantees must stay intact: a timed-out request changes nothing. Tested with a forced timeout. |
-| ISS-06 | Behind a reverse proxy, `req.ip` is the proxy's address, so all clients share one rate-limit counter. | Configure Express `trust proxy` for the actual deployment: exact hop count or the trusted proxy addresses/subnets from configuration. | Never `trust proxy = true`; only known proxy infrastructure is trusted. |
-| ISS-07 | Markdown docs (README, `docs/*.md`) were never formatted; 12 files differ from Prettier. | Format all Markdown consistently and add a Markdown formatting check to the quality scripts during Phase 8 cleanup. | Content unchanged; formatting-only commit. |
+| ISS-06 | Behind a reverse proxy, `req.ip` is the proxy's address, so all clients share one rate-limit counter.                                                                                              | Configure Express `trust proxy` for the actual deployment: exact hop count or the trusted proxy addresses/subnets from configuration.                                                                                                                                  | Never `trust proxy = true`; only known proxy infrastructure is trusted.                                  |
+| ISS-07 | Markdown docs (README, `docs/*.md`) were never formatted; 12 files differ from Prettier.                                                                                                           | Format all Markdown consistently and add a Markdown formatting check to the quality scripts during Phase 8 cleanup.                                                                                                                                                    | Content unchanged; formatting-only commit.                                                               |
 
 ### Accepted (no work planned)
-| ID | Limitation | Why accepted |
-|---|---|---|
-| ISS-08 | Logout clears both cookies but does not revoke the JWT server-side. **A token copied before logout remains valid until it expires (at most 1 h).** | Approved ADR-007 behaviour: stateless sessions, no denylist or token version. HttpOnly stops scripts from reading the token; the short lifetime bounds the risk. |
-| ISS-09 | Rate-limit counters (`express-rate-limit` memory store) are per process and reset on restart. **With several instances, each keeps its own counters, so the effective limit multiplies by the instance count.** | Correct for the single-instance assessment deployment. A multi-instance deployment would need a shared store (e.g. Redis), which is out of scope. |
-| ISS-10 | No pagination or client-chosen sorting on list/search. | AMB-20, confirmed by the developer in Phase 5. |
-| ISS-14 | No ticket categories (e.g. Silver/Gold with their own price and seats). **Future enhancement**, developer decision 2026-12-11. | Outside the assignment (one price and one seat count per event). Would need a ticket-type table, per-type seats and locking, and changes to booking, add-seats, search and the UI; to be planned as its own phase if wanted. |
+
+| ID     | Limitation                                                                                                                                                                                                      | Why accepted                                                                                                                                                                                                                 |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ISS-08 | Logout clears both cookies but does not revoke the JWT server-side. **A token copied before logout remains valid until it expires (at most 1 h).**                                                              | Approved ADR-007 behaviour: stateless sessions, no denylist or token version. HttpOnly stops scripts from reading the token; the short lifetime bounds the risk.                                                             |
+| ISS-09 | Rate-limit counters (`express-rate-limit` memory store) are per process and reset on restart. **With several instances, each keeps its own counters, so the effective limit multiplies by the instance count.** | Correct for the single-instance assessment deployment. A multi-instance deployment would need a shared store (e.g. Redis), which is out of scope.                                                                            |
+| ISS-10 | No pagination or client-chosen sorting on list/search.                                                                                                                                                          | AMB-20, confirmed by the developer in Phase 5.                                                                                                                                                                               |
+| ISS-14 | No ticket categories (e.g. Silver/Gold with their own price and seats). **Future enhancement**, developer decision 2026-12-11.                                                                                  | Outside the assignment (one price and one seat count per event). Would need a ticket-type table, per-type seats and locking, and changes to booking, add-seats, search and the UI; to be planned as its own phase if wanted. |
 
 ### Closed
-| ID | Issue | Closed by |
-|---|---|---|
-| ISS-11 | FR-AUTH-03/04 per-route 401/403 tests. | Phases 5–6: table-driven tests for every event and booking route. |
-| ISS-12 | Booking a deleted event → 404; bookings of deleted events stay listed (backend part of FR-EVT-06). | Phase 6 (tests passing). The UI label is ISS-02. |
-| ISS-13 | `returnSeats` was added in `5e1a577` before anything used it. | Confirmed 2026-12-11: its only production use is the cancellation transaction (`bookings.service.ts`, after the conditional cancel). No change needed. |
-| ISS-01 | Booking, My Bookings and cancellation screens. | Phase 7: `BookingDialog`, `EventDetailsPage`, `MyBookingsPage`, `CancelDialog`; RTL tests and E2E journeys. |
-| ISS-02 | "Event removed" label on My Bookings. | Phase 7: from `event.removed`; Cancel driven only by `cancellable`. RTL test and E2E (admin deletes → customer sees the label and can still cancel). |
-| ISS-03 | CSRF token in the SPA (mandatory). | Phase 7: client sends `X-CSRF-Token`; unit tests (missing → no header and 403 surfaced, invalid → 403 surfaced, valid → sent) and real-browser E2E (valid, missing, forged, other session's token, foreign Origin; state unchanged on rejection). |
-| ISS-04 | `GET /api/events/:id`. | Phase 7 (`3984ea1`, `c13fb61`): needed by the details page for direct links and reloads; 7 integration tests. |
+
+| ID     | Issue                                                                                              | Closed by                                                                                                                                                                                                                                         |
+| ------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ISS-11 | FR-AUTH-03/04 per-route 401/403 tests.                                                             | Phases 5–6: table-driven tests for every event and booking route.                                                                                                                                                                                 |
+| ISS-12 | Booking a deleted event → 404; bookings of deleted events stay listed (backend part of FR-EVT-06). | Phase 6 (tests passing). The UI label is ISS-02.                                                                                                                                                                                                  |
+| ISS-13 | `returnSeats` was added in `5e1a577` before anything used it.                                      | Confirmed 2026-12-11: its only production use is the cancellation transaction (`bookings.service.ts`, after the conditional cancel). No change needed.                                                                                            |
+| ISS-01 | Booking, My Bookings and cancellation screens.                                                     | Phase 7: `BookingDialog`, `EventDetailsPage`, `MyBookingsPage`, `CancelDialog`; RTL tests and E2E journeys.                                                                                                                                       |
+| ISS-02 | "Event removed" label on My Bookings.                                                              | Phase 7: from `event.removed`; Cancel driven only by `cancellable`. RTL test and E2E (admin deletes → customer sees the label and can still cancel).                                                                                              |
+| ISS-03 | CSRF token in the SPA (mandatory).                                                                 | Phase 7: client sends `X-CSRF-Token`; unit tests (missing → no header and 403 surfaced, invalid → 403 surfaced, valid → sent) and real-browser E2E (valid, missing, forged, other session's token, foreign Origin; state unchanged on rejection). |
+| ISS-04 | `GET /api/events/:id`.                                                                             | Phase 7 (`3984ea1`, `c13fb61`): needed by the details page for direct links and reloads; 7 integration tests.                                                                                                                                     |
 
 ## Known Issues / notes
+
 - Playwright (`frontend`, `npm run test:e2e`) and the backend integration tests both use the `_test` database; run them one after the other, not at the same time. E2E needs ports 3100 and 4173 free.
 - Port 5173 is currently used by another local project of the developer; our Vite config uses `strictPort`, so `npm run dev` fails clearly while that runs (use `npx vite --port 5174` temporarily; same-origin proxy is unaffected).
 - `partialIndexes` is a Prisma preview feature (documented in schema.prisma).
@@ -172,14 +199,17 @@ None. (ISS-01…04 were closed in Phase 7; see Closed.)
 - Phase 3 commits were created after review, in the order the work happened, with current timestamps (not backdated); Prettier formatting is folded into each file's first commit.
 
 ## Latest Git Commit
+
 Phase 7 starts at `fcaf0b6` (issue tracker) and ends with `docs: record Phase 7 frontend status` (see `git log`).
 Phase 6 starts at `4a86d7c` and ends with `docs: record Phase 6 booking status` (see `git log`).
 Phase 5: `6fb4c1e`…`45666cb`.
 Phase 4 ends with `docs: document authentication and record Phase 4 status` (see `git log`); Phase 4 starts at `87d4203`. Phase 3: `d212cee`…`6910a4f`. Phase 2: `b036852`.
 
 ## AI session preservation
+
 Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; current session `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl`. Copy unchanged to `prompts/sessions/` after the session ends. ChatGPT exports: developer provides.
 
 ## Next Recommended Task
+
 1. Developer review of Phase 7 (not started automatically).
 2. After approval, Phase 8 — Hardening (`prompts/phase-prompts/phase-08-hardening.md`): ISS-05 pool contention (503 investigation, rollback intact), ISS-06 trusted proxies only, ISS-07 Markdown formatting and check.
