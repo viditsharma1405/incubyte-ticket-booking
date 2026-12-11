@@ -142,6 +142,14 @@ describe('generated event codes (ADR-020)', () => {
       expect(res.body).toMatchObject({ data: { code: created.data.code, name: 'Renamed' } });
     });
 
+    it('answers 404 for an unknown event, whatever the code', async () => {
+      expectError(
+        await update('00000000-0000-4000-8000-000000000000', { code: 'EVT-000001' }),
+        404,
+        'EVENT_NOT_FOUND',
+      );
+    });
+
     it('keeps the generated code when an update leaves the code out', async () => {
       const created = (await create(await body())).body as { data: { id: string; code: string } };
 
