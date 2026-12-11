@@ -23,7 +23,7 @@ test('customers cannot reach the admin area, in the UI or through the API', asyn
   await api.dispose();
 });
 
-test('an admin creates, edits, adds seats to and deletes an event; bookings stay visible', async ({
+test('an admin cannot book, and creates, edits, adds seats to and deletes an event; bookings stay visible', async ({
   page,
   browser,
 }) => {
@@ -52,6 +52,16 @@ test('an admin creates, edits, adds seats to and deletes an event; bookings stay
   await expect(row).toContainText('₹45.00');
 
   // A customer books 2 tickets at the new price.
+  // Admin accounts cannot book (AMB-18 revised): no My Bookings link, and the API refuses.
+  await expect(
+    page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'My Bookings' }),
+  ).toHaveCount(0);
+  const adminApi = await apiAs(admin().email, admin().password);
+  const adminBooking = await adminApi.send('post', `/api/events/${eventId}/book`, { tickets: 1 });
+  expect(adminBooking.status()).toBe(403);
+  expect(((await adminBooking.json()) as { error: { code: string } }).error.code).toBe('FORBIDDEN');
+  await adminApi.api.dispose();
+
   const customer = await registerUser('Esha');
   const customerApi = await apiAs(customer.email, customer.password);
   const booked = await customerApi.send('post', `/api/events/${eventId}/book`, { tickets: 2 });
