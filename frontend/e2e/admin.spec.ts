@@ -63,7 +63,7 @@ test('an admin creates, edits, adds seats to and deletes an event; bookings stay
   const seats = page.getByRole('dialog', { name: `Add seats to ${name}` });
   await seats.getByLabel('Seats to add').fill('5');
   await seats.getByRole('button', { name: 'Add seats' }).click();
-  await expect(row.getByRole('cell').nth(3)).toHaveText('13');
+  await expect(row.getByRole('cell', { name: '13', exact: true })).toBeVisible(); // 10 - 2 + 5
 
   await row.getByRole('button', { name: 'Delete' }).click();
   await page

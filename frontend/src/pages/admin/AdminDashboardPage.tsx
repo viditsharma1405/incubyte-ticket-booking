@@ -58,23 +58,23 @@ export function AdminDashboardPage() {
         />
       )}
       {state.status === 'success' && state.data.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
+        <div className="relative overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
           <table className="min-w-full divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
               <tr>
                 <th scope="col" className="px-4 py-3">
                   Event
                 </th>
-                <th scope="col" className="px-4 py-3">
+                <th scope="col" className="hidden px-4 py-3 lg:table-cell">
                   Starts
                 </th>
-                <th scope="col" className="px-4 py-3 text-right">
+                <th scope="col" className="hidden px-4 py-3 text-right sm:table-cell">
                   Price
                 </th>
-                <th scope="col" className="px-4 py-3 text-right">
+                <th scope="col" className="hidden px-4 py-3 text-right sm:table-cell">
                   Seats left
                 </th>
-                <th scope="col" className="px-4 py-3 text-right">
+                <th scope="col" className="px-3 py-3 text-right sm:px-4">
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>
@@ -82,23 +82,31 @@ export function AdminDashboardPage() {
             <tbody className="divide-y divide-slate-100">
               {state.data.map((event) => (
                 <tr key={event.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3 sm:px-4">
                     <p className="font-semibold text-slate-900">{event.name}</p>
                     <p className="mt-0.5 flex flex-wrap items-center gap-2 text-slate-500">
                       <span className="font-mono text-xs">{event.code}</span>
                       <CategoryBadge category={event.category} />
                       <span>{event.venue}</span>
                     </p>
+                    <p className="mt-1 text-slate-600 lg:hidden">
+                      {formatEventDate(event.startsAt)}
+                    </p>
+                    <p className="mt-1 font-semibold text-slate-900 sm:hidden">
+                      {formatMoney(event.ticketPrice)} · {event.seatsAvailable} seats left
+                    </p>
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap text-slate-600">
+                  <td className="hidden px-4 py-3 whitespace-nowrap text-slate-600 lg:table-cell">
                     {formatEventDate(event.startsAt)}
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold">
+                  <td className="hidden px-4 py-3 text-right font-semibold sm:table-cell">
                     {formatMoney(event.ticketPrice)}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums">{event.seatsAvailable}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1 whitespace-nowrap">
+                  <td className="hidden px-4 py-3 text-right tabular-nums sm:table-cell">
+                    {event.seatsAvailable}
+                  </td>
+                  <td className="px-3 py-3 sm:px-4">
+                    <div className="flex flex-col items-end gap-1 whitespace-nowrap sm:flex-row sm:justify-end">
                       <Link
                         to={`/admin/events/${event.id}/edit`}
                         className="rounded-lg px-2.5 py-1.5 font-semibold text-brand-700 hover:bg-brand-50"

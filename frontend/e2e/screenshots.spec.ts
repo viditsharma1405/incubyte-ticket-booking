@@ -84,11 +84,11 @@ test.beforeAll(async () => {
   await owner.api.dispose();
 });
 
-async function capture(page: Page, name: string, width: number) {
+async function capture(page: Page, name: string, width: number, fullPage = true) {
   await page.evaluate(() => document.fonts.ready);
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scrollWidth, `${name} scrolls sideways at ${width}px`).toBeLessThanOrEqual(width);
-  await page.screenshot({ path: `${shots}${name}-${width}.png`, fullPage: true });
+  await page.screenshot({ path: `${shots}${name}-${width}.png`, fullPage });
 }
 
 for (const width of WIDTHS) {
@@ -110,7 +110,7 @@ for (const width of WIDTHS) {
       .getByRole('dialog', { name: 'Book tickets' })
       .getByLabel('Number of tickets')
       .fill('2');
-    await capture(page, 'booking-dialog', width);
+    await capture(page, 'booking-dialog', width, false); // the dialog is a fixed overlay
     await page.keyboard.press('Escape');
 
     await page.goto(`/events/${rockId}`);
