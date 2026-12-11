@@ -191,9 +191,7 @@ Statuses: **Open** = to be done in the named phase; **Deferred** = consciously p
 
 ### Open
 
-| ID     | Issue                                                                                                                                                                                                                                                             | Next step                                                                                                                                                                                                                                                                                                                  |
-| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ISS-16 | The **development** database (not the test database) has two active events at "Wankhede Stadium" on 2026-12-20 (India date), so the venue migration refuses to run there, by design. Until it runs, the running dev API answers 500 (`P2022`) for event requests. | Developer decides which event moves or goes. The API already runs the new code, so the change is SQL on the dev database (e.g. soft-delete one: `UPDATE events SET deleted_at = now() WHERE code = '…'`, or change its `starts_at`), then `npm run db:migrate:deploy`. Test databases and fresh databases migrate cleanly. |
+None. (ISS-16 was closed after the venue enhancement; see Closed.)
 
 ### Deferred
 
@@ -223,6 +221,7 @@ None. (ISS-05…07 were closed in Phase 8; see Closed.)
 | ISS-03 | CSRF token in the SPA (mandatory).                                                                 | Phase 7: client sends `X-CSRF-Token`; unit tests (missing → no header and 403 surfaced, invalid → 403 surfaced, valid → sent) and real-browser E2E (valid, missing, forged, other session's token, foreign Origin; state unchanged on rejection). |
 | ISS-04 | `GET /api/events/:id`.                                                                             | Phase 7 (`3984ea1`, `c13fb61`): needed by the details page for direct links and reloads; 7 integration tests.                                                                                                                                     |
 
+| ISS-16 | The dev database had two active events at "Wankhede Stadium" on 2026-12-20 (India date), so the venue migration refused to run there. | Developer decision 2026-12-11: the older event (EC-12, created first; its 2 bookings stay, shown as "Event removed") was soft-deleted, then `npm run db:migrate:deploy` applied `20261211071133_venues`. Verified: migrate status up to date, dev API health 200, admin `GET /api/events` and `GET /api/venues` 200. |
 | ISS-05 | Pool contention → unexplained 500. | Phase 8 (`78704e8` red, `958aff4`): bounded pool wait, `lock_timeout`, `statement_timeout` (configurable `DB_*`); busy → 503 `SERVICE_UNAVAILABLE` + `Retry-After: 1`; integration tests on PostgreSQL show rollback (no booking, seats unchanged) and success after the lock is released (ADR-016). |
 | ISS-06 | Shared rate-limit counter behind a proxy. | Phase 8 (`af6674d` red, `99539b2`): `TRUST_PROXY` (hop count or named addresses/subnets; empty = trust nobody; `true`/catch-alls refused at startup); tests with spoofed `X-Forwarded-For` (ADR-017). |
 | ISS-07 | Unformatted Markdown. | Phase 8 (`f14b758`, `c995219`): root `npm run format:docs` / `format:docs:check` (Prettier 3.10.2); formatting-only diff verified. |
@@ -252,6 +251,6 @@ Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; 
 
 ## Next Recommended Task (updated after the venue enhancement)
 
-1. Developer's review of the venue enhancement and of Phase 8 (nothing pushed); resolve ISS-16 in the dev database.
+1. Developer's review of the venue enhancement and of Phase 8 (nothing pushed).
 2. After the session ends: export it into `prompts/sessions/` with the script above, inspect, commit.
 3. With approval: add the GitHub remote and push (or create a bundle and run `git bundle verify`).
