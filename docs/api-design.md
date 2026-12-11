@@ -49,28 +49,28 @@ Error:
 
 ### 1.2 Status codes and error codes
 
-| HTTP | `error.code`                | When                                                                          |
-| ---- | --------------------------- | ----------------------------------------------------------------------------- |
-| 400  | `VALIDATION_ERROR`          | Body/query fails schema or a configurable defensive limit (with `details`)    |
-| 400  | `INVALID_JSON`              | Body is not valid JSON                                                        |
-| 401  | `UNAUTHENTICATED`           | Missing, malformed, tampered or expired session cookie; user no longer exists |
-| 401  | `INVALID_CREDENTIALS`       | Login failed (same for unknown email and wrong password)                      |
-| 403  | `CSRF_REJECTED`             | Unsafe request with a disallowed `Origin`, or missing/invalid `X-CSRF-Token`  |
-| 403  | `FORBIDDEN`                 | Authenticated but not an admin                                                |
-| 403  | `NOT_BOOKING_OWNER`         | Cancelling someone else's booking                                             |
-| 404  | `EVENT_NOT_FOUND`           | No such event, deleted event, or `:id` not a UUID                             |
-| 404  | `BOOKING_NOT_FOUND`         | No such booking, or `:id` not a UUID                                          |
-| 404  | `ROUTE_NOT_FOUND`           | Unknown route                                                                 |
-| 409  | `EMAIL_TAKEN`               | Registration with an existing email                                           |
-| 409  | `EVENT_CODE_TAKEN`          | Code used by any other event, **including deleted events**                    |
-| 409  | `INSUFFICIENT_SEATS`        | tickets > seats available (includes sold out)                                 |
-| 409  | `EVENT_STARTED`             | Book, cancel, update or add seats when `startsAt <= now`                      |
-| 409  | `BOOKING_ALREADY_CANCELLED` | Second cancel                                                                 |
-| 409  | `SEAT_LIMIT_EXCEEDED`       | Add-seats would push capacity above `MAX_SEATS_PER_EVENT`                     |
-| 413  | `PAYLOAD_TOO_LARGE`         | Body > 10 kb                                                                  |
-| 429  | `RATE_LIMITED`              | Rate limit exceeded                                                           |
-| 500  | `INTERNAL_ERROR`            | Anything unexpected; no internals exposed                                     |
-| 503  | `SERVICE_UNAVAILABLE`       | Health check: database unreachable                                            |
+| HTTP | `error.code`                | When                                                                                                                                                                                   |
+| ---- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400  | `VALIDATION_ERROR`          | Body/query fails schema or a configurable defensive limit (with `details`)                                                                                                             |
+| 400  | `INVALID_JSON`              | Body is not valid JSON                                                                                                                                                                 |
+| 401  | `UNAUTHENTICATED`           | Missing, malformed, tampered or expired session cookie; user no longer exists                                                                                                          |
+| 401  | `INVALID_CREDENTIALS`       | Login failed (same for unknown email and wrong password)                                                                                                                               |
+| 403  | `CSRF_REJECTED`             | Unsafe request with a disallowed `Origin`, or missing/invalid `X-CSRF-Token`                                                                                                           |
+| 403  | `FORBIDDEN`                 | Authenticated but not an admin                                                                                                                                                         |
+| 403  | `NOT_BOOKING_OWNER`         | Cancelling someone else's booking                                                                                                                                                      |
+| 404  | `EVENT_NOT_FOUND`           | No such event, deleted event, or `:id` not a UUID                                                                                                                                      |
+| 404  | `BOOKING_NOT_FOUND`         | No such booking, or `:id` not a UUID                                                                                                                                                   |
+| 404  | `ROUTE_NOT_FOUND`           | Unknown route                                                                                                                                                                          |
+| 409  | `EMAIL_TAKEN`               | Registration with an existing email                                                                                                                                                    |
+| 409  | `EVENT_CODE_TAKEN`          | Code used by any other event, **including deleted events**                                                                                                                             |
+| 409  | `INSUFFICIENT_SEATS`        | tickets > seats available (includes sold out)                                                                                                                                          |
+| 409  | `EVENT_STARTED`             | Book, cancel, update or add seats when `startsAt <= now`                                                                                                                               |
+| 409  | `BOOKING_ALREADY_CANCELLED` | Second cancel                                                                                                                                                                          |
+| 409  | `SEAT_LIMIT_EXCEEDED`       | Add-seats would push capacity above `MAX_SEATS_PER_EVENT`                                                                                                                              |
+| 413  | `PAYLOAD_TOO_LARGE`         | Body > 10 kb                                                                                                                                                                           |
+| 429  | `RATE_LIMITED`              | Rate limit exceeded                                                                                                                                                                    |
+| 500  | `INTERNAL_ERROR`            | Anything unexpected; no internals exposed                                                                                                                                              |
+| 503  | `SERVICE_UNAVAILABLE`       | Health check: database unreachable; any endpoint when the database is busy (no free connection, lock or statement timeout; `Retry-After: 1`, nothing changed, safe to retry — ADR-016) |
 
 **Order of checks:** origin check (403 `CSRF_REJECTED`) → authentication (401) → CSRF token (403 `CSRF_REJECTED`) → role (403 `FORBIDDEN`) → request validation (400) → then, inside the service: existence (404) → ownership (403) → state conflicts (409).
 
@@ -107,7 +107,9 @@ Per client IP, in memory (one process), with draft-8 `RateLimit` / `RateLimit-Po
 | API         | every `/api` request                                                   | 300 per 15 minutes | `API_RATE_LIMIT_MAX`  |
 | Credentials | `POST /api/auth/register` and `POST /api/auth/login`, counted together | 10 per minute      | `AUTH_RATE_LIMIT_MAX` |
 
-Behind a reverse proxy, Express's `trust proxy` must be set so the limit applies to the client's IP (Phase 8, deployment).
+Behind a reverse proxy, set `TRUST_PROXY` to your proxies (hop count or addresses) so the limit applies to the client's IP; nothing is trusted by default and catch-alls are refused (ADR-017).
+
+**Request ids (ADR-018).** Every response has an `X-Request-Id` header (a well-formed incoming id is kept, otherwise a UUID is generated). Quote it when reporting a problem; logs carry the same id.
 
 ### 1.7 Configurable defensive limits (ADR-015)
 

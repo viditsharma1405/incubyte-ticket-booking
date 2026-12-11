@@ -76,10 +76,10 @@ curl -s -b jar -X POST $B/auth/logout
   it expires (≤ 1 h). HttpOnly makes copying it from the page impossible for scripts.
 - Rate-limit counters are in memory: they reset on restart and are per process (accepted for one
   deployable).
-- Behind a reverse proxy, Express `trust proxy` must be configured so `req.ip` is the client's
-  address; otherwise every client shares one rate-limit counter. Required for deployment (Phase 8).
-- Pending (Phase 7): the frontend API client must send the `tb_csrf` value as `X-CSRF-Token` on
-  POST/PUT/DELETE.
+- Behind a reverse proxy, set `TRUST_PROXY` (hop count or proxy addresses) so `req.ip` is the
+  client's address; nothing is trusted by default and catch-alls are refused (ADR-017, Phase 8).
+- The frontend API client sends the `tb_csrf` value as `X-CSRF-Token` on POST/PUT/DELETE
+  (Phase 7; unit and real-browser tests).
 
 ## Tests
 

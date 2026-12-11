@@ -173,3 +173,34 @@ Status: **all ADRs Accepted** — Phase 2 reviewed and approved by the developer
 - Config values above the ceiling stop the app at startup, so a valid request can never violate a CHECK.
   **Alternatives.** Hard-coded limits (not tunable); no limits (DB overflow errors surface as 500); `bigint` seats (Prisma returns `BigInt`, which doesn't serialise to JSON and complicates the code).
   **Consequences.** Two env settings documented in `.env.example`; boundary tests at limit and limit + 1.
+
+## ADR-016 Bounded database waits; "busy" answers 503 (ISS-05) — Accepted (Phase 8)
+
+**Context.** A booking waiting for an event's row lock holds a pooled connection. Measured in Phase 8 (Prisma 7.10.1 + `@prisma/adapter-pg`): a transaction that cannot start within `maxWait` fails with `P2028`; a plain query with no free connection fails with pg's `timeout exceeded when trying to connect`; and Prisma's transaction `timeout` does **not** interrupt a query waiting for a lock (it held the connection about 1.9 s and only the commit was refused). All of these surfaced as an unexplained 500.
+**Decision.**
+
+| Setting                   | Default | Effect                                                                           |
+| ------------------------- | ------- | -------------------------------------------------------------------------------- |
+| `DB_POOL_MAX`             | 10      | pg pool size per API process (1–100)                                             |
+| `DB_POOL_TIMEOUT_MS`      | 5000    | longest wait for a free connection; also the transaction `maxWait`               |
+| `DB_LOCK_TIMEOUT_MS`      | 2000    | PostgreSQL `lock_timeout` on every connection (must be below the next value)     |
+| `DB_STATEMENT_TIMEOUT_MS` | 10000   | PostgreSQL `statement_timeout` on every connection; also the transaction timeout |
+
+- `isDatabaseBusy` recognises `P2028`, SQLSTATE `55P03` (lock timeout) and `57014` (statement timeout) from the driver adapter, and the pool acquisition timeout. The error handler answers **503 `SERVICE_UNAVAILABLE`** with `Retry-After: 1` and a generic message, and logs a warning.
+- Every one of these happens before `COMMIT`, so the transaction is rolled back. Integration tests on PostgreSQL hold the event row lock from another session (and exhaust a one-connection pool) and show: 503 within the lock timeout, no booking row, seats and status unchanged, success once the lock is free.
+  **Alternatives.** Keep 500 (unexplained to clients); retry inside the server (hides overload and lengthens lock queues); `NOWAIT` locks (fails on any contention, even milliseconds).
+  **Consequences.** Four documented settings; the lock order and transaction design of ADR-003 are unchanged; clients may retry a 503 safely.
+
+## ADR-017 Trust only explicitly named proxies (ISS-06) — Accepted (Phase 8)
+
+**Context.** Rate limits key on `req.ip`. Behind a reverse proxy every client has the proxy's address unless Express trusts `X-Forwarded-For`; trusting it from anyone lets a client invent a new address per request and escape the limits.
+**Decision.** `TRUST_PROXY` is empty by default (trust nobody). A deployment sets the hop count of its own proxies (1–10) or their addresses/subnets (IPs, CIDR, `loopback`/`linklocal`/`uniquelocal`). `true`, `*`, `0.0.0.0/0`, `::/0` and malformed entries stop the app at startup.
+**Alternatives.** `trust proxy = true` (spoofable); a fixed hop count in code (wrong for some deployments).
+**Consequences.** One setting; tests on real requests show forwarded addresses are honoured only from a trusted peer.
+
+## ADR-018 Request ids and structured logs — Accepted (Phase 8)
+
+**Context.** The Phase 8 reliability checklist asks for correlation ids and structured logging; logs were plain `console` text.
+**Decision.** Every response carries `X-Request-Id` (a well-formed incoming id of at most 64 letters, digits, `.`, `_`, `-` is kept, e.g. from a proxy; otherwise a UUID). Logs are one JSON object per line (`time`, `level`, `message`, `requestId`, error `name`/`code`/`message`/`stack`). Request bodies, cookies and headers are never logged. Error bodies are unchanged; the id travels only in the header. Shutdown closes idle connections at once and forces the rest after 10 s.
+**Alternatives.** A logging library such as pino (another dependency for little gain at this size); adding `requestId` to error bodies (changes the approved envelope).
+**Consequences.** Clients can quote `X-Request-Id` when reporting a 500; operators can search logs by it.
