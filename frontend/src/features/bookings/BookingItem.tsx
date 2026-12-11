@@ -11,6 +11,15 @@ import { bookingReference } from './ticketCode';
 
 const ticketsText = (n: number) => (n === 1 ? '1 ticket' : `${n} tickets`);
 
+/**
+ * Where a status stamp lands: in the empty space between the details and the total on wide
+ * tickets; over the small print just above the total on phones (the ink lets it show through).
+ */
+const stampPlace =
+  'stamp pointer-events-none absolute right-5 bottom-[5.25rem] flex rotate-[-9deg] items-center gap-1.5 ' +
+  'rounded-lg border-[3px] px-3 py-0.5 font-display text-2xl font-black tracking-[0.2em] uppercase opacity-80 ' +
+  'sm:top-[58%] sm:right-auto sm:bottom-auto sm:left-[60%] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:text-3xl';
+
 const stubEntrance: Variants = {
   hidden: { opacity: 0, x: -24 },
   show: { opacity: 1, x: 0, transition: { type: 'spring', stiffness: 220, damping: 26 } },
@@ -61,13 +70,8 @@ export function BookingItem({
 
         <div className="min-w-0 flex-1 p-5">
           <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.16em] uppercase">
-            {cancelled ? (
+            {cancelled && (
               <span className="rounded-full bg-ink/10 px-2 py-0.5 text-ink-soft">Cancelled</span>
-            ) : (
-              <span className="flex items-center gap-1 rounded-full bg-emerald-700/10 px-2 py-0.5 text-emerald-800">
-                <Icon name="check" className="h-3 w-3" />
-                Confirmed
-              </span>
             )}
             {event.removed && (
               <span className="rounded-full bg-rose-700/10 px-2 py-0.5 text-rose-800">
@@ -114,12 +118,15 @@ export function BookingItem({
           )}
         </div>
 
-        {cancelled && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 right-6 -translate-y-1/2 rotate-[-12deg] sm:right-auto sm:left-[64%] sm:-translate-x-1/2 rounded-lg border-4 border-rose-700/60 px-4 py-1 font-display text-4xl font-black tracking-[0.3em] text-rose-700/60 uppercase"
-          >
+        {cancelled ? (
+          <span aria-hidden="true" className={`${stampPlace} border-rose-700 text-rose-700`}>
             Void
+          </span>
+        ) : (
+          // The stamp is the booking's status, so it stays readable to assistive technology.
+          <span className={`${stampPlace} border-emerald-700 text-emerald-700`}>
+            <Icon name="check" className="h-5 w-5 sm:h-6 sm:w-6" />
+            Confirmed
           </span>
         )}
       </div>
