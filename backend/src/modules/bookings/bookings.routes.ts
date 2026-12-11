@@ -22,16 +22,23 @@ export function createBookingsRouter({
   maxTicketsPerBooking: number;
 }): Router {
   const router = Router();
-  const { authenticate, requireCsrf } = auth;
+  const { authenticate, requireCsrf, requireRole } = auth;
   const bookSchema = z.object({ tickets: wholeNumber(1, maxTicketsPerBooking) });
 
-  // Any role may book (AMB-18); validation runs before the event is looked up.
-  router.post('/events/:id/book', authenticate, requireCsrf, async (req, res) => {
-    const { tickets } = parseInput(bookSchema, req.body);
-    const eventId = parseId(req.params['id'], eventNotFound);
-    const booking = await bookings.book(currentAuth(req).user.id, eventId, tickets);
-    res.status(201).json({ data: toBookingDto(booking, clock.now()) });
-  });
+  // Customers only: admin accounts cannot book (AMB-18, revised 2026-12-11). The role is
+  // checked before validation, and validation before the event is looked up.
+  router.post(
+    '/events/:id/book',
+    authenticate,
+    requireCsrf,
+    requireRole('user'),
+    async (req, res) => {
+      const { tickets } = parseInput(bookSchema, req.body);
+      const eventId = parseId(req.params['id'], eventNotFound);
+      const booking = await bookings.book(currentAuth(req).user.id, eventId, tickets);
+      res.status(201).json({ data: toBookingDto(booking, clock.now()) });
+    },
+  );
 
   router.get('/bookings/me', authenticate, async (req, res) => {
     const list = await bookings.listMine(currentAuth(req).user.id);
