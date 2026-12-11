@@ -49,7 +49,35 @@ describe('parseEnv', () => {
       API_RATE_LIMIT_MAX: 300,
       MAX_SEATS_PER_EVENT: 1_000_000,
       MAX_TICKETS_PER_BOOKING: 100_000,
+      DB_POOL_MAX: 10,
+      DB_POOL_TIMEOUT_MS: 5_000,
+      DB_LOCK_TIMEOUT_MS: 2_000,
+      DB_STATEMENT_TIMEOUT_MS: 10_000,
     });
+  });
+
+  it('accepts explicit database pool and timeout settings (ISS-05)', () => {
+    const env = parseEnv({
+      ...validEnv,
+      DB_POOL_MAX: '25',
+      DB_POOL_TIMEOUT_MS: '3000',
+      DB_LOCK_TIMEOUT_MS: '500',
+      DB_STATEMENT_TIMEOUT_MS: '8000',
+    });
+
+    expect(env).toMatchObject({
+      DB_POOL_MAX: 25,
+      DB_POOL_TIMEOUT_MS: 3_000,
+      DB_LOCK_TIMEOUT_MS: 500,
+      DB_STATEMENT_TIMEOUT_MS: 8_000,
+    });
+  });
+
+  it('requires the lock timeout to be below the statement timeout (ISS-05)', () => {
+    const source = { ...validEnv, DB_LOCK_TIMEOUT_MS: '10000', DB_STATEMENT_TIMEOUT_MS: '10000' };
+
+    expect(() => parseEnv(source)).toThrow(ConfigError);
+    expect(() => parseEnv(source)).toThrow('DB_LOCK_TIMEOUT_MS');
   });
 
   it('accepts MAX_TICKETS_PER_BOOKING up to the database ceiling of 1 000 000 (ADR-015)', () => {
@@ -167,6 +195,23 @@ describe('parseEnv', () => {
     ['PORT is not a number', { ...validEnv, PORT: 'abc' }, 'PORT'],
     ['PORT is out of range', { ...validEnv, PORT: '70000' }, 'PORT'],
     ['NODE_ENV is unknown', { ...validEnv, NODE_ENV: 'staging' }, 'NODE_ENV'],
+    ['DB_POOL_MAX is 0', { ...validEnv, DB_POOL_MAX: '0' }, 'DB_POOL_MAX'],
+    ['DB_POOL_MAX is above 100', { ...validEnv, DB_POOL_MAX: '101' }, 'DB_POOL_MAX'],
+    [
+      'DB_POOL_TIMEOUT_MS is below 100',
+      { ...validEnv, DB_POOL_TIMEOUT_MS: '50' },
+      'DB_POOL_TIMEOUT_MS',
+    ],
+    [
+      'DB_LOCK_TIMEOUT_MS is below 100',
+      { ...validEnv, DB_LOCK_TIMEOUT_MS: '0' },
+      'DB_LOCK_TIMEOUT_MS',
+    ],
+    [
+      'DB_STATEMENT_TIMEOUT_MS is above 60000',
+      { ...validEnv, DB_STATEMENT_TIMEOUT_MS: '60001' },
+      'DB_STATEMENT_TIMEOUT_MS',
+    ],
   ])('rejects configuration when %s', (_case, source, variable) => {
     expect(() => parseEnv(source)).toThrow(ConfigError);
     expect(() => parseEnv(source)).toThrow(variable);

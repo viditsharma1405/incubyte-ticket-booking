@@ -1,11 +1,21 @@
 import type { NextFunction, Request, Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
+import { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../errors/app-error.js';
 import { createErrorHandler } from './error-handler.js';
 
 function fakeResponse() {
-  const res = { statusCode: 0, body: undefined as unknown, headersSent: false };
+  const res = {
+    statusCode: 0,
+    body: undefined as unknown,
+    headersSent: false,
+    headers: {} as Record<string, string>,
+  };
   return Object.assign(res, {
+    set(name: string, value: string) {
+      res.headers[name] = value;
+      return this;
+    },
     status(code: number) {
       res.statusCode = code;
       return this;
@@ -18,7 +28,7 @@ function fakeResponse() {
 }
 
 function handle(error: unknown) {
-  const logger = { error: vi.fn() };
+  const logger = { error: vi.fn(), warn: vi.fn() };
   const res = fakeResponse();
   createErrorHandler(logger)(
     error,
@@ -30,6 +40,26 @@ function handle(error: unknown) {
 }
 
 describe('error handler', () => {
+  it('answers 503 with Retry-After when the database is busy, without internals (ISS-05)', () => {
+    const busy = new Prisma.PrismaClientKnownRequestError('Unable to start a transaction', {
+      code: 'P2028',
+      clientVersion: 'test',
+    });
+
+    const { res, logger } = handle(busy);
+
+    expect(res.statusCode).toBe(503);
+    expect(res.headers).toEqual({ 'Retry-After': '1' });
+    expect(res.body).toEqual({
+      error: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'The service is busy. Please try again in a moment.',
+      },
+    });
+    expect(logger.warn).toHaveBeenCalledWith('Database busy', busy);
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
   it('maps an AppError to its status, code and message', () => {
     const { res, logger } = handle(
       new AppError(409, 'EVENT_STARTED', 'Event has already started.'),
