@@ -52,7 +52,7 @@ async function insertEvent(o: EventRow = {}): Promise<string> {
   const venueId = o.venueId ?? (await insertVenue(`Hall ${crypto.randomUUID()}`));
   const rows = await prisma.$queryRaw<{ id: string }[]>`
     INSERT INTO events (code, name, venue_id, category, starts_at, ticket_price, seats_available, deleted_at)
-    VALUES (${o.code ?? `EVT-${Math.floor(Math.random() * 1e9)}`}, ${o.name ?? 'Rock Night'},
+    VALUES (${o.code ?? `TEST-${Math.floor(Math.random() * 1e9)}`}, ${o.name ?? 'Rock Night'},
             ${venueId}::uuid, ${o.category ?? 'concert'}::event_category,
             ${o.startsAt ?? new Date('2030-01-01T12:00:00Z')}, ${o.price ?? '49.99'}::numeric,
             ${o.seats ?? 100}, ${o.deletedAt ?? null})

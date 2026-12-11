@@ -26,7 +26,7 @@ let sequence = 0;
 const body = (overrides: Record<string, unknown> = {}) => {
   sequence += 1;
   return {
-    code: `EVT-${sequence}`,
+    code: `TEST-${sequence}`,
     name: 'Rock Night',
     venueId: wankhede.id,
     category: 'concert',

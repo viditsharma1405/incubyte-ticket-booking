@@ -37,7 +37,7 @@ export async function createEvent(
     : await db.venue.create({ data: { name: venue, city: `Testpur ${counter}` } });
   return db.event.create({
     data: {
-      code: `EVT-${counter}`,
+      code: `TEST-${counter}`,
       name: `Event ${counter}`,
       venueId: venueRow.id,
       category: 'concert',

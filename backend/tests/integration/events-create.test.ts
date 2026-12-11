@@ -165,12 +165,11 @@ describe('POST /api/events', () => {
   });
 
   describe('validation (400 VALIDATION_ERROR, nothing stored)', () => {
-    it('lists every missing field (EC-EVT-05)', async () => {
+    it('lists every missing field; the code is optional (EC-EVT-05, ADR-020)', async () => {
       const error = expectError(await create({}), 400, 'VALIDATION_ERROR');
 
       expect(detailFields(error)).toEqual([
         'category',
-        'code',
         'name',
         'seatsAvailable',
         'startsAt',
