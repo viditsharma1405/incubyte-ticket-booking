@@ -28,9 +28,9 @@ Every key page at 375, 768 and 1280 px is in [`docs/screenshots`](docs/screensho
   server stored. **My Bookings** lists every booking with its booking-time price and status, labels
   bookings of deleted events "Event removed", and offers Cancel (with confirmation) only when the
   server says the booking is cancellable. Booking is disabled for sold-out and started events.
-- **Administrators** additionally see **Admin**: a dashboard of upcoming events with create, edit,
-  delete (with confirmation) and add-seats. The backend enforces every permission; hiding the UI is
-  only convenience.
+- **Administrators** see **Admin** instead of My Bookings: a dashboard of upcoming events with
+  create, edit, delete (with confirmation) and add-seats. Admin accounts cannot book (the API answers
+  403). The backend enforces every permission; hiding the UI is only convenience.
 - Sessions are HttpOnly cookies; the SPA sends the `tb_csrf` cookie value as `X-CSRF-Token` on
   every POST/PUT/DELETE. When the session expires, the app returns to the login page with a notice.
 - Prices are shown in INR by default (`VITE_CURRENCY` in `frontend/.env.example`).

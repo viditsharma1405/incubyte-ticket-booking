@@ -29,7 +29,7 @@ Each item lists the issue, possible interpretations, the recommended default, an
 | AMB-15 | Registration fields | name, email, password | No | Auth |
 | AMB-16 | Error status codes and shape | 400/401/403/404/409/429/500, uniform JSON | No | All |
 | AMB-17 | AI co-author trailer identity | **DECIDED:** `Co-authored-by: Claude Code <AI@users.noreply.github.com>` | Decided | Git |
-| AMB-18 | Can admins book tickets? | Yes | No | Bookings |
+| AMB-18 | Can admins book tickets? | No (revised 2026-12-11; was Yes) | No | Bookings |
 | AMB-19 | Multiple bookings for the same event | Allowed | No | Bookings |
 | AMB-20 | Pagination | Not implemented | No | Events |
 | AMB-21 | PUT: full replace or partial | Partial (any subset of fields) | No | Events |
@@ -132,7 +132,9 @@ Co-authored-by: Claude Code <AI@users.noreply.github.com>
 The trailer is added only to commits where Claude Code actually contributed. If another AI tool (e.g. ChatGPT) contributed to a commit, its own truthful trailer is added as well. AI co-authorship is never fabricated.
 
 ### AMB-18 Can admins book tickets?
-**Default.** Yes. The assignment restricts certain actions to admins but never forbids admins from booking. They can cancel only their own bookings.
+**Original default (Phase 1).** Yes. The assignment restricts certain actions to admins but never forbids admins from booking. They can cancel only their own bookings.
+
+**Revised by the developer, 2026-12-11 (after Phase 7): No.** Admin accounts operate the catalogue; customers book from their own accounts. `POST /api/events/:id/book` requires role `user` (403 `FORBIDDEN` for admins, checked before validation); the UI hides Book buttons and My Bookings from admins. `GET /api/bookings/me` and cancellation are unchanged, so any booking an admin made before the change stays visible to and cancellable by its owner through the API.
 
 ### AMB-19 Multiple bookings for the same event
 **Default.** Allowed; each is a separate booking record. No per-user maximum (none is specified).

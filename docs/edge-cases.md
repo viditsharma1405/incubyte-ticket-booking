@@ -114,7 +114,7 @@ Every row is a candidate test. Rows marked ★ are mandatory tests because they 
 | EC-BKG-10 | Event starts exactly now (boundary) | 409 |
 | EC-BKG-11 | Event not found / deleted | 404 |
 | EC-BKG-12 | Unauthenticated | 401 |
-| EC-BKG-13 | Admin books | Allowed (AMB-18) |
+| EC-BKG-13 | Admin books | 403 `FORBIDDEN`, nothing changes (AMB-18 revised 2026-12-11) |
 | EC-BKG-14 | Same user books same event twice | Two separate bookings (AMB-19) |
 | EC-BKG-15 ★ | Concurrent: 2 users each request the last 1 seat | Exactly one 201, one 409; seats = 0 |
 | EC-BKG-16 ★ | Concurrent: 20 requests × 1 ticket on a 10-seat event | Exactly 10 succeed; seats = 0; never negative |

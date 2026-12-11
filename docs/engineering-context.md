@@ -53,9 +53,14 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 ## Implemented in Phase 6 (bookings)
 - Config: `MAX_TICKETS_PER_BOOKING` (1..1e6, default 100 000).
 - inventory additions: `lockEvent` also returns `ticketPrice` (type `EventLock`); `takeSeats` (UPDATE … seats − n WHERE not deleted AND seats ≥ n → boolean); `returnSeats` (increment, no deleted filter).
-- bookings module: `bookings.rules` (pure `assertCanBook`, `assertCanCancel`, `isCancellable`; errors BOOKING_NOT_FOUND, NOT_BOOKING_OWNER, BOOKING_ALREADY_CANCELLED, INSUFFICIENT_SEATS), `bookings.repository` (create with event summary, `listForUser` bookedAt DESC then id, `findEventId`, `lockBooking` via `$queryRaw … FOR UPDATE`, `markCancelled` = conditional update → null when not confirmed), `bookings.service` (book: lock → now → rules → takeSeats → insert with locked price; cancel: findEventId → lock event → lock booking → now → rules → markCancelled → returnSeats; listMine), `bookings.mapper` (`toBookingDto(booking, now)`: price strings, cancellable, event summary with removed), `bookings.routes` mounted at `/api` (`authenticate` + `requireCsrf` on book/cancel; any role may book; ownership checked in the service on locked rows).
+- bookings module: `bookings.rules` (pure `assertCanBook`, `assertCanCancel`, `isCancellable`; errors BOOKING_NOT_FOUND, NOT_BOOKING_OWNER, BOOKING_ALREADY_CANCELLED, INSUFFICIENT_SEATS), `bookings.repository` (create with event summary, `listForUser` bookedAt DESC then id, `findEventId`, `lockBooking` via `$queryRaw … FOR UPDATE`, `markCancelled` = conditional update → null when not confirmed), `bookings.service` (book: lock → now → rules → takeSeats → insert with locked price; cancel: findEventId → lock event → lock booking → now → rules → markCancelled → returnSeats; listMine), `bookings.mapper` (`toBookingDto(booking, now)`: price strings, cancellable, event summary with removed), `bookings.routes` mounted at `/api` (`authenticate` + `requireCsrf` on book/cancel; book also `requireRole('user')` since the AMB-18 revision; ownership checked in the service on locked rows).
 - `app.ts`: one `inventoryRepository` shared by the inventory and bookings services.
 - Test helpers: `forgedSessionToken` (auth.ts), `capacityOf` (events.ts).
+
+## Developer decisions after Phase 7 (2026-12-11)
+- **AMB-18 revised: admins cannot book.** API 403 `FORBIDDEN` (role check before validation); UI hides Book and My Bookings for admins (`RequireCustomer` sends `/bookings` to `/admin`; details page offers Edit event). Commits `325057b`…`c9df5d2`.
+- **Partial cancellation: not adopted.** Cancellation stays whole-booking, as the assignment specifies ("marks the booking as cancelled … cannot be cancelled twice"). Customers who may cancel some tickets later can make separate bookings.
+- **Ticket categories (Silver, Gold…): future enhancement (ISS-14), not built.** The assignment defines one price and one seat count per event.
 
 ## Phase 5 developer decisions (2026-12-11)
 - No pagination or client sorting (AMB-20 kept): list/search return all matches ordered by startsAt, name, id; plain `{ data: Event[] }`.
@@ -146,6 +151,7 @@ None. (ISS-01…04 were closed in Phase 7; see Closed.)
 | ISS-08 | Logout clears both cookies but does not revoke the JWT server-side. **A token copied before logout remains valid until it expires (at most 1 h).** | Approved ADR-007 behaviour: stateless sessions, no denylist or token version. HttpOnly stops scripts from reading the token; the short lifetime bounds the risk. |
 | ISS-09 | Rate-limit counters (`express-rate-limit` memory store) are per process and reset on restart. **With several instances, each keeps its own counters, so the effective limit multiplies by the instance count.** | Correct for the single-instance assessment deployment. A multi-instance deployment would need a shared store (e.g. Redis), which is out of scope. |
 | ISS-10 | No pagination or client-chosen sorting on list/search. | AMB-20, confirmed by the developer in Phase 5. |
+| ISS-14 | No ticket categories (e.g. Silver/Gold with their own price and seats). **Future enhancement**, developer decision 2026-12-11. | Outside the assignment (one price and one seat count per event). Would need a ticket-type table, per-type seats and locking, and changes to booking, add-seats, search and the UI; to be planned as its own phase if wanted. |
 
 ### Closed
 | ID | Issue | Closed by |

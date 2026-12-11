@@ -16,7 +16,7 @@ Base path `/api`. JSON only. Timestamps in responses are ISO 8601 UTC (`2027-03-
 | 5 | GET | /api/events/search | session | any | Assessment |
 | 6 | PUT | /api/events/:id | session | admin | Assessment |
 | 7 | DELETE | /api/events/:id | session | admin | Assessment |
-| 8 | POST | /api/events/:id/book | session | any | Assessment |
+| 8 | POST | /api/events/:id/book | session | user (not admin) | Assessment |
 | 9 | POST | /api/events/:id/add-seats | session | admin | Assessment |
 | 10 | GET | /api/bookings/me | session | any | Assessment |
 | 11 | POST | /api/bookings/:id/cancel | session | owner | Assessment |
@@ -248,12 +248,12 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 ## 6. Bookings
 
 **Implemented in Phase 6** (`backend/src/modules/bookings`, seat writes in `modules/inventory`). Notes:
-- Check order for booking: session (401) → CSRF (403) → `tickets` (400) → id format (404) → under the event lock: missing/deleted (404) → started (409) → seats (409). For cancel: session → CSRF → id format (404) → booking exists (404) → under the locks: owner (403) → status (409) → started (409).
+- Check order for booking: session (401) → CSRF (403) → role (403 `FORBIDDEN` for admins) → `tickets` (400) → id format (404) → under the event lock: missing/deleted (404) → started (409) → seats (409). For cancel: session → CSRF → id format (404) → booking exists (404) → under the locks: owner (403) → status (409) → started (409).
 - `INSUFFICIENT_SEATS` messages: "Only N seats are available for this event.", "Only 1 seat is available for this event.", "This event is sold out." The conditional-update safeguard, reachable only if the lock were bypassed, says "Not enough seats are available for this event."
 - Transaction and locking details, and the concurrency evidence: ADR-003 "Implementation and verification (Phase 6)".
 
 ### 8. `POST /api/events/:id/book` — FR-BKG-01, 05, 06, 07
-- Role: any (admins included). CSRF token required.
+- Role: `user` only; admins get 403 `FORBIDDEN` (AMB-18 revised 2026-12-11). CSRF token required.
 - Body: `{ "tickets": integer }`, 1 ≤ tickets ≤ `MAX_TICKETS_PER_BOOKING` (defensive limit); "≤ seats available" is checked under the row lock.
 - One transaction: lock event; check deleted (404), started (409), seats (409); conditional decrement; insert booking with the price snapshot.
 - 201: `{ "data": Booking }`.
