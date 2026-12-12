@@ -6,12 +6,12 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Current Status
 
-- Current phase: **Phase 13 — Admin analytics (V2), in progress** (started 2026-12-13; ADR-026, AMB-38…44). **Phase 12 (notifications) was intentionally skipped by the developer** on 2026-12-13 and is not implemented: no confirmations, reminders, change emails or notification history. Phase 13 keeps its original number.
+- Current phase: **Phase 13 — Admin analytics (V2): complete, awaiting the developer's review** (2026-12-13; not pushed, not deployed; ADR-026, AMB-38…45). **Phase 12 (notifications) was intentionally skipped by the developer** on 2026-12-13 and is not implemented: no confirmations, reminders, change emails or notification history. Phase 13 keeps its original number.
 - Phase 11 — Waitlist (V2): complete (2026-12-13), review follow-up done (final Phase 11 HEAD `6d41cbd`); not pushed, not deployed.
 - Before V2: **Enhancements after Phase 8 — venues (ADR-019), generated event codes (ADR-020), the customer UI redesign (ADR-021) and live seat counts (ADR-022): complete, awaiting the developer's review** (not pushed). Phase 8 hardening itself is also still awaiting final review.
 - Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11); Phase 5 (approved 2026-12-11); Phase 6 (approved 2026-12-11); Phase 7 (approved 2026-12-11)
 - Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`, `phase-10-v2-architecture.md`, `phase-10-architecture-corrections.md`, `phase-11-waitlist.md`, `phase-13-admin-analytics.md` (no Phase 12 prompt: skipped) (the Phase 11 prompt was saved one folder too deep, in `prompts/phase-prompts/prompts/phase-prompts/`; moved unchanged to `prompts/phase-prompts/` on 2026-12-13)
-- Next: finish Phase 13, then the developer's review; then (with approval) export the session into `prompts/sessions/`, add a GitHub remote and push
+- Next: the developer's review of Phase 13; then (with approval) export the session into `prompts/sessions/`, add a GitHub remote and push
 
 ## Documents
 
@@ -47,6 +47,7 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Endpoints
 
+Phase 13 adds 4 (23 in all): `GET /api/admin/analytics/{overview,events,trends,waitlist}` (admin; contracts in `api-design.md` §7d).
 Phase 11 adds 3 (19 in all): `POST /api/events/:id/waitlist`, `GET /api/waitlist/me`, `DELETE /api/waitlist/:id` (session; customers and admins; CSRF on POST/DELETE; contracts in `api-design.md` §7c).
 Before Phase 11, all 16 implemented (16th: `GET /api/venues`, ADR-019): health, auth (register, login, me, logout), events (`GET /api/events`, `GET /api/events/search`, `GET /api/events/:id`, `POST /api/events`, `PUT /api/events/:id`, `DELETE /api/events/:id`), inventory (`POST /api/events/:id/add-seats`), bookings (`POST /api/events/:id/book`, `GET /api/bookings/me`, `POST /api/bookings/:id/cancel`).
 11 from the assessment + optional `GET /api/health` + 2 supporting auth endpoints (`/api/auth/me`, `/api/auth/logout`) + `GET /api/events/:id` (Phase 7, needed by the details page; any role; started events included; deleted/unknown/malformed → 404) = 15.
@@ -79,6 +80,14 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Frontend: Join the waitlist on sold-out events (both roles; admin note), `/waitlist` My Waitlist for both roles (nav link), Leave.
 - E2E runs the backend with `EMAIL_PROVIDER=log`, `WORKER_POLL_INTERVAL_MS=200`.
 - Commits `5a53f84` (planning docs) … `71ea478` and the final status commit (see `git log`).
+
+## Implemented in Phase 13 (admin analytics, 2026-12-13)
+
+- Backend module `analytics` (routes → service → repository; imports no business module): `GET /api/admin/analytics/{overview,events,trends,waitlist}`, admin only (401/403/200), read-only, four parameterized aggregate statements (`Prisma.sql`). India-day bounds `(date)::timestamp AT TIME ZONE 'Asia/Kolkata'` compared with raw columns; money summed and formatted in SQL (`numeric(18,2)::text`); rates half-up to 1 decimal, `null` at 0. Query params validated by Zod (`YYYY-MM-DD`, UUID, `day|week|month`); defaults and the limit (`ANALYTICS_MAX_RANGE_DAYS`, 366) resolved from the clock (`analytics.dates.ts`).
+- Migration `20261212214515_analytics_indexes`: `bookings_booked_at_idx`, partial `bookings_cancelled_at_idx`; chosen from `EXPLAIN ANALYZE` on 600 000 generated bookings (`database-design.md` 8b). Applied to the dev database 2026-12-12 21:46 UTC; row-by-row hashes of all business tables identical before and after (users 5, events 3, bookings 12, venues 31, waitlist/outbox 0 — bookings were 11 at the Phase 11 review; the 12th predates this migration).
+- Frontend `/analytics` (admin nav item, `RequireAdmin`): filters in the URL, explicit default range, overview cards, SVG trend chart (validated palette, tooltip, keyboard, table view), sortable event table (narrow screens move venue/status under the name), waitlist metrics, loading/empty/error-retry states. Checked in a browser at 390/820/1280 px against the dev data.
+- Commits: `99837f1` planning docs; `e440b5f` red / `fd434c5` dates + env; `5555b38` red / `b5d4d8d` endpoints; `06c5b0f` query refactor (JIT); `9cf0e28` red / `5f9cdb2` indexes; `6b0feda` red / `e5477a2` dashboard; `7094674` e2e.
+- Honest notes: (1) one backend expectation had wrong arithmetic and was corrected in the green commit (`b5d4d8d`, explained there); (2) `percentage()` and `ticks()` unit tests were written with or after their functions; (3) the API module `src/api/analytics.ts` was written just before its endpoint test, which passed at once; (4) the message of `7094674` says the `From`/`To` label clash came from the trend table header — wrong: it was the waitlist card "Cus**to**mers joined" (Playwright's label match is a case-insensitive substring). The fix (exact matching) stands; history not rewritten.
 
 ## Phase 11 review follow-up (2026-12-13)
 
@@ -275,12 +284,14 @@ None. (ISS-16 was closed after the venue enhancement; see Closed.)
 
 ### V2 (Phase 11) accepted limitations
 
-| ID     | Limitation                                                                                                       | Why accepted                                                                                                  |
-| ------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| ISS-19 | Email addresses are not verified; someone could register with another person's address and trigger emails to it. | Pre-existing (registration has no verification); volume is bounded by rate limits and the active-entry limit. |
-| ISS-20 | One customer per event at a time, up to 30 minutes each, so a large release reaches the waitlist slowly.         | Approved design (AMB-29); keeps the queue fair and simple without reservations.                               |
-| ISS-21 | The outbox and attempt history grow without a retention policy.                                                  | Small volumes; attempts cascade with their row, so a purge job can be added later.                            |
-| ISS-22 | The worker shares the API's database pool and runs in the API process; timing is accurate to the poll interval.  | Approved deployment model (decision 4); one connection per tick; can move to its own process later.           |
+| ID     | Limitation                                                                                                        | Why accepted                                                                                                                                                            |
+| ------ | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ISS-19 | Email addresses are not verified; someone could register with another person's address and trigger emails to it.  | Pre-existing (registration has no verification); volume is bounded by rate limits and the active-entry limit.                                                           |
+| ISS-20 | One customer per event at a time, up to 30 minutes each, so a large release reaches the waitlist slowly.          | Approved design (AMB-29); keeps the queue fair and simple without reservations.                                                                                         |
+| ISS-21 | The outbox and attempt history grow without a retention policy.                                                   | Small volumes; attempts cascade with their row, so a purge job can be added later.                                                                                      |
+| ISS-22 | The worker shares the API's database pool and runs in the API process; timing is accurate to the poll interval.   | Approved deployment model (decision 4); one connection per tick; can move to its own process later.                                                                     |
+| ISS-23 | Analytics is computed live on every request, and the event table is not paginated.                                | Measured: ≤ 30 ms per block at 600 000 bookings for typical ranges; worst case 180 ms when 1 500 events are listed. No cache or materialized view needed yet (ADR-026). |
+| ISS-24 | With `EMAIL_PROVIDER=log`, "availability emails sent" counts emails recorded as sent that never left the machine. | Development setting only; production requires `resend`. Stated in api-design 7d and AMB-40.                                                                             |
 
 ### Deferred
 
@@ -328,6 +339,7 @@ None. (ISS-05…07 were closed in Phase 8; see Closed.)
 
 ## Latest Git Commit
 
+Phase 13: `99837f1` (planning docs) … `7094674`, then `docs: record Phase 13 analytics` and the verification-results commit (see `git log`). Nothing pushed.
 Phase 11: `5a53f84` (planning docs) … `9e80a8a`; review follow-up `8e2f619`, `b1d643a`, `ef99f12`, then `docs: record the Phase 11 review follow-up` (see `git log`). Nothing pushed.
 Phase 8: `78704e8` … the final `docs: record Phase 8 status` commit (see `git log`); decisions after Phase 7: `325057b`…`e06d221`.
 Phase 7 starts at `fcaf0b6` (issue tracker) and ends with `docs: record Phase 7 frontend status` (see `git log`).
@@ -339,9 +351,9 @@ Phase 4 ends with `docs: document authentication and record Phase 4 status` (see
 
 Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; current session `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl`. After the session ends: `node scripts/export-claude-session.mjs <session>.jsonl prompts/sessions --redact "<email>=<redacted-email>" --redact "<username>=<user>"` (trial run passed). Only Claude Code was used; no ChatGPT history exists for this project (developer, 2026-12-11).
 
-## Next Recommended Task (updated at the end of Phase 11)
+## Next Recommended Task (updated at the end of Phase 13)
 
-1. Developer's review of Phase 11 (and, still pending, of live seat counts, the redesign, generated codes, the venue enhancement and Phase 8). Nothing pushed. Phase 12 only after approval.
-2. To try real email: set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM_ADDRESS` (a domain verified in Resend) in `backend/.env`. No real email has been sent during Phase 11.
+1. Developer's review of Phase 13 (and, still pending, the earlier enhancements and Phase 8). Nothing pushed, nothing deployed. Phase 12 was skipped by decision.
+2. To try real email: set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM_ADDRESS` in `backend/.env`. No real email has been sent so far.
 3. After the session ends: export it into `prompts/sessions/` with the script above, inspect, commit.
 4. With approval: add the GitHub remote and push (or create a bundle and run `git bundle verify`).

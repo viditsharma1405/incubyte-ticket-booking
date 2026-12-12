@@ -56,6 +56,7 @@ Each item lists the issue, possible interpretations, the recommended default, an
 | AMB-42 | Rates                                    | Numbers with 1 decimal; `null` when the denominator is 0                                                    | No         | Analytics         |
 | AMB-43 | Unknown filter ids                       | 200 with empty results (malformed ids → 400)                                                                | No         | Analytics         |
 | AMB-44 | Partial ranges and the limit             | Only `from` → to today; only `to` → 30 days back; at most `ANALYTICS_MAX_RANGE_DAYS` (366)                  | No         | Analytics         |
+| AMB-45 | "Currently confirmed tickets" card       | The bookings-made cohort's tickets still confirmed now                                                      | No         | Analytics         |
 
 ---
 
@@ -298,6 +299,10 @@ Admins may join, view and leave waitlists, but they cannot book (AMB-18 unchange
 ### AMB-44 Partial ranges and the limit (Phase 13)
 
 **Default.** Both dates missing: the last 30 India days including today. Only `from`: up to today. Only `to`: the 30 days ending then. Future dates are allowed. Longer than `ANALYTICS_MAX_RANGE_DAYS` (default 366) days → 400.
+
+### AMB-45 "Currently confirmed tickets" on the overview (Phase 13)
+
+**Default.** The overview card shows `bookingsMade.stillConfirmed.tickets`: of the tickets booked in the range, those still confirmed now. It is not every confirmed ticket in the system (that figure has no time basis); per-event current confirmed tickets are in the event table.
 
 ## Explicitly out of scope (not in the assignment)
 

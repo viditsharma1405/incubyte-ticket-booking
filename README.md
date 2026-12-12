@@ -61,6 +61,12 @@ the system's reduced-motion setting. Fonts are bundled; nothing is loaded from t
 - **Administrators** see **Admin** instead of My Bookings: a dashboard of upcoming events with
   create, edit, delete (with confirmation) and add-seats. Admin accounts cannot book (the API answers
   403). The backend enforces every permission; hiding the UI is only convenience.
+- **Analytics** (admins, V2 Phase 13, ADR-026): overview cards (bookings made, tickets, gross and
+  net **booking value**, cancellation rate, tickets still confirmed, cancellations made shown
+  apart), a bookings/cancellations trend chart (daily, Monday weeks, months; table view), a sortable
+  event table (capacity, occupancy, removed events) and customer waitlist demand with conversion.
+  Date range (India days, inclusive), event and venue filters live in the URL. Booking value is not
+  revenue: the app takes no payments.
 - **Event codes** are assigned by the server (`EVT-000123`, ADR-020): the create form has no code
   field, the confirmation names the new code, and the edit form shows it read-only.
 - **Venues** (enhancement, ADR-019): the event form has a searchable venue picker with 30 well-known
@@ -252,6 +258,7 @@ are validated at startup; an invalid value stops the API and names the variable,
 | `EMAIL_SEND_TIMEOUT_MS`, `RESEND_MAX_PER_SECOND` | `10000`, `2`           | Longest wait for Resend; sends per second                               |
 | `NOTIFICATION_MAX_ATTEMPTS`                      | `5`                    | Attempts per email (≤ 20)                                               |
 | `NOTIFICATION_RETRY_BASE_SECONDS` / `_MAX_`      | `60`, `3600`           | Retry backoff: base × 2^(n−1), capped, ± 20 % jitter                    |
+| `ANALYTICS_MAX_RANGE_DAYS`                       | `366`                  | Longest analytics date range, in India days (1–3660)                    |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`    | — (seed script only)   | The administrator created by `npm run seed:admin`                       |
 
 Frontend: `API_PROXY_TARGET` (dev/preview proxy target) and `VITE_CURRENCY` (default `INR`) in
@@ -263,27 +270,31 @@ All responses use one envelope: `{ "data": … }` or `{ "error": { "code", "mess
 Every response carries `X-Request-Id`. Authenticated POST/PUT/DELETE need the `X-CSRF-Token`
 header (the value of the `tb_csrf` cookie).
 
-| Method | Path                        | Who      | Purpose                                                                                              |
-| ------ | --------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
-| POST   | `/api/auth/register`        | public   | Create a customer account (never an admin)                                                           |
-| POST   | `/api/auth/login`           | public   | Log in; sets the session and CSRF cookies                                                            |
-| GET    | `/api/auth/me`              | session  | Current user (re-issues the CSRF cookie if needed)                                                   |
-| POST   | `/api/auth/logout`          | —        | Clears both cookies                                                                                  |
-| GET    | `/api/events`               | session  | Upcoming events                                                                                      |
-| GET    | `/api/events/search`        | session  | Filter by name, venue, category, date range, price range                                             |
-| GET    | `/api/events/:id`           | session  | One event (details page)                                                                             |
-| POST   | `/api/events`               | admin    | Create an event at `venueId` or `newVenue {name, city}`; code optional (server assigns `EVT-000123`) |
-| PUT    | `/api/events/:id`           | admin    | Update an event (any subset of fields; not seats)                                                    |
-| GET    | `/api/venues`               | admin    | Venues for the form; `?startsAt=` marks booked ones                                                  |
-| DELETE | `/api/events/:id`           | admin    | Soft-delete an event (bookings stay valid)                                                           |
-| POST   | `/api/events/:id/add-seats` | admin    | Add seats: `{ "seats": n }`                                                                          |
-| POST   | `/api/events/:id/book`      | customer | Book: `{ "tickets": n }`                                                                             |
-| GET    | `/api/bookings/me`          | session  | The caller's bookings, newest first                                                                  |
-| POST   | `/api/bookings/:id/cancel`  | owner    | Cancel before the event starts                                                                       |
-| POST   | `/api/events/:id/waitlist`  | session  | Join a sold-out event's waitlist (customers and admins; holds no ticket)                             |
-| GET    | `/api/waitlist/me`          | session  | The caller's waitlist entries, newest first, with place in line                                      |
-| DELETE | `/api/waitlist/:id`         | owner    | Leave a waitlist                                                                                     |
-| GET    | `/api/health`               | public   | Database connectivity check                                                                          |
+| Method | Path                            | Who      | Purpose                                                                                              |
+| ------ | ------------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| POST   | `/api/auth/register`            | public   | Create a customer account (never an admin)                                                           |
+| POST   | `/api/auth/login`               | public   | Log in; sets the session and CSRF cookies                                                            |
+| GET    | `/api/auth/me`                  | session  | Current user (re-issues the CSRF cookie if needed)                                                   |
+| POST   | `/api/auth/logout`              | —        | Clears both cookies                                                                                  |
+| GET    | `/api/events`                   | session  | Upcoming events                                                                                      |
+| GET    | `/api/events/search`            | session  | Filter by name, venue, category, date range, price range                                             |
+| GET    | `/api/events/:id`               | session  | One event (details page)                                                                             |
+| POST   | `/api/events`                   | admin    | Create an event at `venueId` or `newVenue {name, city}`; code optional (server assigns `EVT-000123`) |
+| PUT    | `/api/events/:id`               | admin    | Update an event (any subset of fields; not seats)                                                    |
+| GET    | `/api/venues`                   | admin    | Venues for the form; `?startsAt=` marks booked ones                                                  |
+| DELETE | `/api/events/:id`               | admin    | Soft-delete an event (bookings stay valid)                                                           |
+| POST   | `/api/events/:id/add-seats`     | admin    | Add seats: `{ "seats": n }`                                                                          |
+| POST   | `/api/events/:id/book`          | customer | Book: `{ "tickets": n }`                                                                             |
+| GET    | `/api/bookings/me`              | session  | The caller's bookings, newest first                                                                  |
+| POST   | `/api/bookings/:id/cancel`      | owner    | Cancel before the event starts                                                                       |
+| POST   | `/api/events/:id/waitlist`      | session  | Join a sold-out event's waitlist (customers and admins; holds no ticket)                             |
+| GET    | `/api/waitlist/me`              | session  | The caller's waitlist entries, newest first, with place in line                                      |
+| DELETE | `/api/waitlist/:id`             | owner    | Leave a waitlist                                                                                     |
+| GET    | `/api/admin/analytics/overview` | admin    | Bookings made and cancellations made in a date range (`from`, `to`, `eventId`, `venueId`)            |
+| GET    | `/api/admin/analytics/events`   | admin    | Per-event bookings, booking value, capacity and occupancy                                            |
+| GET    | `/api/admin/analytics/trends`   | admin    | Day / week / month buckets (`granularity`), zero-filled                                              |
+| GET    | `/api/admin/analytics/waitlist` | admin    | Customer waitlist demand and conversion; admin entries separate                                      |
+| GET    | `/api/health`                   | public   | Database connectivity check                                                                          |
 
 Error codes include `VALIDATION_ERROR` (400, with field details), `UNAUTHENTICATED` (401),
 `CSRF_REJECTED`/`FORBIDDEN`/`NOT_BOOKING_OWNER` (403), `EVENT_NOT_FOUND` (404),
@@ -334,6 +345,10 @@ What the tests cover, beyond the happy paths:
   cancellations, add-seats, booking, expiry and several workers on real PostgreSQL. Random races
   were measured to resolve one way almost always, so each other ordering is also forced with a row
   lock held on a separate connection (`waitlist-lock-order.test.ts`).
+- **Analytics (Phase 13):** hand-calculated fixtures with bookings at 00:00:00.000 and
+  23:59:59.999 India time; the booking cohort versus cancellations made (never netted); removed
+  events, add-seats, zero capacity; Monday weeks and clipped, zero-filled buckets; customer-only
+  waitlist demand; 401/403/200; and a check that no business row changes.
 - **End to end:** customer journey (register → search → book → My Bookings → cancel → seats
   restored), admin journey (create → edit → add seats → delete → customer sees "Event removed"),
   and responsive checks at 375, 768 and 1280 px.
@@ -399,6 +414,9 @@ Accepted limitations (documented in the issue tracker, `docs/engineering-context
   drains one customer per window, so a long queue moves slowly (ISS-20); sent and failed outbox rows
   are kept, with no clean-up job yet (ISS-21); the worker shares the API's connection pool (ISS-22).
   With `EMAIL_PROVIDER=log` an email is recorded as sent although nothing left the machine.
+- **Analytics is computed live** on every request (no cache) and the event table is not paginated
+  (ISS-23); with `EMAIL_PROVIDER=log`, "availability emails sent" counts emails that never left the
+  machine (ISS-24). Figures are booking value, not money collected; there is no attendance metric.
 - **Venues cannot be managed in the UI yet:** there is no endpoint to rename or deactivate a venue
   (`is_active` exists in the database). Duplicate detection ignores case and spacing only, not
   spelling variants.

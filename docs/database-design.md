@@ -400,7 +400,29 @@ Why they exist: to reject absurd input with a clear 400/409 instead of an intege
 
 ## 8b. Analytics indexes (V2 Phase 13)
 
-Analytics reads bookings by `booked_at` range (bookings made, trends) and by `cancelled_at` range (cancellations made). The existing `bookings_user_id_booked_at_idx` leads with `user_id`, so it can't serve a range over all users. Candidates (`bookings_booked_at_idx (booked_at)`, a partial `bookings_cancelled_at_idx (cancelled_at) WHERE cancelled_at IS NOT NULL`) are added only if `EXPLAIN` on a generated dataset shows they are used; waitlist tables are small (bounded by demand for sold-out events) and get no new index unless the plans show a need. The decision and the measured plans are recorded here when the migration is written.
+Migration `20261212214515_analytics_indexes` (index-only; no table, column, constraint or row change):
+
+| Index                       | Definition                                      | Serves                                                                                                                                                            |
+| --------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bookings_booked_at_idx`    | `(booked_at)`                                   | Bookings made in a range over all users (overview, event cohort, trends). The existing `bookings_user_id_booked_at_idx` leads with `user_id` and cannot serve it. |
+| `bookings_cancelled_at_idx` | `(cancelled_at) WHERE cancelled_at IS NOT NULL` | Cancellations made in a range. Partial: only cancelled bookings are indexed.                                                                                      |
+
+**How they were chosen.** `EXPLAIN (ANALYZE, BUFFERS)` of the repository's own SQL (captured through the real `createAnalyticsRepository`) on a throwaway database built from all migrations and filled with 600 000 bookings over three years (20 % cancelled), 1 500 events, 2 000 users and 60 000 waitlist entries; 30-day range, warm cache:
+
+| Query (all events) | No new index               | `booked_at` only | Both indexes                      |
+| ------------------ | -------------------------- | ---------------- | --------------------------------- |
+| overview           | 55 ms (parallel seq scans) | 40 ms            | **11 ms** (two index range scans) |
+| trends (daily)     | 105 ms                     | 30 ms            | **14 ms**                         |
+| events             | 180 ms                     | 176 ms           | 187 ms                            |
+| waitlist           | 40 ms                      | 30 ms            | 30 ms                             |
+
+Sizes at that scale: `bookings` 67 MB, `bookings_booked_at_idx` 13 MB, `bookings_cancelled_at_idx` 2.7 MB. Filtered to one event every query takes 1–7 ms with or without the new indexes (`bookings_event_id_status_idx` serves them).
+
+**Not added.** Waitlist indexes (a full pass over 60 000 entries is about 30 ms, and waitlists are bounded by demand for sold-out events); a covering index for the events query (its remaining cost is summing current confirmed tickets of every listed event, already through `bookings_event_id_status_idx`; 180 ms is the worst case where all 1 500 events are listed).
+
+**Found on the way.** The first events query summed confirmed tickets in a per-event `LATERAL` subquery; the planner's estimate (1.6 million) switched on JIT compilation, which took 579 ms of 800 ms. It is now one grouped aggregate over the listed events (175 ms, no JIT), and the booking cohort applies the event/venue filter itself (one event: 94 ms → 0.9 ms).
+
+**Applying it.** Plain `CREATE INDEX` blocks writes to `bookings` while it builds (sub-second at this scale). Applied to the local development database on 2026-12-12 21:46 UTC: a row-by-row hash of users, events, bookings, venues, waitlist entries and outbox rows was identical before and after.
 
 ## 9. Seed data
 

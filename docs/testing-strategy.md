@@ -113,7 +113,9 @@ Table-driven:
 - **Real PostgreSQL**, the same database as the other integration tests; the clock is fixed so the default range is deterministic.
 - **Read-only.** A test snapshots every business table before and after a series of analytics calls and compares them.
 - **Authorization.** 401 / 403 / 200 on all four endpoints.
-- **Query plans.** The main cohort query is checked with `EXPLAIN` on a generated dataset before choosing indexes (recorded in the database design).
+- **Query plans.** The repository's SQL was run under `EXPLAIN ANALYZE` on a generated dataset (600 000 bookings) before choosing indexes; results in `database-design.md` 8b. Not an automated test.
+- **Frontend.** `analytics.test.tsx` (RTL, API module mocked): access, identical filters for every section, cards, table sorting, waitlist, chart series and table view, granularity, filters in the URL, loading/empty/error states. Pure helpers: `format.test.ts`, `axis.test.ts`.
+- **E2E.** `analytics.spec.ts`: an admin's journey through the filters and granularities to an empty range; a customer gets no link, a 403 page and 403 from the API.
 
 ## 4. Frontend test architecture
 
