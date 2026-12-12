@@ -45,6 +45,11 @@ import {
   createVenuesRouter,
   createVenuesService,
 } from './modules/venues/index.js';
+import {
+  createAnalyticsRepository,
+  createAnalyticsRouter,
+  createAnalyticsService,
+} from './modules/analytics/index.js';
 import { systemClock, type Clock } from './shared/clock/clock.js';
 import type { Database } from './shared/db/prisma.js';
 import { createHealthRouter } from './shared/health/health.routes.js';
@@ -120,6 +125,12 @@ export function createApp({
     hooks: waitlistHooks,
   });
 
+  const analytics = createAnalyticsService({
+    analytics: createAnalyticsRepository(db),
+    clock,
+    maxRangeDays: config.ANALYTICS_MAX_RANGE_DAYS,
+  });
+
   const app = express();
   app.disable('x-powered-by');
   // ISS-06: req.ip (used by the rate limits) honours X-Forwarded-For only from trusted proxies.
@@ -188,6 +199,7 @@ export function createApp({
   );
 
   app.use('/api', createWaitlistRouter({ waitlist, auth: authMiddleware }));
+  app.use('/api/admin/analytics', createAnalyticsRouter({ analytics, auth: authMiddleware }));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

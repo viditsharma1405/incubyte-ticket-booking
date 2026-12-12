@@ -74,7 +74,7 @@ describe('date range', () => {
     [{ from: '2026-12-1' }, 'from'],
     [{ from: '2026-12-01T00:00:00Z' }, 'from'],
     [{ from: '2026-12-02', to: '2026-12-01' }, 'to'],
-    [{ from: '2025-12-01', to: '2026-12-01' }, 'from'], // 366 days is the limit; this is 366 + 1
+    [{ from: '2025-11-30', to: '2026-12-01' }, 'from'], // 367 days; the limit is 366
     [{ eventId: 'not-a-uuid' }, 'eventId'],
     [{ venueId: '123' }, 'venueId'],
   ])('rejects %o with 400 VALIDATION_ERROR on %s (EC-AN-06, EC-AN-07)', async (query, field) => {
