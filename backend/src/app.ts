@@ -35,6 +35,11 @@ import {
 } from './modules/live/index.js';
 import { createUsersRepository } from './modules/users/index.js';
 import {
+  createWaitlistRepository,
+  createWaitlistRouter,
+  createWaitlistService,
+} from './modules/waitlist/index.js';
+import {
   createVenuesRepository,
   createVenuesRouter,
   createVenuesService,
@@ -94,6 +99,13 @@ export function createApp({
     inventory: inventoryRepository,
     clock,
     maxSeatsPerEvent: config.MAX_SEATS_PER_EVENT,
+  });
+  const waitlist = createWaitlistService({
+    db,
+    waitlist: createWaitlistRepository(db),
+    inventory: inventoryRepository,
+    clock,
+    maxActiveEntries: config.WAITLIST_MAX_ACTIVE_PER_USER,
   });
   const bookings = createBookingsService({
     db,
@@ -168,6 +180,8 @@ export function createApp({
       maxTicketsPerBooking: config.MAX_TICKETS_PER_BOOKING,
     }),
   );
+
+  app.use('/api', createWaitlistRouter({ waitlist, auth: authMiddleware }));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

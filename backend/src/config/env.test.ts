@@ -57,6 +57,7 @@ describe('parseEnv', () => {
       LIVE_MAX_STREAMS: 1_000,
       LIVE_MAX_STREAMS_PER_USER: 5,
       LIVE_STREAM_MAX_SECONDS: 900,
+      WAITLIST_MAX_ACTIVE_PER_USER: 50,
     });
   });
 
@@ -242,6 +243,11 @@ describe('parseEnv', () => {
       'LIVE_STREAM_MAX_SECONDS is 0',
       { ...validEnv, LIVE_STREAM_MAX_SECONDS: '0' },
       'LIVE_STREAM_MAX_SECONDS',
+    ],
+    [
+      'WAITLIST_MAX_ACTIVE_PER_USER is 0',
+      { ...validEnv, WAITLIST_MAX_ACTIVE_PER_USER: '0' },
+      'WAITLIST_MAX_ACTIVE_PER_USER',
     ],
     ['DB_POOL_MAX is above 100', { ...validEnv, DB_POOL_MAX: '101' }, 'DB_POOL_MAX'],
     [

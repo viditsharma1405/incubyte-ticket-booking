@@ -92,6 +92,8 @@ const envSchema = z
     LIVE_MAX_STREAMS: positiveInt(1_000),
     LIVE_MAX_STREAMS_PER_USER: positiveInt(5),
     LIVE_STREAM_MAX_SECONDS: positiveInt(900),
+    // Waitlist (ADR-024): defensive limit on active entries per account.
+    WAITLIST_MAX_ACTIVE_PER_USER: positiveInt(50),
   })
   .superRefine((env, ctx) => {
     if (env.CSRF_SECRET === env.JWT_SECRET) {
