@@ -176,6 +176,7 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 
 - Backend: 735 passed (unit 213, integration 522; 48 files); coverage 98.67 % lines / 95.26 % branches.
 - Frontend: 168 passed (16 files); coverage 99.04 % lines / 94.76 % branches. Main JS 161.6 kB gzip.
+- Auth pages (`81aa74b` red, `80e316f` green): login and register pass their own `AuthPitch` to `AuthCard` instead of repeating the home pitch; spacing reworked. Frontend now 170 tests, 99.04 % lines; Playwright 15/15.
 - Playwright: 15 passed in two consecutive clean runs; one earlier clean run reported 1 failed / 1 passed (screenshots project, 5.5 min) and its error output was not kept, so the cause is unknown.
 - Typecheck, lint, Prettier, builds pass; no migration drift; `npm audit` 0 (also `--omit=dev`).
 
