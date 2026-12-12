@@ -5,7 +5,19 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/Field';
 import { errorMessage } from '../../lib/errors';
-import { AuthCard } from './AuthCard';
+import { AuthCard, type AuthPitch } from './AuthCard';
+
+const PITCH: AuthPitch = {
+  eyebrow: "Members' entrance",
+  headline: 'Back for',
+  outline: 'the encore?',
+  points: [
+    'Your tickets are waiting in My bookings.',
+    'New dates land on the board all the time. Catch them first.',
+    'Plans changed? Cancel straight from your bookings.',
+  ],
+  stub: 'Welcome back',
+};
 
 interface Errors {
   email?: string;
@@ -43,7 +55,8 @@ export function LoginPage() {
   return (
     <AuthCard
       title="Log in"
-      subtitle="Welcome back. Your next plan is a few taps away."
+      subtitle="Good to see you again. Sign in and pick up where you left off."
+      pitch={PITCH}
       footer={
         <>
           New here?{' '}
@@ -56,7 +69,7 @@ export function LoginPage() {
         </>
       }
     >
-      <form onSubmit={(event) => void handleSubmit(event)} noValidate className="space-y-5">
+      <form onSubmit={(event) => void handleSubmit(event)} noValidate className="space-y-6">
         {(serverError ?? notice) && <Alert>{serverError ?? notice}</Alert>}
         <TextField
           label="Email"

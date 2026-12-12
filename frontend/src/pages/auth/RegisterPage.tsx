@@ -5,7 +5,7 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/Field';
 import { errorMessage, fieldErrors, onlyFieldErrors } from '../../lib/errors';
-import { AuthCard } from './AuthCard';
+import { AuthCard, type AuthPitch } from './AuthCard';
 
 const FIELDS = ['name', 'email', 'password'] as const;
 type Errors = Partial<Record<(typeof FIELDS)[number], string>>;
@@ -20,6 +20,18 @@ function validate(name: string, email: string, password: string): Errors {
   if (password.length < 8) errors.password = 'Use at least 8 characters.';
   return errors;
 }
+
+const PITCH: AuthPitch = {
+  eyebrow: 'Guest list',
+  headline: 'First time?',
+  outline: "Front row's this way.",
+  points: [
+    "Name, email, password. That's the whole form.",
+    'Gigs, match days, opening nights and summits, all on one board.',
+    'Pick your seats, hit book, and they are yours.',
+  ],
+  stub: 'Guest pass',
+};
 
 export function RegisterPage() {
   const { register } = useAuth();
@@ -52,6 +64,7 @@ export function RegisterPage() {
     <AuthCard
       title="Get on the list"
       subtitle="Takes under a minute. Then you're booking, not just scrolling."
+      pitch={PITCH}
       footer={
         <>
           Already have an account?{' '}
@@ -64,7 +77,7 @@ export function RegisterPage() {
         </>
       }
     >
-      <form onSubmit={(event) => void handleSubmit(event)} noValidate className="space-y-5">
+      <form onSubmit={(event) => void handleSubmit(event)} noValidate className="space-y-6">
         {serverError && <Alert>{serverError}</Alert>}
         <TextField
           label="Name"
