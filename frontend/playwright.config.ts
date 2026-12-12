@@ -59,6 +59,9 @@ export default defineConfig({
         BCRYPT_ROUNDS: '4',
         AUTH_RATE_LIMIT_MAX: '1000',
         API_RATE_LIMIT_MAX: '100000',
+        // The waitlist worker (ADR-023): fast ticks for the journeys; no email leaves the machine.
+        EMAIL_PROVIDER: 'log',
+        WORKER_POLL_INTERVAL_MS: '200',
       },
     },
     {

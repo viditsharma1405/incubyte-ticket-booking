@@ -15,7 +15,8 @@ export default function globalSetup() {
     env,
     // The curated venues (ADR-019) stay; venues added by earlier runs go.
     input:
-      'TRUNCATE TABLE bookings, events, users RESTART IDENTITY CASCADE; ' +
+      'TRUNCATE TABLE notification_attempts, notification_outbox, waitlist_wakeups, ' +
+      'waitlist_entries, bookings, events, users RESTART IDENTITY CASCADE; ' +
       'DELETE FROM venues WHERE NOT is_predefined; UPDATE venues SET is_active = true;',
     stdio: ['pipe', 'ignore', 'inherit'],
   });
