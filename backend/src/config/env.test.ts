@@ -58,6 +58,8 @@ describe('parseEnv', () => {
       LIVE_MAX_STREAMS_PER_USER: 5,
       LIVE_STREAM_MAX_SECONDS: 900,
       WAITLIST_MAX_ACTIVE_PER_USER: 50,
+      WAITLIST_NOTIFICATION_MINUTES: 30,
+      WORKER_BATCH_SIZE: 20,
     });
   });
 
@@ -249,6 +251,12 @@ describe('parseEnv', () => {
       { ...validEnv, WAITLIST_MAX_ACTIVE_PER_USER: '0' },
       'WAITLIST_MAX_ACTIVE_PER_USER',
     ],
+    [
+      'WAITLIST_NOTIFICATION_MINUTES is above a day',
+      { ...validEnv, WAITLIST_NOTIFICATION_MINUTES: '1441' },
+      'WAITLIST_NOTIFICATION_MINUTES',
+    ],
+    ['WORKER_BATCH_SIZE is 0', { ...validEnv, WORKER_BATCH_SIZE: '0' }, 'WORKER_BATCH_SIZE'],
     ['DB_POOL_MAX is above 100', { ...validEnv, DB_POOL_MAX: '101' }, 'DB_POOL_MAX'],
     [
       'DB_POOL_TIMEOUT_MS is below 100',

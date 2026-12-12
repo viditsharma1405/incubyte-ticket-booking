@@ -94,6 +94,10 @@ const envSchema = z
     LIVE_STREAM_MAX_SECONDS: positiveInt(900),
     // Waitlist (ADR-024): defensive limit on active entries per account.
     WAITLIST_MAX_ACTIVE_PER_USER: positiveInt(50),
+    // A notified customer's window, capped at the event start (AMB-33).
+    WAITLIST_NOTIFICATION_MINUTES: z.coerce.number().int().min(1).max(1440).default(30),
+    // Background worker (ADR-023): most events or emails one step handles per tick.
+    WORKER_BATCH_SIZE: z.coerce.number().int().min(1).max(1000).default(20),
   })
   .superRefine((env, ctx) => {
     if (env.CSRF_SECRET === env.JWT_SECRET) {

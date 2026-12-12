@@ -52,7 +52,9 @@ async function statuses(eventId: string): Promise<Partial<Record<Who, string>>> 
     string,
     Who
   >;
-  return Object.fromEntries(rows.map((row) => [byId[row.userId], row.status]));
+  return Object.fromEntries(
+    rows.map((row): [string, string] => [byId[row.userId] ?? row.userId, row.status]),
+  );
 }
 const seatsOf = async (eventId: string) =>
   (await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).seatsAvailable;
