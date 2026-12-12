@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { createApp } from './app.js';
 import { createBackgroundWorker, createEmailSender } from './background.js';
+import { createShutdown } from './shutdown.js';
 import { createLiveStreams, createPgSeatFeed } from './modules/live/index.js';
 import { ConfigError, parseEnv } from './config/env.js';
 import { systemClock } from './shared/clock/clock.js';
@@ -8,7 +9,7 @@ import { createPrismaClient } from './shared/db/prisma.js';
 import { createJsonLogger } from './shared/logger.js';
 
 const logger = createJsonLogger();
-/** Longest wait for in-flight requests on shutdown before remaining connections are closed. */
+/** The whole graceful shutdown, signal to exit (see shutdown.ts for how it is split). */
 const SHUTDOWN_GRACE_MS = 10_000;
 
 if (existsSync('.env')) {
@@ -55,32 +56,16 @@ const server = app.listen(env.PORT, () => {
   }
 });
 
-let stopping = false;
-
-/**
- * Stop the worker and stop accepting connections, let in-flight requests and the current worker
- * step finish (both bounded), then close the pool.
- */
-function shutdown(signal: string): void {
-  if (stopping) return;
-  stopping = true;
-  logger.info(`${signal} received, shutting down`);
-  const force = setTimeout(() => {
-    logger.warn('Shutdown grace period over; closing remaining connections');
-    server.closeAllConnections();
-  }, SHUTDOWN_GRACE_MS);
-  force.unref();
-  const workerStopped = worker.stop(); // bounded by WORKER_STOP_TIMEOUT_MS, never rejects
-  server.close(() => {
-    clearTimeout(force);
-    void workerStopped
-      .then(() => Promise.allSettled([seatFeed.close(), db.$disconnect()]))
-      .finally(() => process.exit(0));
-  });
-  // Live streams never go idle on their own: end them so the server can close (ADR-022).
-  liveStreams.closeAll();
-  server.closeIdleConnections();
-}
+const shutdown = createShutdown({
+  server,
+  liveStreams,
+  worker,
+  closeResources: () => Promise.allSettled([seatFeed.close(), db.$disconnect()]),
+  logger,
+  exit: (code) => process.exit(code),
+  graceMs: SHUTDOWN_GRACE_MS,
+  workerStopMs: env.WORKER_STOP_TIMEOUT_MS,
+});
 
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));

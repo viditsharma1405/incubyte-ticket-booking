@@ -102,7 +102,9 @@ describe('createShutdown', () => {
     const f = fakes();
     createShutdown(f.deps)('SIGTERM');
     f.drained();
+    await flush();
     f.workerStopped();
+    await flush();
     f.resourcesClosed();
     await vi.advanceTimersByTimeAsync(GRACE * 2);
     expect(f.deps.server.closeAllConnections).not.toHaveBeenCalled();

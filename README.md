@@ -245,7 +245,7 @@ are validated at startup; an invalid value stops the API and names the variable,
 | `WAITLIST_MAX_ACTIVE_PER_USER`                   | `50`                   | Most active waitlists per account                                       |
 | `WORKER_ENABLED`, `WORKER_POLL_INTERVAL_MS`      | `true`, `5000`         | Background worker in the API process, and the pause between ticks       |
 | `WORKER_BATCH_SIZE`, `WORKER_LEASE_SECONDS`      | `20`, `120`            | Work per step per tick; when a claimed email is taken back              |
-| `WORKER_STOP_TIMEOUT_MS`                         | `5000`                 | Longest wait for the worker on shutdown (≤ 9000)                        |
+| `WORKER_STOP_TIMEOUT_MS`                         | `5000`                 | Longest wait for the worker on shutdown (≤ 8000)                        |
 | `EMAIL_PROVIDER`                                 | `log`                  | `log` (sends nothing) or `resend`; production requires `resend`         |
 | `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`           | — (required by Resend) | Resend API key; sender on a domain verified in Resend                   |
 | `EMAIL_FROM_NAME`, `EMAIL_REPLY_TO`              | `Event Tickets`, none  | Sender name; optional reply-to address                                  |

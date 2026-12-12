@@ -108,8 +108,8 @@ const envSchema = z
       .default('true')
       .transform((value) => value === 'true'),
     WORKER_POLL_INTERVAL_MS: milliseconds(5_000),
-    // Must end inside server.ts's 10 s shutdown grace.
-    WORKER_STOP_TIMEOUT_MS: z.coerce.number().int().min(100).max(9_000).default(5_000),
+    // Must leave at least 1 s of server.ts's 10 s shutdown grace for HTTP (shutdown.ts).
+    WORKER_STOP_TIMEOUT_MS: z.coerce.number().int().min(100).max(8_000).default(5_000),
     // A claimed notification is taken back after this long (a sender that crashed mid-send).
     WORKER_LEASE_SECONDS: z.coerce.number().int().min(10).max(3600).default(120),
     // Outbox delivery (ADR-023).
