@@ -1,4 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  getAnalyticsOverview,
+  getAnalyticsTrends,
+  getEventPerformance,
+  getWaitlistAnalytics,
+} from './analytics';
 import { cancelBooking, createBooking, getMyBookings } from './bookings';
 import { apiRequest } from './client';
 import {
@@ -115,6 +121,21 @@ describe('endpoint functions use the documented API contract (api-design.md)', (
       ['/api/events/e%2F1/waitlist', { method: 'POST' }],
       ['/api/waitlist/me'],
       ['/api/waitlist/w1', { method: 'DELETE' }],
+    ]);
+  });
+
+  it('admin analytics (endpoints 21-24): dates always sent, filters only when set', async () => {
+    const range = { from: '2026-12-01', to: '2026-12-10' };
+    await getAnalyticsOverview(range);
+    await getEventPerformance({ ...range, eventId: 'e1' });
+    await getAnalyticsTrends({ ...range, venueId: 'v1' }, 'week');
+    await getWaitlistAnalytics({ ...range, eventId: 'e1', venueId: 'v1' });
+
+    expect(request.mock.calls).toEqual([
+      ['/api/admin/analytics/overview?from=2026-12-01&to=2026-12-10'],
+      ['/api/admin/analytics/events?from=2026-12-01&to=2026-12-10&eventId=e1'],
+      ['/api/admin/analytics/trends?from=2026-12-01&to=2026-12-10&granularity=week&venueId=v1'],
+      ['/api/admin/analytics/waitlist?from=2026-12-01&to=2026-12-10&eventId=e1&venueId=v1'],
     ]);
   });
 
