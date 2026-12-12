@@ -182,6 +182,31 @@ describe('registration (FR-FE-01)', () => {
   });
 });
 
+describe('auth page pitch', () => {
+  // The home page sells the product; these pages speak to the visitor at the door.
+  const HOME_PITCH = /price you see|live seat counts|cancels until doors open/i;
+
+  it('greets returning visitors on the login page, without repeating the home pitch', async () => {
+    signedOut();
+
+    renderApp('/login');
+
+    expect(await screen.findByText(/back for/i)).toBeInTheDocument();
+    expect(screen.getByText(/your tickets are waiting/i)).toBeInTheDocument();
+    expect(screen.queryByText(HOME_PITCH)).not.toBeInTheDocument();
+  });
+
+  it('welcomes first-timers on the register page with its own pitch', async () => {
+    signedOut();
+
+    renderApp('/register');
+
+    expect(await screen.findByText(/first time\?/i)).toBeInTheDocument();
+    expect(screen.queryByText(/back for/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(HOME_PITCH)).not.toBeInTheDocument();
+  });
+});
+
 describe('navigation and logout', () => {
   it('shows a user the events and bookings links, but no admin link (FR-FE-14)', async () => {
     signedIn(aSession(aUser()));
