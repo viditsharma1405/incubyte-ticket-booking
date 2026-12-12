@@ -186,6 +186,24 @@ Emails are unique, case-insensitive; stored lowercased.
 
 - The availability email is sent by the worker after commit. Its failure never affects bookings, cancellations or add-seats, never extends a window and never changes the waitlist. An email that no longer applies when it is due is skipped, not sent.
 
+## Admin analytics (V2 Phase 13, approved 2026-12-13; ADR-026)
+
+### BR-27 Booking value, not revenue (E)
+
+Analytics reports the value of bookings (ticket price × tickets, as stored at booking time). It never calls it revenue and never claims money was collected or refunded: the system has no payments. No attendance metric exists (no check-in).
+
+### BR-28 Two time bases, never mixed (E)
+
+"Bookings made" is the cohort of bookings with `booked_at` in the range, with each booking's status as of now; its net value is its gross value minus the value of the bookings **of that cohort** cancelled since. "Cancellations made" counts bookings with `cancelled_at` in the range and is reported separately, never subtracted again. Ranges are India calendar days, inclusive.
+
+### BR-29 Analytics is read-only and admin-only (E)
+
+Analytics never changes bookings, events, inventory or waitlist rows. Only admins can read it.
+
+### BR-30 Customer demand only (E)
+
+Waitlist demand and conversion count customer entries only; admin entries are reported separately (admins cannot book, AMB-18).
+
 ## Invariants summary (must always be true in the database)
 
 1. `events.code` is unique.

@@ -407,6 +407,101 @@ A waitlist notification tells the earliest waiting customer that seats are avail
 
 New error codes: `SEATS_AVAILABLE`, `ALREADY_ON_WAITLIST`, `WAITLIST_LIMIT_EXCEEDED`, `WAITLIST_ENTRY_NOT_ACTIVE` (409), `NOT_WAITLIST_OWNER` (403), `WAITLIST_ENTRY_NOT_FOUND` (404). Existing endpoints keep their contracts; booking (8), cancellation (11) and add-seats (9) additionally record a wake-up for the waitlist inside their transaction, invisible to clients.
 
+## 7d. Admin analytics (V2 Phase 13, ADR-026)
+
+Admin-only, read-only. **Booking value, not revenue**: there is no payment gateway, so these figures never mean money collected or refunded. Every response states its range and time zone; every block names its time basis.
+
+**Common query parameters** (all optional; unknown parameters are ignored):
+
+| Parameter     | Format                                         | Default / rule                                                                                                                                                                                               |
+| ------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `from`, `to`  | `YYYY-MM-DD` (India calendar dates, inclusive) | Both missing: the last 30 India days including today. Only `from`: `to` = today. Only `to`: `from` = `to` − 29 days. `from` after `to` → 400; more than `ANALYTICS_MAX_RANGE_DAYS` days (default 366) → 400. |
+| `eventId`     | UUID                                           | Only this event. Unknown id → empty results (200); malformed → 400.                                                                                                                                          |
+| `venueId`     | UUID                                           | Only events at this venue. Combined with `eventId` as AND.                                                                                                                                                   |
+| `granularity` | `day`, `week`, `month`                         | Trends only; default `day`.                                                                                                                                                                                  |
+
+`range` in every response: `{ "from": "2026-12-01", "to": "2026-12-10", "timeZone": "Asia/Kolkata" }`. Day `D` covers `[D 00:00 IST, D+1 00:00 IST)`, computed in SQL with `AT TIME ZONE 'Asia/Kolkata'` on the boundaries (the timestamp columns are compared directly, so indexes apply). Money: two-decimal strings. Rates: numbers rounded to 1 decimal, or `null` when the denominator is 0.
+
+### 21. `GET /api/admin/analytics/overview` — FR-AN-03
+
+```json
+{
+  "data": {
+    "range": { "from": "2026-12-01", "to": "2026-12-10", "timeZone": "Asia/Kolkata" },
+    "bookingsMade": {
+      "basis": "booked_at",
+      "bookings": 4,
+      "tickets": 9,
+      "grossValue": "540.00",
+      "cancelled": { "bookings": 1, "tickets": 2, "value": "100.00" },
+      "stillConfirmed": { "bookings": 3, "tickets": 7, "value": "440.00" },
+      "netValue": "440.00",
+      "cancellationRate": 25.0
+    },
+    "cancellationsMade": {
+      "basis": "cancelled_at",
+      "cancellations": 2,
+      "tickets": 3,
+      "value": "150.00"
+    }
+  }
+}
+```
+
+`bookingsMade` is the cohort of bookings with `booked_at` in the range, with each booking's status as of now. `netValue` = `grossValue` − `cancelled.value` of that cohort (= `stillConfirmed.value`). `cancellationRate` = `cancelled.bookings` / `bookings` × 100. `cancellationsMade` uses `cancelled_at` and is **not** subtracted from anything.
+
+### 22. `GET /api/admin/analytics/events` — FR-AN-04
+
+`{ "data": { "range": …, "events": [EventPerformance] } }`, ordered by start time. An event is listed when it matches the filters and either had a booking made in the range or starts within the range (AMB-38); removed events are included.
+
+```json
+{
+  "id": "uuid",
+  "code": "EVT-000123",
+  "name": "Rock Night",
+  "venue": "City Arena",
+  "city": "Mumbai",
+  "startsAt": "2027-03-01T14:00:00.000Z",
+  "removed": false,
+  "bookings": 3,
+  "tickets": 7,
+  "grossValue": "350.00",
+  "cancelledBookings": 1,
+  "cancelledValue": "100.00",
+  "confirmedTickets": 12,
+  "capacity": 20,
+  "occupancy": 60.0
+}
+```
+
+The first five figures are the range's booking cohort; `confirmedTickets`, `capacity` (= `seats_available` + confirmed tickets) and `occupancy` (= confirmed / capacity × 100, `null` if capacity is 0) are current, whatever the range.
+
+### 23. `GET /api/admin/analytics/trends` — FR-AN-05
+
+`{ "data": { "range": …, "granularity": "week", "buckets": [Bucket] } }`, one bucket per day, Monday-week or month touching the range, zero-filled. The first and last bucket are clipped to the range and say so in `start`/`end`.
+
+```json
+{
+  "start": "2026-12-01",
+  "end": "2026-12-06",
+  "bookingsMade": { "bookings": 2, "tickets": 5, "value": "250.00" },
+  "cancellationsMade": { "cancellations": 1, "tickets": 2, "value": "100.00" }
+}
+```
+
+### 24. `GET /api/admin/analytics/waitlist` — FR-AN-06
+
+```json
+{ "data": { "range": …,
+  "customers": { "joined": 12, "notificationsSent": 5, "bookedAfterNotification": 2,
+                 "windowsExpired": 3, "currentlyWaiting": 4, "conversionRate": 40.0 },
+  "admins": { "joined": 1 } } }
+```
+
+Customers and admins are told apart by the account's current role. `joined`: entries with `joined_at` in the range. `notificationsSent`: availability emails (`waitlist_tickets_available`) with status `sent` for customer entries notified (`notified_at`) in the range; with `EMAIL_PROVIDER=log` an email counts as sent although nothing left the machine. `bookedAfterNotification`: of those, entries that ended `booked`. `windowsExpired`: customer entries notified in the range that are now `expired`. `currentlyWaiting`: customer entries `waiting` now (event and venue filters apply, the date range does not). `conversionRate` = `bookedAfterNotification` / `notificationsSent` × 100.
+
+**Errors:** 400 `VALIDATION_ERROR` (field details), 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`, 503 `SERVICE_UNAVAILABLE` as everywhere.
+
 ## 8. Endpoint ↔ requirement map
 
 | Endpoint                                | Requirements              | Key edge cases                                          |
@@ -428,5 +523,6 @@ New error codes: `SEATS_AVAILABLE`, `ALREADY_ON_WAITLIST`, `WAITLIST_LIMIT_EXCEE
 | POST /api/events/:id/waitlist           | FR-WL-01                  | EC-WL-01…08                                             |
 | GET /api/waitlist/me                    | FR-WL-02                  | EC-WL-09…10                                             |
 | DELETE /api/waitlist/:id                | FR-WL-02, 04              | EC-WL-11…14                                             |
+| GET /api/admin/analytics/*              | FR-AN-01…07               | EC-AN-01…16                                             |
 | GET /api/auth/me, POST /api/auth/logout | FR-AUTH-03 (supporting)   | session/CSRF tests                                      |
 | all protected                           | FR-AUTH-03, 04, NFR-05…09 | EC-MW-01…10 (cookie-based session and CSRF), EC-X-01…06 |

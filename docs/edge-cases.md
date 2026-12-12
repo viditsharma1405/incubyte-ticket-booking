@@ -255,6 +255,27 @@ Every row is a candidate test. Rows marked ★ are mandatory tests because they 
 | EC-NTF-09 | Two workers                                                                                       | Each row sent once                                                       |
 | EC-NTF-10 | Logs                                                                                              | Row id, kind, attempt, error code only: no address, content or key       |
 
+## 14. Admin analytics (V2 Phase 13, ADR-026)
+
+| ID       | Case                                                                       | Expected                                                                               |
+| -------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| EC-AN-01 | No session / customer / admin                                              | 401 / 403 / 200 on every analytics endpoint                                            |
+| EC-AN-02 | No dates                                                                   | Last 30 India days including today                                                     |
+| EC-AN-03 | Booking at 23:59:59 IST on `to`                                            | Included                                                                               |
+| EC-AN-04 | Booking at 00:00:00 IST the day after `to` (18:30 UTC)                     | Excluded                                                                               |
+| EC-AN-05 | Booking at 00:00 IST on `from` (18:30 UTC the day before)                  | Included                                                                               |
+| EC-AN-06 | `from` after `to`; `2026-02-30`; `12/01/2026`; range longer than the limit | 400 `VALIDATION_ERROR` naming the field                                                |
+| EC-AN-07 | `eventId` / `venueId` malformed                                            | 400; well-formed but unknown → 200, empty                                              |
+| EC-AN-08 | A booking made in the range and cancelled after it                         | Counted in bookings made (gross) and in the cohort's cancelled part; net excludes it   |
+| EC-AN-09 | A booking made before the range, cancelled in it                           | Only in cancellations made; not subtracted from this range's net value                 |
+| EC-AN-10 | Removed event with bookings in the range                                   | Included, `removed: true`                                                              |
+| EC-AN-11 | Add-seats after bookings                                                   | Capacity grows, occupancy falls                                                        |
+| EC-AN-12 | Capacity 0 (no seats, no confirmed tickets)                                | `occupancy: null`                                                                      |
+| EC-AN-13 | Weekly trend over a range starting mid-week                                | First bucket starts at `from`, buckets after it start on Mondays; empty weeks are zero |
+| EC-AN-14 | Admin waitlist entries                                                     | Counted only in `admins.joined`, never in customer demand or conversion                |
+| EC-AN-15 | No notifications sent                                                      | `conversionRate: null`                                                                 |
+| EC-AN-16 | Any analytics request                                                      | No row in bookings, events, waitlist or outbox changes                                 |
+
 ## 10. Cross-cutting
 
 | ID      | Scenario                                                 | Expected                                                                                                                                             |

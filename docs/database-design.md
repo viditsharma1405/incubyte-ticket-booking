@@ -398,6 +398,10 @@ Why they exist: to reject absurd input with a clear 400/409 instead of an intege
 - All timestamps `timestamptz` (UTC). Business decisions use the injected application clock, passed into SQL as a parameter (ADR-012).
 - `created_at` / `updated_at` may use DB `now()` (audit only).
 
+## 8b. Analytics indexes (V2 Phase 13)
+
+Analytics reads bookings by `booked_at` range (bookings made, trends) and by `cancelled_at` range (cancellations made). The existing `bookings_user_id_booked_at_idx` leads with `user_id`, so it can't serve a range over all users. Candidates (`bookings_booked_at_idx (booked_at)`, a partial `bookings_cancelled_at_idx (cancelled_at) WHERE cancelled_at IS NOT NULL`) are added only if `EXPLAIN` on a generated dataset shows they are used; waitlist tables are small (bounded by demand for sold-out events) and get no new index unless the plans show a need. The decision and the measured plans are recorded here when the migration is written.
+
 ## 9. Seed data
 
 - `seed-admin.ts`: upserts the admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (≥ 12 chars) / optional `ADMIN_NAME`.

@@ -292,10 +292,25 @@ Status: **all ADRs Accepted** — Phase 2 reviewed and approved by the developer
 
 **As implemented (Phase 11, 2026-12-13).** Module `waitlist`: routes/service/repository/rules for endpoints 18–20; `createWaitlistHooks` plugged into the `BookingHooks` and `InventoryHooks` ports that bookings and inventory own (no-op by default, so neither depends on the waitlist); `createWaitlistQueue` (`processEvent` and the worker steps). Leaving is allowed after the event starts (an active entry is closed by the worker anyway). An extra CHECK `waitlist_entries_window_pair_chk` keeps `notified_at` and `notification_expires_at` set together. Verified by integration tests on PostgreSQL, including six concurrency tests (stable over 5 runs), and by three Playwright journeys with the real worker.
 
-## ADR-025 Event reminders with an activation cutoff — Accepted (V2 design, Phase 12; not built yet)
+## ADR-025 Event reminders with an activation cutoff — Accepted (V2 design, Phase 12; **not built: Phase 12 was intentionally skipped by the developer on 2026-12-13**)
 
 **Decision (approved 2026-12-13).** 24-hour and 1-hour reminders are created by a worker sweep keyed by the event's start time, per user per event. Only confirmed bookings made at or after a stored activation time (`notification_settings.reminders_active_from`, set once when the worker first starts) qualify: bookings from before V2 never receive reminders. Reminders are never sent late; rescheduling skips the old ones. Event-change notices go to every user with a confirmed booking at fan-out time, including bookings made before V2 (D2). Details are in the Phase 10 report and will be written up in Phase 12.
 
-## ADR-026 Admin analytics definitions — Accepted (V2 design, Phase 13; not built yet)
+## ADR-026 Admin analytics definitions — Accepted (V2 design approved 2026-12-13; built in Phase 13)
 
-**Decision (approved 2026-12-13).** Read-only PostgreSQL aggregates for admins. India dates, inclusive. Booking-value metrics only (gross, later-cancelled, net = still confirmed), never revenue, refunds or attendance; booking counts and ticket counts are separate; each block names its time basis (`booked_at` or `cancelled_at`); removed events stay in history; waitlist demand counts customer entries, with admin entries reported separately. Details will be written up in Phase 13.
+**Context.** Admins want to see how events sell. There is no payment gateway and no check-in, so the figures must not suggest money collected, refunds or attendance. Bookings and cancellations happen at different times, and a careless dashboard subtracts one month's cancellations from another month's bookings.
+
+**Decision.**
+
+- **Booking value, never revenue.** Gross booking value = Σ `total_price` of bookings (the stored price at booking time). Net booking value = gross minus the value of the **same cohort's** bookings cancelled since (= still-confirmed value). No revenue, refund, payment or attendance metric.
+- **Two cohorts, labelled.** Bookings made (`booked_at` in the range; status as of now) and cancellations made (`cancelled_at` in the range), reported side by side and never netted against each other. Booking counts and ticket counts are always separate.
+- **India calendar days, inclusive** (AMB-35): boundaries `(date)::timestamp AT TIME ZONE 'Asia/Kolkata'` compared with the raw columns (index-friendly). Default the last 30 days; at most `ANALYTICS_MAX_RANGE_DAYS`.
+- **Events.** Removed events stay in history, marked. Capacity = `seats_available` + confirmed tickets (ADR-004); occupancy = confirmed ÷ capacity, `null` at capacity 0.
+- **Trends.** Day, Monday week or month buckets, zero-filled with `generate_series`, two separate series.
+- **Waitlist.** Customer entries only for demand and conversion (current role); admin entries separately (AMB-36). Conversion = customers who booked after an availability email ÷ availability emails sent. Only the Phase 11 kind `waitlist_tickets_available` exists; Phase 12 kinds were never built.
+- **Read-only SQL aggregation** in a dedicated `analytics` module: a handful of parameterized queries per request, no rows loaded into memory, no N+1, no cache, no separate database.
+- Interpretations: AMB-38…44.
+
+**Alternatives.** Netting cancellations per period (misleading: mixes cohorts); materialized views or a separate analytics store (unnecessary at this scale); a chart library (plain SVG suffices, no new dependency).
+
+**Consequences.** Figures are live and exact; each request costs a few aggregate queries, bounded by the range limit, the indexes and the statement timeout. The event table is not paginated (AMB-20).

@@ -399,3 +399,10 @@ The limit is on the event's **total capacity** (available + confirmed), so cance
 `processEvent(tx, lockedEvent, now)` is the only code that notifies: (1) removed or started → close active entries, stop; (2) expire an ended window; (3) a window is open → stop; (4) no seats → stop; (5) pick the earliest `waiting` entry whose owner has the role `user`; (6) mark it `notified` with a window of `least(now + 30 min, starts_at)`; (7) enqueue the availability email. It never changes `seats_available`.
 
 **Worker lifecycle.** `server.ts` starts the worker in the `listen` callback when `WORKER_ENABLED` is true, and stops it first on shutdown (`WORKER_STOP_TIMEOUT_MS` < the 10 s grace period). Ticks are chained with `setTimeout` and guarded by a running flag; each step is bounded and catches its own errors. Several instances are safe (SKIP LOCKED, leases, conditional updates). Email goes through Resend (`EMAIL_PROVIDER=resend`) or is only logged (`log`, the default for development and tests).
+
+## 11. Admin analytics (V2 Phase 13; ADR-026)
+
+- **Module `analytics`** (`routes → controller → service → repository`): read-only. The repository runs a few parameterized aggregate queries (one per block) on `bookings`, `events`, `venues`, `waitlist_entries`, `notification_outbox` and `users`; it imports no other module. Every query uses the existing pool and its `statement_timeout`.
+- **Routes** `GET /api/admin/analytics/{overview,events,trends,waitlist}` behind `authenticate` and `requireRole('admin')` (GET needs no CSRF token).
+- **India dates.** The service resolves `from`/`to` (defaults, limit) from the injectable clock; SQL turns them into instants with `('YYYY-MM-DD'::date)::timestamp AT TIME ZONE 'Asia/Kolkata'` and compares the raw `timestamptz` columns, so range predicates can use indexes.
+- **Phase 12 was skipped** by the developer: no notification history, confirmations, reminders or change emails exist.

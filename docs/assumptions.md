@@ -10,45 +10,52 @@ Each item lists the issue, possible interpretations, the recommended default, an
 
 ## Summary
 
-| ID     | Topic                                  | Default / decision                                                        | Essential? | Affects           |
-| ------ | -------------------------------------- | ------------------------------------------------------------------------- | ---------- | ----------------- |
-| AMB-01 | Are event listing and search public?   | **DECIDED:** token required for all event endpoints                       | Decided    | Auth, frontend    |
-| AMB-02 | How are admins created?                | **DECIDED:** seed script from env vars; registration always creates USER  | Decided    | Auth, setup       |
-| AMB-03 | Meaning of "upcoming"                  | `startsAt > now`                                                          | No         | Events            |
-| AMB-04 | Does search include past events?       | No, upcoming only                                                         | No         | Events            |
-| AMB-05 | Event code case sensitivity            | Case-insensitive, stored uppercase                                        | No         | Events            |
-| AMB-06 | Category: fixed list or free text      | Fixed: concert, conference, sports, theatre                               | No         | Events, DB        |
-| AMB-07 | Deleting an event that has bookings    | **DECIDED:** soft delete; booking history kept and shown as removed       | Decided    | Events, DB        |
-| AMB-08 | Price type and free events             | Decimal(10,2), ≥ 0                                                        | No         | Events, DB        |
-| AMB-09 | Creating/updating events in the past   | Rejected                                                                  | No         | Events            |
-| AMB-10 | Timezones                              | Store UTC; API takes ISO 8601 with offset                                 | No         | All               |
-| AMB-11 | `"2"` vs `2` for tickets               | Only JSON integers accepted                                               | No         | Bookings          |
-| AMB-12 | Can PUT change seats available?        | No; use add-seats                                                         | No         | Events, inventory |
-| AMB-13 | Cancel by non-owner: 403 or 404?       | 403                                                                       | No         | Bookings          |
-| AMB-14 | Add-seats limits and past events       | Integer 1…100 000; rejected for started events                            | No         | Inventory         |
-| AMB-15 | Registration fields                    | name, email, password                                                     | No         | Auth              |
-| AMB-16 | Error status codes and shape           | 400/401/403/404/409/429/500, uniform JSON                                 | No         | All               |
-| AMB-17 | AI co-author trailer identity          | **DECIDED:** `Co-authored-by: Claude Code <AI@users.noreply.github.com>`  | Decided    | Git               |
-| AMB-18 | Can admins book tickets?               | No (revised 2026-12-11; was Yes)                                          | No         | Bookings          |
-| AMB-19 | Multiple bookings for the same event   | Allowed                                                                   | No         | Bookings          |
-| AMB-20 | Pagination                             | Not implemented                                                           | No         | Events            |
-| AMB-21 | PUT: full replace or partial           | Partial (any subset of fields)                                            | No         | Events            |
-| AMB-22 | Phase prompt files inside `prompts/`   | **DECIDED:** `prompts/phase-prompts/` + `prompts/sessions/` (applied)     | Decided    | Submission        |
-| AMB-23 | Time zone of a venue's calendar date   | **DECIDED:** India (Asia/Kolkata)                                         | Decided    | Venues            |
-| AMB-24 | Event API shape for venues             | **DECIDED:** `venueId` or `newVenue` in; `venue` + `venueId` + `city` out | Decided    | Venues, API       |
-| AMB-25 | Duplicate venues                       | Same name + city ignoring case and repeated spaces                        | No         | Venues            |
-| AMB-26 | Existing free-text venues              | Become added venues with city "Unspecified"                               | No         | Venues            |
-| AMB-27 | Who chooses the event code             | **DECIDED:** the server (`EVT-000123`); API still accepts a code          | Decided    | Events, API       |
-| AMB-28 | When can someone join a waitlist?      | **DECIDED:** only when the event is sold out and has not started          | Decided    | Waitlist          |
-| AMB-29 | How many people are notified at once   | **DECIDED:** one customer per event at a time                             | Decided    | Waitlist          |
-| AMB-30 | Expired / left / closed entries        | **DECIDED:** final; rejoining creates a new entry at the back             | Decided    | Waitlist          |
-| AMB-31 | Waitlisted user books                  | Any confirmed booking by them marks the active entry `booked`             | No         | Waitlist          |
-| AMB-32 | Reminder granularity                   | Per user per event (Phase 12)                                             | No         | Notifications     |
-| AMB-33 | Window near the event start            | **DECIDED:** 30 minutes or until the start, whichever comes first         | Decided    | Waitlist          |
-| AMB-34 | Change notices for pre-V2 bookings     | **DECIDED:** yes, to every confirmed booking at fan-out time (Phase 12)   | Decided    | Notifications     |
-| AMB-35 | Analytics dates                        | **DECIDED:** India time, `from`/`to` inclusive (Phase 13)                 | Decided    | Analytics         |
-| AMB-36 | Admins on waitlists                    | **DECIDED:** may join/view/leave; never notified; no position             | Decided    | Waitlist          |
-| AMB-37 | Availability email when sold out again | Skipped if no seats are left at send time (`no_seats`)                    | No         | Waitlist          |
+| ID     | Topic                                    | Default / decision                                                                                          | Essential? | Affects           |
+| ------ | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------- | ----------------- |
+| AMB-01 | Are event listing and search public?     | **DECIDED:** token required for all event endpoints                                                         | Decided    | Auth, frontend    |
+| AMB-02 | How are admins created?                  | **DECIDED:** seed script from env vars; registration always creates USER                                    | Decided    | Auth, setup       |
+| AMB-03 | Meaning of "upcoming"                    | `startsAt > now`                                                                                            | No         | Events            |
+| AMB-04 | Does search include past events?         | No, upcoming only                                                                                           | No         | Events            |
+| AMB-05 | Event code case sensitivity              | Case-insensitive, stored uppercase                                                                          | No         | Events            |
+| AMB-06 | Category: fixed list or free text        | Fixed: concert, conference, sports, theatre                                                                 | No         | Events, DB        |
+| AMB-07 | Deleting an event that has bookings      | **DECIDED:** soft delete; booking history kept and shown as removed                                         | Decided    | Events, DB        |
+| AMB-08 | Price type and free events               | Decimal(10,2), ≥ 0                                                                                          | No         | Events, DB        |
+| AMB-09 | Creating/updating events in the past     | Rejected                                                                                                    | No         | Events            |
+| AMB-10 | Timezones                                | Store UTC; API takes ISO 8601 with offset                                                                   | No         | All               |
+| AMB-11 | `"2"` vs `2` for tickets                 | Only JSON integers accepted                                                                                 | No         | Bookings          |
+| AMB-12 | Can PUT change seats available?          | No; use add-seats                                                                                           | No         | Events, inventory |
+| AMB-13 | Cancel by non-owner: 403 or 404?         | 403                                                                                                         | No         | Bookings          |
+| AMB-14 | Add-seats limits and past events         | Integer 1…100 000; rejected for started events                                                              | No         | Inventory         |
+| AMB-15 | Registration fields                      | name, email, password                                                                                       | No         | Auth              |
+| AMB-16 | Error status codes and shape             | 400/401/403/404/409/429/500, uniform JSON                                                                   | No         | All               |
+| AMB-17 | AI co-author trailer identity            | **DECIDED:** `Co-authored-by: Claude Code <AI@users.noreply.github.com>`                                    | Decided    | Git               |
+| AMB-18 | Can admins book tickets?                 | No (revised 2026-12-11; was Yes)                                                                            | No         | Bookings          |
+| AMB-19 | Multiple bookings for the same event     | Allowed                                                                                                     | No         | Bookings          |
+| AMB-20 | Pagination                               | Not implemented                                                                                             | No         | Events            |
+| AMB-21 | PUT: full replace or partial             | Partial (any subset of fields)                                                                              | No         | Events            |
+| AMB-22 | Phase prompt files inside `prompts/`     | **DECIDED:** `prompts/phase-prompts/` + `prompts/sessions/` (applied)                                       | Decided    | Submission        |
+| AMB-23 | Time zone of a venue's calendar date     | **DECIDED:** India (Asia/Kolkata)                                                                           | Decided    | Venues            |
+| AMB-24 | Event API shape for venues               | **DECIDED:** `venueId` or `newVenue` in; `venue` + `venueId` + `city` out                                   | Decided    | Venues, API       |
+| AMB-25 | Duplicate venues                         | Same name + city ignoring case and repeated spaces                                                          | No         | Venues            |
+| AMB-26 | Existing free-text venues                | Become added venues with city "Unspecified"                                                                 | No         | Venues            |
+| AMB-27 | Who chooses the event code               | **DECIDED:** the server (`EVT-000123`); API still accepts a code                                            | Decided    | Events, API       |
+| AMB-28 | When can someone join a waitlist?        | **DECIDED:** only when the event is sold out and has not started                                            | Decided    | Waitlist          |
+| AMB-29 | How many people are notified at once     | **DECIDED:** one customer per event at a time                                                               | Decided    | Waitlist          |
+| AMB-30 | Expired / left / closed entries          | **DECIDED:** final; rejoining creates a new entry at the back                                               | Decided    | Waitlist          |
+| AMB-31 | Waitlisted user books                    | Any confirmed booking by them marks the active entry `booked`                                               | No         | Waitlist          |
+| AMB-32 | Reminder granularity                     | Per user per event (Phase 12)                                                                               | No         | Notifications     |
+| AMB-33 | Window near the event start              | **DECIDED:** 30 minutes or until the start, whichever comes first                                           | Decided    | Waitlist          |
+| AMB-34 | Change notices for pre-V2 bookings       | **DECIDED:** yes, to every confirmed booking at fan-out time (Phase 12)                                     | Decided    | Notifications     |
+| AMB-35 | Analytics dates                          | **DECIDED:** India time, `from`/`to` inclusive (Phase 13)                                                   | Decided    | Analytics         |
+| AMB-36 | Admins on waitlists                      | **DECIDED:** may join/view/leave; never notified; no position                                               | Decided    | Waitlist          |
+| AMB-37 | Availability email when sold out again   | Skipped if no seats are left at send time (`no_seats`)                                                      | No         | Waitlist          |
+| AMB-38 | Which events the performance table lists | Matching the filters, with a booking made in the range or starting in it                                    | No         | Analytics         |
+| AMB-39 | Cancellation rate                        | By booking count, within the bookings-made cohort                                                           | No         | Analytics         |
+| AMB-40 | Waitlist analytics cohorts               | Joined by `joined_at`; notifications by `notified_at`; "sent" = outbox status `sent`; waiting is a snapshot | No         | Analytics         |
+| AMB-41 | Trend buckets                            | Monday weeks, calendar months, India time; first/last bucket clipped to the range                           | No         | Analytics         |
+| AMB-42 | Rates                                    | Numbers with 1 decimal; `null` when the denominator is 0                                                    | No         | Analytics         |
+| AMB-43 | Unknown filter ids                       | 200 with empty results (malformed ids → 400)                                                                | No         | Analytics         |
+| AMB-44 | Partial ranges and the limit             | Only `from` → to today; only `to` → 30 days back; at most `ANALYTICS_MAX_RANGE_DAYS` (366)                  | No         | Analytics         |
 
 ---
 
@@ -263,6 +270,34 @@ Admins may join, view and leave waitlists, but they cannot book (AMB-18 unchange
 ### AMB-37 Availability email when the event sells out again before it is sent
 
 **Default.** The worker re-checks just before sending. If the entry is no longer notified, the window has ended, the owner is no longer a customer, the event is removed or started, **or no seats are left**, the email is skipped with a reason instead of telling the customer seats are available. The window itself is unchanged (it is never extended); when it ends the next customer is notified only if seats are available again.
+
+### AMB-38 Events in the performance table (Phase 13)
+
+**Default.** An event is listed when it matches the event and venue filters and either had at least one booking made in the range or starts within the range (India dates). So an event on sale with no bookings yet still shows (with zeros), and an old event with no activity in the range does not. Removed events follow the same rule and are marked `removed`.
+
+### AMB-39 Cancellation rate (Phase 13)
+
+**Default.** Bookings of the bookings-made cohort that have since been cancelled, divided by the bookings in that cohort, × 100. By bookings, not tickets (ticket figures are shown next to it).
+
+### AMB-40 Waitlist analytics cohorts (Phase 13)
+
+**Default.** Role is the account's current role. Entries joined: `joined_at` in the range. Notifications: customer entries with `notified_at` in the range whose availability email has status `sent` (with the log provider this means "recorded as sent"). Booked after notification: those that ended `booked`. Windows expired: customer entries notified in the range that are `expired`. Currently waiting: a snapshot, not date-filtered. Conversion = booked after notification ÷ notifications sent, so it can never exceed 100 %.
+
+### AMB-41 Trend buckets (Phase 13)
+
+**Default.** Buckets start on the India calendar day, on Monday (ISO week) or on the 1st of the month. A bucket that starts before `from` or ends after `to` is clipped: only activity inside the range is counted, and its `start`/`end` show the clipped dates.
+
+### AMB-42 Rates (Phase 13)
+
+**Default.** Percentages are numbers rounded half-up to 1 decimal (`25.0`); `null` when the denominator is 0 (no bookings, no capacity, no notifications sent), shown as "—" in the UI.
+
+### AMB-43 Unknown filter ids (Phase 13)
+
+**Default.** A well-formed but unknown `eventId` or `venueId` returns 200 with zeros and empty lists (filters narrow results; they are not lookups). A malformed id is 400 `VALIDATION_ERROR`.
+
+### AMB-44 Partial ranges and the limit (Phase 13)
+
+**Default.** Both dates missing: the last 30 India days including today. Only `from`: up to today. Only `to`: the 30 days ending then. Future dates are allowed. Longer than `ANALYTICS_MAX_RANGE_DAYS` (default 366) days → 400.
 
 ## Explicitly out of scope (not in the assignment)
 

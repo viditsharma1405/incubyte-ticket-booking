@@ -6,11 +6,12 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Current Status
 
-- Current phase: **Phase 11 — Waitlist (V2): complete, awaiting the developer's review** (2026-12-13; not pushed, not deployed). Design approved in Phase 10 (ADR-023, ADR-024; Resend delivery in Phase 11, decision D5). V2 order: Phase 11 Waitlist, Phase 12 Notifications, Phase 13 Admin analytics. **Phase 12 must not start without approval.**
+- Current phase: **Phase 13 — Admin analytics (V2), in progress** (started 2026-12-13; ADR-026, AMB-38…44). **Phase 12 (notifications) was intentionally skipped by the developer** on 2026-12-13 and is not implemented: no confirmations, reminders, change emails or notification history. Phase 13 keeps its original number.
+- Phase 11 — Waitlist (V2): complete (2026-12-13), review follow-up done (final Phase 11 HEAD `6d41cbd`); not pushed, not deployed.
 - Before V2: **Enhancements after Phase 8 — venues (ADR-019), generated event codes (ADR-020), the customer UI redesign (ADR-021) and live seat counts (ADR-022): complete, awaiting the developer's review** (not pushed). Phase 8 hardening itself is also still awaiting final review.
 - Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11); Phase 5 (approved 2026-12-11); Phase 6 (approved 2026-12-11); Phase 7 (approved 2026-12-11)
-- Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`, `phase-10-v2-architecture.md`, `phase-10-architecture-corrections.md`, `phase-11-waitlist.md` (the Phase 11 prompt was saved one folder too deep, in `prompts/phase-prompts/prompts/phase-prompts/`; moved unchanged to `prompts/phase-prompts/` on 2026-12-13)
-- Next: developer's review of Phase 11; then (with approval) export the session into `prompts/sessions/`, add a GitHub remote and push
+- Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`, `phase-10-v2-architecture.md`, `phase-10-architecture-corrections.md`, `phase-11-waitlist.md`, `phase-13-admin-analytics.md` (no Phase 12 prompt: skipped) (the Phase 11 prompt was saved one folder too deep, in `prompts/phase-prompts/prompts/phase-prompts/`; moved unchanged to `prompts/phase-prompts/` on 2026-12-13)
+- Next: finish Phase 13, then the developer's review; then (with approval) export the session into `prompts/sessions/`, add a GitHub remote and push
 
 ## Documents
 
@@ -28,7 +29,7 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## V2 decisions (Phase 10, approved 2026-12-13)
 
-- Scope: A FIFO waitlist (Phase 11), B email notifications via Resend (Phase 12), C admin analytics (Phase 13). Design in the Phase 10 report; ADR-023…026; AMB-28…37.
+- Scope: A FIFO waitlist (Phase 11, built), B email notifications via Resend (Phase 12, **skipped by the developer**), C admin analytics (Phase 13). Analytics shows booking value, never revenue or money collected. Design in the Phase 10 report; ADR-023…026; AMB-28…37.
 - **Admins cannot book (AMB-18 unchanged; D1 rejected).** Admins may join, view and leave waitlists; their entries are never notified and are skipped when choosing the next customer (`role = 'user'` filter inside the selection query).
 - A waitlist notification is not a reservation: seats stay on sale; notify/expire/close never change `seats_available`. One customer notified per event at a time; window = 30 min or until the start.
 - Booking (notified customer), cancellation, admin add-seats and leaving-while-notified write a durable wake-up in their own transaction; the in-process worker processes it (`processEvent` under the event row lock).

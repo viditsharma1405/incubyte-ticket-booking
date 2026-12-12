@@ -131,6 +131,21 @@ Wording marked with quotation marks is copied from the assignment.
 | FR-FE-20  | Sold-out event details offer "Join the waitlist"; the user then sees their place, or the admin explanation.                                                                                      | E      |
 | FR-FE-21  | A "My Waitlist" page lists entries with status, position, window end and a Leave action; loading, error and empty states; no Book button for admins; no wording that implies a reservation.      | E      |
 
+### 1.9 Admin analytics (V2 Phase 13, approved 2026-12-13; ADR-026)
+
+Phase 12 (notifications) was intentionally skipped by the developer; Phase 13 keeps its number. All figures are **booking value**, never revenue or money collected (there is no payment gateway).
+
+| ID       | Requirement                                                                                                                                                                                                                                                                                                                        | Source |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| FR-AN-01 | Analytics endpoints are admin-only: 401 without a session, 403 for customers, 200 for admins.                                                                                                                                                                                                                                      | E      |
+| FR-AN-02 | Every analytics request takes an India-date range (`from`, `to`, inclusive, Asia/Kolkata; default the last 30 days including today; at most `ANALYTICS_MAX_RANGE_DAYS` days) and optional `eventId` and `venueId` filters, validated with the standard 400 response.                                                               | E      |
+| FR-AN-03 | Overview: for bookings made in the range (`booked_at`), the booking and ticket counts, gross booking value, later-cancelled and still-confirmed bookings, tickets and value, net booking value and the cancellation rate; separately, cancellations made in the range (`cancelled_at`) with tickets and value.                     | E      |
+| FR-AN-04 | Event performance: per event, bookings, tickets and gross value of bookings made in the range, the cancelled part of that cohort, currently confirmed tickets, current capacity (seats available + confirmed tickets), occupancy, and whether the event was removed.                                                               | E      |
+| FR-AN-05 | Trends: daily, weekly (Monday) or monthly buckets in India time, zero-filled, with separate bookings-made and cancellations-made series.                                                                                                                                                                                           | E      |
+| FR-AN-06 | Waitlist analytics: customer entries joined, availability notifications sent, customers who booked after a notification, windows expired, customers currently waiting and the conversion rate; admin entries reported separately and never counted as customer demand.                                                             | E      |
+| FR-AN-07 | Analytics is read-only and computed by PostgreSQL aggregation; money is exact and returned as two-decimal strings.                                                                                                                                                                                                                 | E      |
+| FR-FE-22 | An admin-only Analytics page (nav item for admins only) with overview cards, event performance table (sortable), booking/cancellation trend chart (daily/weekly/monthly), waitlist metrics, and date, event, venue and granularity filters that update every section; loading, empty and error-with-retry states; responsive; INR. | E      |
+
 ## 2. Non-functional requirements
 
 | ID     | Requirement                                                                                                                         | Category               | Source                                                     |
@@ -266,6 +281,19 @@ Planned test levels: **U** = unit (Vitest), **I** = API integration against a re
 | FR-NTF-02 | Retryable → backoff, permanent → `failed`, attempt limit → `failed`, lease recovery, `skipped` when no longer relevant; sender failure never affects book/cancel/add-seats.                             | notifications        | I: `notification-delivery.test.ts`; U: `resend-sender.test.ts`, `log-sender.test.ts`, `worker.test.ts`                            | Done (tests passing) |
 | FR-FE-20  | Join button only when sold out and not started; admin note; already-joined state.                                                                                                                       | fe: waitlist, events | C: `joinWaitlist.test.tsx`; E2E: `waitlist.spec.ts`                                                                               | Done (tests passing) |
 | FR-FE-21  | My Waitlist states, position, window end, Leave; admin wording; no Book for admins.                                                                                                                     | fe: waitlist         | C: `MyWaitlistPage.test.tsx`; E2E: `waitlist.spec.ts`                                                                             | Done (tests passing) |
+
+### 4.9 Admin analytics (ADR-026; Phase 13)
+
+| Req ID   | Acceptance criterion                                                                                                                          | Module        | Tests                                   | Status  |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | --------------------------------------- | ------- |
+| FR-AN-01 | 401 / 403 / 200 on all four endpoints.                                                                                                        | analytics     | I: analytics API                        | Planned |
+| FR-AN-02 | Default range; inclusive India days; IST-midnight boundary; `from` after `to`, bad dates and over-long ranges → 400; event and venue filters. | analytics     | I: analytics API                        | Planned |
+| FR-AN-03 | Hand-calculated fixture: counts vs tickets, gross, later-cancelled, net, rate; cancellations by `cancelled_at` not subtracted again.          | analytics     | I: analytics overview                   | Planned |
+| FR-AN-04 | Removed events included and marked; occupancy after add-seats; zero capacity → `null` occupancy.                                              | analytics     | I: analytics events                     | Planned |
+| FR-AN-05 | Daily, Monday weeks, months; zero-filled; clipped first/last bucket.                                                                          | analytics     | I: analytics trends                     | Planned |
+| FR-AN-06 | Customer-only demand and conversion; admin entries separate; zero denominator → `null`.                                                       | analytics     | I: analytics waitlist                   | Planned |
+| FR-AN-07 | No writes; aggregation in SQL; money strings.                                                                                                 | analytics     | I: all analytics tests                  | Planned |
+| FR-FE-22 | Cards, table, chart data, waitlist metrics, filters, states, admin-only nav.                                                                  | fe: analytics | C: analytics page; E: analytics journey | Planned |
 
 ### 4.5 Non-functional and process
 

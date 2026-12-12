@@ -107,6 +107,14 @@ Table-driven:
 - **Inventory untouched.** Every notify/expire/close test asserts `seats_available` before and after.
 - **Delivery.** Success, retryable, permanent, attempt limit, lease recovery, `skipped` reasons, and a failing sender during booking, cancellation and add-seats.
 
+### 3.9 Admin analytics (V2 Phase 13)
+
+- **Hand-calculated fixtures.** Bookings are inserted directly with exact `booked_at`/`cancelled_at` instants (including 18:29:59.999 and 18:30 UTC, the IST midnight) and exact prices; each expected figure is worked out by hand in the test.
+- **Real PostgreSQL**, the same database as the other integration tests; the clock is fixed so the default range is deterministic.
+- **Read-only.** A test snapshots every business table before and after a series of analytics calls and compares them.
+- **Authorization.** 401 / 403 / 200 on all four endpoints.
+- **Query plans.** The main cohort query is checked with `EXPLAIN` on a generated dataset before choosing indexes (recorded in the database design).
+
 ## 4. Frontend test architecture
 
 - Vitest + jsdom + React Testing Library + `@testing-library/user-event`.
