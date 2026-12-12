@@ -4,6 +4,7 @@ import { AppLayout } from './components/layout/AppLayout';
 import { Root } from './components/layout/Root';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminCreateEventPage, AdminEditEventPage } from './pages/admin/AdminEventFormPage';
+import { AnalyticsPage } from './pages/admin/AnalyticsPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { MyBookingsPage } from './pages/bookings/MyBookingsPage';
@@ -47,6 +48,11 @@ export const routes: RouteObject[] = [
                   { path: 'events/new', element: <AdminCreateEventPage /> },
                   { path: 'events/:id/edit', element: <AdminEditEventPage /> },
                 ],
+              },
+              {
+                path: 'analytics',
+                element: <RequireAdmin />,
+                children: [{ index: true, element: <AnalyticsPage /> }],
               },
               { path: '*', element: <NotFoundPage /> },
             ],

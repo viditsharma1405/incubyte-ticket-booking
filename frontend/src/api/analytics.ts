@@ -108,7 +108,9 @@ export function getEventPerformance(filters: AnalyticsFilters) {
 }
 
 export function getAnalyticsTrends(filters: AnalyticsFilters, granularity: Granularity) {
-  return apiRequest<AnalyticsTrends>(`/api/admin/analytics/trends?${query(filters, { granularity })}`);
+  return apiRequest<AnalyticsTrends>(
+    `/api/admin/analytics/trends?${query(filters, { granularity })}`,
+  );
 }
 
 export function getWaitlistAnalytics(filters: AnalyticsFilters) {

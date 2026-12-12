@@ -10,6 +10,7 @@ import type {
   WaitlistAnalytics,
 } from '../../api/analytics';
 import { ApiError } from '../../api/client';
+import * as events from '../../api/events';
 import * as venues from '../../api/venues';
 import { formatMoney } from '../../lib/money';
 import { signedIn } from '../../test/api-mocks';
@@ -159,6 +160,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   signedIn(aSession(anAdmin()));
+  vi.mocked(events.listEvents).mockResolvedValue([]);
   vi.mocked(venues.listVenues).mockResolvedValue([
     { id: 'v-alpha', name: 'Alpha Hall', city: 'Pune', occupied: false },
     { id: 'v-beta', name: 'Beta Grounds', city: 'Goa', occupied: false },
