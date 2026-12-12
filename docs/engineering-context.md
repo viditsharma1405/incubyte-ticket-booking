@@ -79,6 +79,19 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - E2E runs the backend with `EMAIL_PROVIDER=log`, `WORKER_POLL_INTERVAL_MS=200`.
 - Commits `5a53f84` (planning docs) … `71ea478` and the final status commit (see `git log`).
 
+## Phase 11 review follow-up (2026-12-13)
+
+- **HEAD and verification:** the first clean clone verified `71ea478` because the next commit (`9e80a8a`) recorded those results and changed only 3 Markdown files. After the review changes, `ef99f12` (final code) was verified on a clean clone (results below), and the commit recording them was verified the same way.
+- **Concurrency review:** the six race tests (`12c5ffe`) use independent pooled connections, and the four workers overlapped in time in 30/30 measured rounds. Gap found: join vs cancellation resolved join-first 60/60 and booking vs expiry expiry-first 40/40. `waitlist-lock-order.test.ts` (`8e2f619`) forces the other orderings with a row lock held on a separate connection, with blocked requests confirmed in `pg_stat_activity`. Mutation checks: removing SKIP LOCKED or the join's event lock makes a test fail.
+- **Shutdown:** `src/shutdown.ts` (`b1d643a` red, `ef99f12`): HTTP stop and drain (at most grace − worker stop − 1 s, then force-close) → worker stop → pool and seat feed close → exit 0; hard exit 1 at 10 s. `WORKER_STOP_TIMEOUT_MS` ≤ 8000. Checked on the compiled server: a request in flight was answered before exit; a 30 s upload was force-closed at 4 s, exit 0 at 4.03 s.
+- **Dev database:** `20261212201957_waitlist` applied 2026-12-12 20:49:20 UTC (finished, not rolled back; 5/5 migrations; up to date). The migration only creates types, tables, indexes and constraints on the four new tables, with no UPDATE, DELETE, INSERT, DROP or TRUNCATE. The last V1 row change (booking and event) was at 20:27:19 UTC, before the migration. The waitlist tables are empty. V1 counts: 5 users, 3 events, 11 bookings (8 confirmed), 31 venues.
+
+## Tests (actual results, 2026-12-13, after the Phase 11 review, clean clone of `ef99f12` + fresh migrated database)
+
+- Backend: **886 passed, 0 failed** (61 files: unit 274, integration 612); coverage lines 98.70 %, branches 94.18 %, statements 97.14 %, functions 96.69 %; `shutdown.ts` 100 %.
+- Frontend: **189 passed** (18 files); lines 99.1 %, branches 94.78 %. Playwright: **18 passed**.
+- Typecheck, lint, format and build pass in both packages; `format:docs:check` passes; `npm audit` 0 vulnerabilities in all three packages (also `--omit=dev`); migrate status up to date and `migrate diff --exit-code` 0.
+
 ## Tests (actual results, 2026-12-13, end of Phase 11, clean clone of `71ea478` + fresh migrated database)
 
 - Backend: **876 passed, 0 failed** (59 files: unit 268 in 21 files, integration 608 in 38 files); coverage lines 98.66 %, branches 94.13 %, statements 97.06 %, functions 96.62 %. New modules: notifications 97.75 % lines, waitlist 100 %, worker 100 %. Not covered: the default no-op hooks and two fallback lines in `delivery.ts` (a preparer that throws; a failure while recording an attempt).
@@ -314,7 +327,7 @@ None. (ISS-05…07 were closed in Phase 8; see Closed.)
 
 ## Latest Git Commit
 
-Phase 11: `5a53f84` (planning docs) … `71ea478`, then `docs: record Phase 11 status` (see `git log`). Nothing pushed.
+Phase 11: `5a53f84` (planning docs) … `9e80a8a`; review follow-up `8e2f619`, `b1d643a`, `ef99f12`, then `docs: record the Phase 11 review follow-up` (see `git log`). Nothing pushed.
 Phase 8: `78704e8` … the final `docs: record Phase 8 status` commit (see `git log`); decisions after Phase 7: `325057b`…`e06d221`.
 Phase 7 starts at `fcaf0b6` (issue tracker) and ends with `docs: record Phase 7 frontend status` (see `git log`).
 Phase 6 starts at `4a86d7c` and ends with `docs: record Phase 6 booking status` (see `git log`).

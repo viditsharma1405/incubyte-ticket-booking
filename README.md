@@ -296,14 +296,15 @@ waitlist's `SEATS_AVAILABLE`/`ALREADY_ON_WAITLIST`/`WAITLIST_LIMIT_EXCEEDED`/`WA
 
 ## Test report
 
-Actual results of the latest verification run (2026-12-13, end of Phase 11): a fresh clone of
-`71ea478`, `npm ci` in every package, and a new PostgreSQL database built only from the migrations.
+Actual results of the latest verification run (2026-12-13, after the Phase 11 review): a fresh
+clone of `ef99f12`, `npm ci` in every package, and a new PostgreSQL database built only from the
+migrations.
 
 | Suite                                        | Result                              | Coverage (lines / branches) |
 | -------------------------------------------- | ----------------------------------- | --------------------------- |
-| Backend unit (Vitest)                        | 268 passed (21 files)               | —                           |
-| Backend integration (Supertest + PostgreSQL) | 608 passed (38 files)               | —                           |
-| Backend total                                | **876 passed, 0 failed** (59 files) | **98.66 % / 94.13 %**       |
+| Backend unit (Vitest)                        | 274 passed                          | —                           |
+| Backend integration (Supertest + PostgreSQL) | 612 passed                          | —                           |
+| Backend total                                | **886 passed, 0 failed** (61 files) | **98.70 % / 94.18 %**       |
 | Frontend unit and component (RTL)            | **189 passed, 0 failed** (18 files) | **99.10 % / 94.78 %**       |
 | End-to-end (Playwright, Chromium)            | **18 passed, 0 failed**             | —                           |
 
@@ -330,7 +331,9 @@ What the tests cover, beyond the happy paths:
   notified; one customer at a time, expiry at exactly 30:00, window capped at the start, seats never
   touched; rollback of every hook; the email's retries, timeouts, permanent failures, attempt limit,
   leases and rechecks against a fake provider (no real email is sent in tests); races between joins,
-  cancellations, add-seats, booking, expiry and several workers on real PostgreSQL.
+  cancellations, add-seats, booking, expiry and several workers on real PostgreSQL. Random races
+  were measured to resolve one way almost always, so each other ordering is also forced with a row
+  lock held on a separate connection (`waitlist-lock-order.test.ts`).
 - **End to end:** customer journey (register → search → book → My Bookings → cancel → seats
   restored), admin journey (create → edit → add seats → delete → customer sees "Event removed"),
   and responsive checks at 375, 768 and 1280 px.
