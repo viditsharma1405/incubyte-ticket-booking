@@ -192,7 +192,9 @@ describe('auth page pitch', () => {
     renderApp('/login');
 
     expect(await screen.findByText(/back for/i)).toBeInTheDocument();
-    expect(screen.getByText(/your tickets are waiting/i)).toBeInTheDocument();
+    // Just the headline and the ticket stack: no list of selling points.
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stage-still')).toBeInTheDocument();
     expect(screen.queryByText(HOME_PITCH)).not.toBeInTheDocument();
   });
 
@@ -202,6 +204,7 @@ describe('auth page pitch', () => {
     renderApp('/register');
 
     expect(await screen.findByText(/first time\?/i)).toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
     expect(screen.queryByText(/back for/i)).not.toBeInTheDocument();
     expect(screen.queryByText(HOME_PITCH)).not.toBeInTheDocument();
   });
