@@ -114,6 +114,17 @@ describe('migrations', () => {
     expect(rows).toHaveLength(2);
     for (const row of rows) expect(row.indexdef).toContain('WHERE (deleted_at IS NULL)');
   });
+
+  it('indexes bookings by booked_at and, for cancelled bookings only, by cancelled_at (analytics)', async () => {
+    const rows = await prisma.$queryRaw<{ indexname: string; indexdef: string }[]>`
+      SELECT indexname, indexdef FROM pg_indexes
+      WHERE tablename = 'bookings' AND indexname IN ('bookings_booked_at_idx', 'bookings_cancelled_at_idx')
+      ORDER BY indexname`;
+    expect(rows.map((row) => row.indexdef)).toEqual([
+      'CREATE INDEX bookings_booked_at_idx ON public.bookings USING btree (booked_at)',
+      'CREATE INDEX bookings_cancelled_at_idx ON public.bookings USING btree (cancelled_at) WHERE (cancelled_at IS NOT NULL)',
+    ]);
+  });
 });
 
 describe('Prisma client', () => {
