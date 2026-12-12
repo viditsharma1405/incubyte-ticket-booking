@@ -18,6 +18,7 @@ import { bookingAvailability } from '../../features/events/eventRules';
 import { seatsLabel } from '../../features/events/seats';
 import { venueLabel } from '../../features/events/venue';
 import { useLiveSeats } from '../../features/live/live-context';
+import { WaitlistJoin } from '../../features/waitlist/WaitlistJoin';
 import { LiveBadge } from '../../features/live/LiveBadge';
 import { withLiveSeats } from '../../features/live/liveSeats';
 import { SeatChange } from '../../features/live/SeatChange';
@@ -46,6 +47,8 @@ export function EventDetailsPage() {
   const { state, reload, setData } = useAsyncData(() => getEvent(id), [id]);
   const canBook = useCurrentUser().role !== 'admin';
   const [booking, setBooking] = useState(false);
+  /** Set when a join found seats on sale again; shown after the reload (SEATS_AVAILABLE). */
+  const [waitlistNotice, setWaitlistNotice] = useState<string | null>(null);
   const { seatsFor } = useLiveSeats();
 
   if (state.status === 'loading') return <LoadingState label="Loading event…" />;
@@ -72,6 +75,17 @@ export function EventDetailsPage() {
   const availability = bookingAvailability(event, now);
   const style = CATEGORY_STYLES[event.category];
   const start = new Date(event.startsAt);
+  // Sold out and not started: the only time a waitlist exists (BR-21).
+  const waitlist = availability === 'sold-out' && (
+    <WaitlistJoin
+      key={event.id}
+      eventId={event.id}
+      onSeatsAvailable={(message) => {
+        setWaitlistNotice(message);
+        reload();
+      }}
+    />
+  );
 
   return (
     <article>
@@ -167,6 +181,9 @@ export function EventDetailsPage() {
                   {availability !== 'open' && (
                     <p className="mb-4 text-sm text-ink-soft">{closedText[availability]}</p>
                   )}
+                  {availability === 'open' && waitlistNotice && (
+                    <p className="mb-4 text-sm text-ink-soft">{waitlistNotice}</p>
+                  )}
                   <Button
                     variant="ink"
                     size="lg"
@@ -177,6 +194,7 @@ export function EventDetailsPage() {
                     {buttonText[availability]}
                     {availability === 'open' && <Icon name="arrow" className="h-4 w-4" />}
                   </Button>
+                  {waitlist}
                 </>
               ) : (
                 <>
@@ -192,6 +210,7 @@ export function EventDetailsPage() {
                   >
                     Edit event
                   </ButtonLink>
+                  {waitlist}
                 </>
               )}
             </div>

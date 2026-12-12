@@ -10,6 +10,7 @@ import { MyBookingsPage } from './pages/bookings/MyBookingsPage';
 import { EventDetailsPage } from './pages/events/EventDetailsPage';
 import { EventsPage } from './pages/events/EventsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { MyWaitlistPage } from './pages/waitlist/MyWaitlistPage';
 
 /** Route table, shared by the browser router (main.tsx) and tests (memory router). */
 export const routes: RouteObject[] = [
@@ -32,6 +33,8 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, element: <EventsPage /> },
               { path: 'events/:id', element: <EventDetailsPage /> },
+              // Both roles (AMB-36): admins may join, but are never notified.
+              { path: 'waitlist', element: <MyWaitlistPage /> },
               {
                 element: <RequireCustomer />,
                 children: [{ path: 'bookings', element: <MyBookingsPage /> }],

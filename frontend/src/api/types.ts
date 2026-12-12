@@ -102,3 +102,20 @@ export interface Booking {
     removed: boolean;
   };
 }
+
+/** Waitlist entry statuses (ADR-024); booked, expired, left and closed are final. */
+export type WaitlistStatus = 'waiting' | 'notified' | 'booked' | 'expired' | 'left' | 'closed';
+
+/** A waitlist entry (api-design 7c). Joining holds no ticket: it only orders notifications. */
+export interface WaitlistEntry {
+  id: string;
+  status: WaitlistStatus;
+  /** Place among waiting customers; null for admins and for entries no longer waiting. */
+  position: number | null;
+  /** False for admin accounts: they can't book, so they are never notified. */
+  notificationEligible: boolean;
+  joinedAt: string;
+  notifiedAt: string | null;
+  notificationExpiresAt: string | null;
+  event: Booking['event'];
+}

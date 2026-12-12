@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
 import * as events from '../../api/events';
@@ -50,7 +50,10 @@ describe('joining the waitlist from a sold-out event (FR-FE-20)', () => {
     expect(status).toHaveTextContent(/email/i);
     expect(status).toHaveTextContent(/not held/i);
     expect(status).not.toHaveTextContent(/reserved for you|guaranteed/i);
-    expect(screen.getByRole('link', { name: /my waitlist/i })).toHaveAttribute('href', '/waitlist');
+    expect(within(status).getByRole('link', { name: /my waitlist/i })).toHaveAttribute(
+      'href',
+      '/waitlist',
+    );
     expect(screen.queryByRole('button', { name: /join the waitlist/i })).not.toBeInTheDocument();
   });
 
@@ -73,8 +76,12 @@ describe('joining the waitlist from a sold-out event (FR-FE-20)', () => {
 
     await user.click(await joinButton());
 
-    expect(await screen.findByText(/already on the waitlist/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /my waitlist/i })).toHaveAttribute('href', '/waitlist');
+    const status = await screen.findByRole('status', { name: /waitlist/i });
+    expect(status).toHaveTextContent(/already on the waitlist/i);
+    expect(within(status).getByRole('link', { name: /my waitlist/i })).toHaveAttribute(
+      'href',
+      '/waitlist',
+    );
   });
 
   it('reloads the event when seats came back meanwhile (SEATS_AVAILABLE)', async () => {

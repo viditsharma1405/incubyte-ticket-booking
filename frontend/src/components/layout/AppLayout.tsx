@@ -83,6 +83,7 @@ function Header() {
                 Events
               </NavItem>
               {user.role !== 'admin' && <NavItem to="/bookings">My Bookings</NavItem>}
+              <NavItem to="/waitlist">My Waitlist</NavItem>
               {user.role === 'admin' && <NavItem to="/admin">Admin</NavItem>}
             </nav>
             <div className="ml-auto flex items-center gap-3">
