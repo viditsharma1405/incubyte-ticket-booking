@@ -296,16 +296,16 @@ waitlist's `SEATS_AVAILABLE`/`ALREADY_ON_WAITLIST`/`WAITLIST_LIMIT_EXCEEDED`/`WA
 
 ## Test report
 
-Actual results of the final verification run (2026-12-11): a fresh clone, `npm ci` in every
-package, and a new PostgreSQL database built only from the migrations.
+Actual results of the latest verification run (2026-12-13, end of Phase 11): a fresh clone of
+`71ea478`, `npm ci` in every package, and a new PostgreSQL database built only from the migrations.
 
 | Suite                                        | Result                              | Coverage (lines / branches) |
 | -------------------------------------------- | ----------------------------------- | --------------------------- |
-| Backend unit (Vitest)                        | 213 passed                          | —                           |
-| Backend integration (Supertest + PostgreSQL) | 522 passed (32 files)               | —                           |
-| Backend total                                | **735 passed, 0 failed** (48 files) | **98.67 % / 95.26 %**       |
-| Frontend unit and component (RTL)            | **168 passed, 0 failed** (16 files) | **99.04 % / 94.76 %**       |
-| End-to-end (Playwright, Chromium)            | **15 passed, 0 failed**             | —                           |
+| Backend unit (Vitest)                        | 268 passed (21 files)               | —                           |
+| Backend integration (Supertest + PostgreSQL) | 608 passed (38 files)               | —                           |
+| Backend total                                | **876 passed, 0 failed** (59 files) | **98.66 % / 94.13 %**       |
+| Frontend unit and component (RTL)            | **189 passed, 0 failed** (18 files) | **99.10 % / 94.78 %**       |
+| End-to-end (Playwright, Chromium)            | **18 passed, 0 failed**             | —                           |
 
 Also passing in both packages: `tsc` type checks, ESLint, Prettier, production builds and
 `npm audit` (0 vulnerabilities, including `--omit=dev`); `npm run format:docs:check` for the
@@ -326,6 +326,11 @@ What the tests cover, beyond the happy paths:
 - **Security:** every protected route × missing/expired/forged/deleted-user sessions; CSRF missing,
   forged and other-session tokens (API and real browser); foreign Origin; role escalation at
   registration; ownership; rate limits; spoofed `X-Forwarded-For`.
+- **Waitlist and email (Phase 11):** admins at the front of a queue are skipped and never
+  notified; one customer at a time, expiry at exactly 30:00, window capped at the start, seats never
+  touched; rollback of every hook; the email's retries, timeouts, permanent failures, attempt limit,
+  leases and rechecks against a fake provider (no real email is sent in tests); races between joins,
+  cancellations, add-seats, booking, expiry and several workers on real PostgreSQL.
 - **End to end:** customer journey (register → search → book → My Bookings → cancel → seats
   restored), admin journey (create → edit → add seats → delete → customer sees "Event removed"),
   and responsive checks at 375, 768 and 1280 px.

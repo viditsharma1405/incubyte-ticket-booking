@@ -6,11 +6,11 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Current Status
 
-- Current phase: **Phase 11 — Waitlist (V2), in progress.** Design approved in Phase 10 (2026-12-13; ADR-023, ADR-024; Resend delivery in Phase 11, decision D5). V2 order: Phase 11 Waitlist, Phase 12 Notifications, Phase 13 Admin analytics.
+- Current phase: **Phase 11 — Waitlist (V2): complete, awaiting the developer's review** (2026-12-13; not pushed, not deployed). Design approved in Phase 10 (ADR-023, ADR-024; Resend delivery in Phase 11, decision D5). V2 order: Phase 11 Waitlist, Phase 12 Notifications, Phase 13 Admin analytics. **Phase 12 must not start without approval.**
 - Before V2: **Enhancements after Phase 8 — venues (ADR-019), generated event codes (ADR-020), the customer UI redesign (ADR-021) and live seat counts (ADR-022): complete, awaiting the developer's review** (not pushed). Phase 8 hardening itself is also still awaiting final review.
 - Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11); Phase 5 (approved 2026-12-11); Phase 6 (approved 2026-12-11); Phase 7 (approved 2026-12-11)
 - Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`, `phase-10-v2-architecture.md`, `phase-10-architecture-corrections.md`, `phase-11-waitlist.md` (the Phase 11 prompt was saved one folder too deep, in `prompts/phase-prompts/prompts/phase-prompts/`; moved unchanged to `prompts/phase-prompts/` on 2026-12-13)
-- Next: developer's final review; then (with approval) export the session into `prompts/sessions/`, add a GitHub remote and push
+- Next: developer's review of Phase 11; then (with approval) export the session into `prompts/sessions/`, add a GitHub remote and push
 
 ## Documents
 
@@ -46,7 +46,8 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Endpoints
 
-All 16 implemented (16th: `GET /api/venues`, ADR-019): health, auth (register, login, me, logout), events (`GET /api/events`, `GET /api/events/search`, `GET /api/events/:id`, `POST /api/events`, `PUT /api/events/:id`, `DELETE /api/events/:id`), inventory (`POST /api/events/:id/add-seats`), bookings (`POST /api/events/:id/book`, `GET /api/bookings/me`, `POST /api/bookings/:id/cancel`).
+Phase 11 adds 3 (19 in all): `POST /api/events/:id/waitlist`, `GET /api/waitlist/me`, `DELETE /api/waitlist/:id` (session; customers and admins; CSRF on POST/DELETE; contracts in `api-design.md` §7c).
+Before Phase 11, all 16 implemented (16th: `GET /api/venues`, ADR-019): health, auth (register, login, me, logout), events (`GET /api/events`, `GET /api/events/search`, `GET /api/events/:id`, `POST /api/events`, `PUT /api/events/:id`, `DELETE /api/events/:id`), inventory (`POST /api/events/:id/add-seats`), bookings (`POST /api/events/:id/book`, `GET /api/bookings/me`, `POST /api/bookings/:id/cancel`).
 11 from the assessment + optional `GET /api/health` + 2 supporting auth endpoints (`/api/auth/me`, `/api/auth/logout`) + `GET /api/events/:id` (Phase 7, needed by the details page; any role; started events included; deleted/unknown/malformed → 404) = 15.
 
 ## Technology Stack (installed in Phase 3; exact versions pinned in package.json)
@@ -64,10 +65,26 @@ All 16 implemented (16th: `GET /api/venues`, ADR-019): health, auth (register, l
 - `events`(id, code unique incl. deleted, name, venue, category enum, starts_at, ticket_price numeric(10,2) ≥ 0, seats_available int 0..1e9, timestamps, deleted_at)
 - `bookings`(id, user_id FK RESTRICT, event_id FK RESTRICT, tickets 1..1e6, unit_price numeric(10,2), total_price numeric(16,2) = unit_price × tickets, status confirmed|cancelled, booked_at, cancelled_at iff cancelled)
 - CHECKs and partial indexes added by migration SQL.
+- Phase 11 (`20261212201957_waitlist`): `waitlist_entries` (identity `seq`, one active entry per user and event, status CHECKs), `waitlist_wakeups` (PK `event_id`), `notification_outbox` (unique `dedupe_key`, lease and status CHECKs, attempts 0..20), `notification_attempts` (unique (outbox_id, attempt_no), CASCADE). Applied to the local dev database on 2026-12-13.
 
 ## Key Business Invariants
 
 Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking of started or deleted events; price snapshot; atomic book/cancel/add-seats; no overselling; owner-only cancel before start, exactly once; capacity (seats + Σ confirmed) changes only via add-seats and stays ≤ MAX_SEATS_PER_EVENT.
+
+## Implemented in Phase 11 (waitlist, 2026-12-13)
+
+- Backend modules `waitlist` (API, hooks, queue/`processEvent`, availability preparer), `notifications` (outbox, delivery, `EmailSender`, Resend 6.44.0 and log senders, template), `worker` (`createWorker` start/stop/tick); `src/background.ts` wires them; `server.ts` starts the worker after `listen` and stops it on shutdown. Bookings and inventory expose hook ports (`BookingHooks`, `InventoryHooks`); booking stays `requireRole('user')`.
+- Settings: `WAITLIST_*`, `WORKER_*`, `EMAIL_*`, `RESEND_*`, `NOTIFICATION_*` (validated; production requires `EMAIL_PROVIDER=resend` with key and sender).
+- Frontend: Join the waitlist on sold-out events (both roles; admin note), `/waitlist` My Waitlist for both roles (nav link), Leave.
+- E2E runs the backend with `EMAIL_PROVIDER=log`, `WORKER_POLL_INTERVAL_MS=200`.
+- Commits `5a53f84` (planning docs) … `71ea478` and the final status commit (see `git log`).
+
+## Tests (actual results, 2026-12-13, end of Phase 11, clean clone of `71ea478` + fresh migrated database)
+
+- Backend: **876 passed, 0 failed** (59 files: unit 268 in 21 files, integration 608 in 38 files); coverage lines 98.66 %, branches 94.13 %, statements 97.06 %, functions 96.62 %. New modules: notifications 97.75 % lines, waitlist 100 %, worker 100 %. Not covered: the default no-op hooks and two fallback lines in `delivery.ts` (a preparer that throws; a failure while recording an attempt).
+- Frontend: **189 passed, 0 failed** (18 files); lines 99.1 %, branches 94.78 %.
+- Playwright: **18 passed** (including 3 waitlist journeys).
+- Typecheck, ESLint, Prettier and builds pass in both packages; `format:docs:check` passes; `npm audit` 0 vulnerabilities in root, backend and frontend (also `--omit=dev`); `prisma migrate status` up to date and `migrate diff --exit-code` 0 on the fresh database.
 
 ## Implemented in Phase 6 (bookings)
 
@@ -297,6 +314,7 @@ None. (ISS-05…07 were closed in Phase 8; see Closed.)
 
 ## Latest Git Commit
 
+Phase 11: `5a53f84` (planning docs) … `71ea478`, then `docs: record Phase 11 status` (see `git log`). Nothing pushed.
 Phase 8: `78704e8` … the final `docs: record Phase 8 status` commit (see `git log`); decisions after Phase 7: `325057b`…`e06d221`.
 Phase 7 starts at `fcaf0b6` (issue tracker) and ends with `docs: record Phase 7 frontend status` (see `git log`).
 Phase 6 starts at `4a86d7c` and ends with `docs: record Phase 6 booking status` (see `git log`).
@@ -307,8 +325,9 @@ Phase 4 ends with `docs: document authentication and record Phase 4 status` (see
 
 Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; current session `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl`. After the session ends: `node scripts/export-claude-session.mjs <session>.jsonl prompts/sessions --redact "<email>=<redacted-email>" --redact "<username>=<user>"` (trial run passed). Only Claude Code was used; no ChatGPT history exists for this project (developer, 2026-12-11).
 
-## Next Recommended Task (updated after the venue enhancement)
+## Next Recommended Task (updated at the end of Phase 11)
 
-1. Developer's review of live seat counts, the redesign, generated codes, the venue enhancement and Phase 8 (nothing pushed).
-2. After the session ends: export it into `prompts/sessions/` with the script above, inspect, commit.
-3. With approval: add the GitHub remote and push (or create a bundle and run `git bundle verify`).
+1. Developer's review of Phase 11 (and, still pending, of live seat counts, the redesign, generated codes, the venue enhancement and Phase 8). Nothing pushed. Phase 12 only after approval.
+2. To try real email: set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM_ADDRESS` (a domain verified in Resend) in `backend/.env`. No real email has been sent during Phase 11.
+3. After the session ends: export it into `prompts/sessions/` with the script above, inspect, commit.
+4. With approval: add the GitHub remote and push (or create a bundle and run `git bundle verify`).
