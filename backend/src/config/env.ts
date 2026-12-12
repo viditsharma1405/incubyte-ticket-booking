@@ -43,6 +43,10 @@ const trustProxy = z
     return z.NEVER;
   });
 
+/** An unset or empty variable is absent. */
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
 const milliseconds = (fallback: number) =>
   z.coerce.number().int().min(100).max(60_000).default(fallback);
 
@@ -106,6 +110,18 @@ const envSchema = z
     NOTIFICATION_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
     NOTIFICATION_RETRY_BASE_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
     NOTIFICATION_RETRY_MAX_SECONDS: z.coerce.number().int().min(1).max(86_400).default(3600),
+    // Email (ADR-023): 'log' sends nothing (development, tests); production must use Resend.
+    EMAIL_PROVIDER: z.enum(['log', 'resend']).default('log'),
+    RESEND_API_KEY: optional(z.string()),
+    EMAIL_FROM_ADDRESS: optional(z.email({ error: 'must be an email address' })),
+    EMAIL_FROM_NAME: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .regex(/^[^<>"\r\n,;]+$/, 'must not contain < > " , ; or line breaks')
+      .default('Event Tickets'),
+    EMAIL_REPLY_TO: optional(z.email({ error: 'must be an email address' })),
   })
   .superRefine((env, ctx) => {
     if (env.CSRF_SECRET === env.JWT_SECRET) {
@@ -134,6 +150,20 @@ const envSchema = z
         code: 'custom',
         path: ['NOTIFICATION_RETRY_MAX_SECONDS'],
         message: 'must be at least NOTIFICATION_RETRY_BASE_SECONDS',
+      });
+    }
+    if (env.EMAIL_PROVIDER === 'resend') {
+      for (const key of ['RESEND_API_KEY', 'EMAIL_FROM_ADDRESS'] as const) {
+        if (!env[key]) {
+          ctx.addIssue({ code: 'custom', path: [key], message: 'is required with Resend' });
+        }
+      }
+    }
+    if (env.NODE_ENV === 'production' && env.EMAIL_PROVIDER !== 'resend') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EMAIL_PROVIDER'],
+        message: 'must be resend in production',
       });
     }
     if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {

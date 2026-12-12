@@ -12,3 +12,5 @@ export {
   renderTicketsAvailableEmail,
   type TicketsAvailableEmail,
 } from './tickets-available-email.js';
+export { createLogSender } from './log-sender.js';
+export { createResendSender, type ResendEmails } from './resend-sender.js';
