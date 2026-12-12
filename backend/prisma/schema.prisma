@@ -157,6 +157,10 @@ model Booking {
 
   @@index([userId, bookedAt(sort: Desc)], map: "bookings_user_id_booked_at_idx")
   @@index([eventId, status], map: "bookings_event_id_status_idx")
+  /// Analytics (ADR-026): bookings made in a date range, over all users.
+  @@index([bookedAt], map: "bookings_booked_at_idx")
+  /// Analytics: cancellations made in a date range; only cancelled bookings are indexed.
+  @@index([cancelledAt], map: "bookings_cancelled_at_idx", where: raw("cancelled_at IS NOT NULL"))
   @@map("bookings")
 }
 
