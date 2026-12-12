@@ -1,4 +1,4 @@
-import type { Booking, Session, TicketEvent, User } from '../api/types';
+import type { WaitlistEntry, Booking, Session, TicketEvent, User } from '../api/types';
 
 /** Builders for API responses in component tests (shapes from api-design §2). */
 
@@ -56,6 +56,33 @@ export function aBooking(
     bookedAt: '2027-01-10T09:00:00.000Z',
     cancelledAt: null,
     cancellable: true,
+    event: {
+      id: 'e-1',
+      code: 'ROCK-2027',
+      name: 'Rock Night',
+      venue: 'City Arena',
+      city: 'Mumbai',
+      category: 'concert',
+      startsAt: '2027-03-01T14:00:00.000Z',
+      removed: false,
+      ...event,
+    },
+    ...overrides,
+  };
+}
+
+export function aWaitlistEntry(
+  overrides: Partial<WaitlistEntry> = {},
+  event: Partial<WaitlistEntry['event']> = {},
+): WaitlistEntry {
+  return {
+    id: 'w-1',
+    status: 'waiting',
+    position: 3,
+    notificationEligible: true,
+    joinedAt: '2027-01-14T09:00:00.000Z',
+    notifiedAt: null,
+    notificationExpiresAt: null,
     event: {
       id: 'e-1',
       code: 'ROCK-2027',

@@ -12,6 +12,7 @@ import {
 } from './events';
 import { getCurrentSession, login, logout, register } from './auth';
 import { listVenues } from './venues';
+import { getMyWaitlist, joinWaitlist, leaveWaitlist } from './waitlist';
 
 vi.mock('./client', () => ({ apiRequest: vi.fn() }));
 
@@ -102,6 +103,18 @@ describe('endpoint functions use the documented API contract (api-design.md)', (
       ['/api/events/e1/book', { method: 'POST', body: { tickets: 3 } }],
       ['/api/bookings/me'],
       ['/api/bookings/b1/cancel', { method: 'POST' }],
+    ]);
+  });
+
+  it('waitlist (endpoints 18-20)', async () => {
+    await joinWaitlist('e/1');
+    await getMyWaitlist();
+    await leaveWaitlist('w1');
+
+    expect(request.mock.calls).toEqual([
+      ['/api/events/e%2F1/waitlist', { method: 'POST' }],
+      ['/api/waitlist/me'],
+      ['/api/waitlist/w1', { method: 'DELETE' }],
     ]);
   });
 
