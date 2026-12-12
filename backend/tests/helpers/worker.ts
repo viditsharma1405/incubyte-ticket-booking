@@ -6,6 +6,7 @@ import type {
 } from '../../src/modules/notifications/index.js';
 import type { Clock } from '../../src/shared/clock/clock.js';
 import type { Database } from '../../src/shared/db/prisma.js';
+import type { Logger } from '../../src/shared/logger.js';
 import { testConfig } from './app.js';
 import { silentLogger } from './database.js';
 
@@ -42,13 +43,27 @@ export function createTestWorker(
     clock,
     sender = createFakeSender().sender,
     config = {},
-  }: { clock: Clock; sender?: EmailSender; config?: Record<string, string> },
+    logger = silentLogger,
+  }: { clock: Clock; sender?: EmailSender; config?: Record<string, string>; logger?: Logger },
 ) {
   return createBackgroundWorker({
     db,
-    config: testConfig(config),
+    // No pacing delay unless a test asks for it.
+    config: testConfig({ RESEND_MAX_PER_SECOND: '100', ...config }),
     clock,
-    logger: silentLogger,
+    logger,
     sender,
   });
+}
+
+/** Keeps every log line, to check what the worker would write. */
+export function createRecordingLogger() {
+  const lines: string[] = [];
+  const record =
+    (level: string) =>
+    (message: string, error?: unknown): void => {
+      lines.push(JSON.stringify({ level, message, error: String(error), raw: error }));
+    };
+  const logger: Logger = { info: record('info'), warn: record('warn'), error: record('error') };
+  return { logger, lines };
 }
