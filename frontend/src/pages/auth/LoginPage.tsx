@@ -11,12 +11,6 @@ const PITCH: AuthPitch = {
   eyebrow: "Members' entrance",
   headline: 'Back for',
   outline: 'the encore?',
-  points: [
-    'Your tickets are waiting in My bookings.',
-    'New dates land on the board all the time. Catch them first.',
-    'Plans changed? Cancel straight from your bookings.',
-  ],
-  stub: 'Welcome back',
 };
 
 interface Errors {

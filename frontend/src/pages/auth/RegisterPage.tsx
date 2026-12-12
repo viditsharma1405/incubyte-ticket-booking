@@ -25,12 +25,6 @@ const PITCH: AuthPitch = {
   eyebrow: 'Guest list',
   headline: 'First time?',
   outline: "Front row's this way.",
-  points: [
-    "Name, email, password. That's the whole form.",
-    'Gigs, match days, opening nights and summits, all on one board.',
-    'Pick your seats, hit book, and they are yours.',
-  ],
-  stub: 'Guest pass',
 };
 
 export function RegisterPage() {
