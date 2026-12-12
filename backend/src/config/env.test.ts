@@ -15,6 +15,9 @@ describe('parseEnv', () => {
       NODE_ENV: 'production',
       APP_ORIGIN: 'https://tickets.example.com:8443',
       COOKIE_SECURE: 'true',
+      EMAIL_PROVIDER: 'resend',
+      RESEND_API_KEY: 're_test_key_not_real',
+      EMAIL_FROM_ADDRESS: 'tickets@example.com',
       BCRYPT_ROUNDS: '10',
       AUTH_RATE_LIMIT_MAX: '5',
       API_RATE_LIMIT_MAX: '1000',
@@ -66,6 +69,8 @@ describe('parseEnv', () => {
       NOTIFICATION_MAX_ATTEMPTS: 5,
       NOTIFICATION_RETRY_BASE_SECONDS: 60,
       NOTIFICATION_RETRY_MAX_SECONDS: 3600,
+      EMAIL_PROVIDER: 'log',
+      EMAIL_FROM_NAME: 'Event Tickets',
     });
   });
 
@@ -302,6 +307,78 @@ describe('parseEnv', () => {
   ])('rejects configuration when %s', (_case, source, variable) => {
     expect(() => parseEnv(source)).toThrow(ConfigError);
     expect(() => parseEnv(source)).toThrow(variable);
+  });
+
+  describe('email provider (ADR-023)', () => {
+    const resend = {
+      ...validEnv,
+      EMAIL_PROVIDER: 'resend',
+      RESEND_API_KEY: 're_test_key_not_real',
+      EMAIL_FROM_ADDRESS: 'tickets@example.com',
+    };
+
+    it('accepts Resend with a key, a sender and a reply-to address', () => {
+      expect(
+        parseEnv({
+          ...resend,
+          EMAIL_FROM_NAME: 'City Tickets',
+          EMAIL_REPLY_TO: 'help@example.com',
+        }),
+      ).toMatchObject({
+        EMAIL_PROVIDER: 'resend',
+        RESEND_API_KEY: 're_test_key_not_real',
+        EMAIL_FROM_ADDRESS: 'tickets@example.com',
+        EMAIL_FROM_NAME: 'City Tickets',
+        EMAIL_REPLY_TO: 'help@example.com',
+      });
+    });
+
+    it('allows the log provider outside production', () => {
+      expect(parseEnv({ ...validEnv, NODE_ENV: 'test' }).EMAIL_PROVIDER).toBe('log');
+    });
+
+    it.each([
+      ['Resend has no API key', { ...resend, RESEND_API_KEY: undefined }, 'RESEND_API_KEY'],
+      [
+        'Resend has no sender address',
+        { ...resend, EMAIL_FROM_ADDRESS: undefined },
+        'EMAIL_FROM_ADDRESS',
+      ],
+      [
+        'production uses the log provider',
+        { ...validEnv, NODE_ENV: 'production' },
+        'EMAIL_PROVIDER',
+      ],
+      ['the provider is unknown', { ...validEnv, EMAIL_PROVIDER: 'smtp' }, 'EMAIL_PROVIDER'],
+      [
+        'the sender address is not an email',
+        { ...resend, EMAIL_FROM_ADDRESS: 'tickets' },
+        'EMAIL_FROM_ADDRESS',
+      ],
+      [
+        'the reply-to address is not an email',
+        { ...resend, EMAIL_REPLY_TO: 'help' },
+        'EMAIL_REPLY_TO',
+      ],
+      [
+        'the sender name could forge an address',
+        { ...resend, EMAIL_FROM_NAME: 'Tickets <boss@example.com>' },
+        'EMAIL_FROM_NAME',
+      ],
+    ])('rejects email settings when %s', (_case, source, variable) => {
+      expect(() => parseEnv(source)).toThrow(ConfigError);
+      expect(() => parseEnv(source)).toThrow(variable);
+    });
+
+    it('never echoes the API key in the error message', () => {
+      expect(() =>
+        parseEnv({ ...resend, RESEND_API_KEY: 're_topsecret', EMAIL_FROM_ADDRESS: 'nope' }),
+      ).toThrow(
+        expect.objectContaining({
+          message: expect.not.stringContaining('topsecret') as unknown,
+        }) as Error,
+      );
+    });
   });
 
   it('never echoes secret values in the error message', () => {
