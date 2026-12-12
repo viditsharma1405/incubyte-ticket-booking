@@ -72,6 +72,7 @@ describe('parseEnv', () => {
       NOTIFICATION_MAX_ATTEMPTS: 5,
       NOTIFICATION_RETRY_BASE_SECONDS: 60,
       NOTIFICATION_RETRY_MAX_SECONDS: 3600,
+      ANALYTICS_MAX_RANGE_DAYS: 366,
       EMAIL_PROVIDER: 'log',
       EMAIL_FROM_NAME: 'Event Tickets',
     });
@@ -285,6 +286,16 @@ describe('parseEnv', () => {
       'WORKER_STOP_TIMEOUT_MS leaves under 1 s of the 10 s shutdown grace for HTTP',
       { ...validEnv, WORKER_STOP_TIMEOUT_MS: '8001' },
       'WORKER_STOP_TIMEOUT_MS',
+    ],
+    [
+      'ANALYTICS_MAX_RANGE_DAYS is 0',
+      { ...validEnv, ANALYTICS_MAX_RANGE_DAYS: '0' },
+      'ANALYTICS_MAX_RANGE_DAYS',
+    ],
+    [
+      'ANALYTICS_MAX_RANGE_DAYS is above ten years',
+      { ...validEnv, ANALYTICS_MAX_RANGE_DAYS: '3661' },
+      'ANALYTICS_MAX_RANGE_DAYS',
     ],
     [
       'NOTIFICATION_MAX_ATTEMPTS is above 20 (the database limit)',

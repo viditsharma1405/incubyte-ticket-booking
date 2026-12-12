@@ -118,6 +118,8 @@ const envSchema = z
     NOTIFICATION_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
     NOTIFICATION_RETRY_BASE_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
     NOTIFICATION_RETRY_MAX_SECONDS: z.coerce.number().int().min(1).max(86_400).default(3600),
+    // Admin analytics (ADR-026): longest date range one request may cover, in India days.
+    ANALYTICS_MAX_RANGE_DAYS: z.coerce.number().int().min(1).max(3660).default(366),
     // Email (ADR-023): 'log' sends nothing (development, tests); production must use Resend.
     EMAIL_PROVIDER: z.enum(['log', 'resend']).default('log'),
     RESEND_API_KEY: optional(z.string()),
