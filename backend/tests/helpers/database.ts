@@ -21,7 +21,9 @@ type Prisma = ReturnType<typeof createTestPrisma>;
  * stays, reactivated; venues added by tests are removed. Generated event codes restart at EVT-000001.
  */
 export async function resetDatabase(prisma: Prisma): Promise<void> {
-  await prisma.$executeRawUnsafe('TRUNCATE TABLE bookings, events, users RESTART IDENTITY CASCADE');
+  await prisma.$executeRawUnsafe(
+    'TRUNCATE TABLE notification_attempts, notification_outbox, waitlist_wakeups, waitlist_entries, bookings, events, users RESTART IDENTITY CASCADE',
+  );
   await prisma.$executeRawUnsafe('DELETE FROM venues WHERE NOT is_predefined');
   await prisma.$executeRawUnsafe('UPDATE venues SET is_active = true WHERE NOT is_active');
   await prisma.$executeRawUnsafe('ALTER SEQUENCE event_code_seq RESTART');

@@ -35,16 +35,65 @@ enum BookingStatus {
   @@map("booking_status")
 }
 
+/// Waitlist entry lifecycle (ADR-024). booked, expired, left and closed are final.
+enum WaitlistStatus {
+  waiting
+  notified
+  booked
+  expired
+  left
+  closed
+
+  @@map("waitlist_status")
+}
+
+enum WaitlistWakeupReason {
+  seats_released
+  seats_added
+  notified_user_booked
+  notified_user_left
+
+  @@map("waitlist_wakeup_reason")
+}
+
+/// Phase 12 adds the other notification kinds (ADR-023).
+enum NotificationKind {
+  waitlist_tickets_available
+
+  @@map("notification_kind")
+}
+
+enum NotificationStatus {
+  pending
+  sending
+  sent
+  failed
+  skipped
+
+  @@map("notification_status")
+}
+
+enum NotificationOutcome {
+  sent
+  retryable_error
+  permanent_error
+  skipped
+
+  @@map("notification_outcome")
+}
+
 model User {
-  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name         String    @db.VarChar(100)
+  id            String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String               @db.VarChar(100)
   /// Stored lowercased (CHECK users_email_lowercase_chk).
-  email        String    @unique(map: "users_email_key") @db.VarChar(254)
-  passwordHash String    @map("password_hash")
-  role         UserRole  @default(user)
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  bookings     Booking[]
+  email         String               @unique(map: "users_email_key") @db.VarChar(254)
+  passwordHash  String               @map("password_hash")
+  role          UserRole             @default(user)
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  bookings      Booking[]
+  waitlist      WaitlistEntry[]
+  notifications NotificationOutbox[]
 
   @@map("users")
 }
@@ -66,23 +115,26 @@ model Venue {
 }
 
 model Event {
-  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// Uppercase; unique across ALL events, including soft-deleted ones (ADR-006).
-  code           String        @unique(map: "events_code_key") @db.VarChar(30)
-  name           String        @db.VarChar(150)
+  code           String               @unique(map: "events_code_key") @db.VarChar(30)
+  name           String               @db.VarChar(150)
   /// One active event per venue per calendar date in India (events_venue_day_key, ADR-019).
-  venueId        String        @map("venue_id") @db.Uuid
+  venueId        String               @map("venue_id") @db.Uuid
   category       EventCategory
-  startsAt       DateTime      @map("starts_at") @db.Timestamptz(3)
-  ticketPrice    Decimal       @map("ticket_price") @db.Decimal(10, 2)
+  startsAt       DateTime             @map("starts_at") @db.Timestamptz(3)
+  ticketPrice    Decimal              @map("ticket_price") @db.Decimal(10, 2)
   /// Changed only by the inventory module after creation (ADR-004).
-  seatsAvailable Int           @map("seats_available")
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  seatsAvailable Int                  @map("seats_available")
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   /// Soft-delete marker; null means active (ADR-006).
-  deletedAt      DateTime?     @map("deleted_at") @db.Timestamptz(3)
-  venue          Venue         @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "events_venue_id_fkey")
+  deletedAt      DateTime?            @map("deleted_at") @db.Timestamptz(3)
+  venue          Venue                @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "events_venue_id_fkey")
   bookings       Booking[]
+  waitlist       WaitlistEntry[]
+  wakeup         WaitlistWakeup?
+  notifications  NotificationOutbox[]
 
   @@index([startsAt], map: "events_upcoming_idx", where: raw("deleted_at IS NULL"))
   @@index([category, startsAt], map: "events_category_starts_at_idx", where: raw("deleted_at IS NULL"))
@@ -106,4 +158,86 @@ model Booking {
   @@index([userId, bookedAt(sort: Desc)], map: "bookings_user_id_booked_at_idx")
   @@index([eventId, status], map: "bookings_event_id_status_idx")
   @@map("bookings")
+}
+
+/// FIFO waitlist (ADR-024). CHECK constraints tie the timestamps to the status (migration SQL).
+model WaitlistEntry {
+  id                    String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// The durable FIFO order: GENERATED ALWAYS AS IDENTITY (migration SQL), never ties.
+  seq                   BigInt               @unique(map: "waitlist_entries_seq_key") @default(autoincrement())
+  eventId               String               @map("event_id") @db.Uuid
+  userId                String               @map("user_id") @db.Uuid
+  status                WaitlistStatus       @default(waiting)
+  joinedAt              DateTime             @map("joined_at") @db.Timestamptz(3)
+  notifiedAt            DateTime?            @map("notified_at") @db.Timestamptz(3)
+  notificationExpiresAt DateTime?            @map("notification_expires_at") @db.Timestamptz(3)
+  resolvedAt            DateTime?            @map("resolved_at") @db.Timestamptz(3)
+  event                 Event                @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "waitlist_entries_event_id_fkey")
+  user                  User                 @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "waitlist_entries_user_id_fkey")
+  notifications         NotificationOutbox[]
+
+  /// One active entry per account per event.
+  @@unique([eventId, userId], map: "waitlist_entries_active_key", where: raw("status = ANY (ARRAY['waiting'::waitlist_status, 'notified'::waitlist_status])"))
+  /// At most one active notification window per event.
+  @@unique([eventId], map: "waitlist_entries_window_key", where: raw("status = 'notified'"))
+  @@index([eventId, seq], map: "waitlist_entries_fifo_idx", where: raw("status = 'waiting'"))
+  @@index([notificationExpiresAt], map: "waitlist_entries_expiry_idx", where: raw("status = 'notified'"))
+  @@index([userId, joinedAt(sort: Desc)], map: "waitlist_entries_user_idx")
+  @@map("waitlist_entries")
+}
+
+/// One pending "process this event's waitlist" signal per event (ADR-024).
+model WaitlistWakeup {
+  eventId     String               @id @map("event_id") @db.Uuid
+  requestedAt DateTime             @map("requested_at") @db.Timestamptz(3)
+  reason      WaitlistWakeupReason
+  event       Event                @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "waitlist_wakeups_event_id_fkey")
+
+  @@map("waitlist_wakeups")
+}
+
+/// Transactional outbox (ADR-023). The recipient's address is read when sending, never copied.
+model NotificationOutbox {
+  id                String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kind              NotificationKind
+  userId            String                @map("user_id") @db.Uuid
+  eventId           String                @map("event_id") @db.Uuid
+  waitlistEntryId   String?               @map("waitlist_entry_id") @db.Uuid
+  dedupeKey         String                @unique(map: "notification_outbox_dedupe_key") @map("dedupe_key") @db.VarChar(200)
+  payload           Json                  @db.JsonB
+  status            NotificationStatus    @default(pending)
+  attempts          Int                   @default(0)
+  nextAttemptAt     DateTime              @map("next_attempt_at") @db.Timestamptz(3)
+  lockedUntil       DateTime?             @map("locked_until") @db.Timestamptz(3)
+  skipReason        String?               @map("skip_reason") @db.VarChar(50)
+  lastErrorCode     String?               @map("last_error_code") @db.VarChar(100)
+  providerMessageId String?               @map("provider_message_id") @db.VarChar(100)
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  sentAt            DateTime?             @map("sent_at") @db.Timestamptz(3)
+  user              User                  @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "notification_outbox_user_id_fkey")
+  event             Event                 @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "notification_outbox_event_id_fkey")
+  waitlistEntry     WaitlistEntry?        @relation(fields: [waitlistEntryId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "notification_outbox_waitlist_entry_id_fkey")
+  attemptHistory    NotificationAttempt[]
+
+  @@index([nextAttemptAt], map: "notification_outbox_due_idx", where: raw("status = 'pending'"))
+  @@index([lockedUntil], map: "notification_outbox_lease_idx", where: raw("status = 'sending'"))
+  @@index([userId, createdAt(sort: Desc)], map: "notification_outbox_user_idx")
+  @@map("notification_outbox")
+}
+
+/// Delivery history: one row per attempt (ADR-023).
+model NotificationAttempt {
+  id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  outboxId          String              @map("outbox_id") @db.Uuid
+  attemptNo         Int                 @map("attempt_no")
+  startedAt         DateTime            @map("started_at") @db.Timestamptz(3)
+  finishedAt        DateTime            @map("finished_at") @db.Timestamptz(3)
+  outcome           NotificationOutcome
+  errorCode         String?             @map("error_code") @db.VarChar(100)
+  httpStatus        Int?                @map("http_status")
+  providerMessageId String?             @map("provider_message_id") @db.VarChar(100)
+  outbox            NotificationOutbox  @relation(fields: [outboxId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "notification_attempts_outbox_id_fkey")
+
+  @@unique([outboxId, attemptNo], map: "notification_attempts_outbox_attempt_key")
+  @@map("notification_attempts")
 }
