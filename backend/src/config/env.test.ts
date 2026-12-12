@@ -63,6 +63,9 @@ describe('parseEnv', () => {
       WAITLIST_MAX_ACTIVE_PER_USER: 50,
       WAITLIST_NOTIFICATION_MINUTES: 30,
       WORKER_BATCH_SIZE: 20,
+      WORKER_ENABLED: true,
+      WORKER_POLL_INTERVAL_MS: 5000,
+      WORKER_STOP_TIMEOUT_MS: 5000,
       WORKER_LEASE_SECONDS: 120,
       EMAIL_SEND_TIMEOUT_MS: 10_000,
       RESEND_MAX_PER_SECOND: 2,
@@ -140,6 +143,10 @@ describe('parseEnv', () => {
     expect(parseEnv({ ...validEnv, MAX_SEATS_PER_EVENT: '1000000000' }).MAX_SEATS_PER_EVENT).toBe(
       1_000_000_000,
     );
+  });
+
+  it('can switch the worker off (WORKER_ENABLED=false)', () => {
+    expect(parseEnv({ ...validEnv, WORKER_ENABLED: 'false' }).WORKER_ENABLED).toBe(false);
   });
 
   it('coerces PORT from a string', () => {
@@ -268,6 +275,17 @@ describe('parseEnv', () => {
       'WAITLIST_NOTIFICATION_MINUTES',
     ],
     ['WORKER_BATCH_SIZE is 0', { ...validEnv, WORKER_BATCH_SIZE: '0' }, 'WORKER_BATCH_SIZE'],
+    ['WORKER_ENABLED is not a boolean', { ...validEnv, WORKER_ENABLED: 'yes' }, 'WORKER_ENABLED'],
+    [
+      'WORKER_POLL_INTERVAL_MS is below 100',
+      { ...validEnv, WORKER_POLL_INTERVAL_MS: '50' },
+      'WORKER_POLL_INTERVAL_MS',
+    ],
+    [
+      'WORKER_STOP_TIMEOUT_MS does not fit in the 10 s shutdown grace',
+      { ...validEnv, WORKER_STOP_TIMEOUT_MS: '10000' },
+      'WORKER_STOP_TIMEOUT_MS',
+    ],
     [
       'NOTIFICATION_MAX_ATTEMPTS is above 20 (the database limit)',
       { ...validEnv, NOTIFICATION_MAX_ATTEMPTS: '21' },
