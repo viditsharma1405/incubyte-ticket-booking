@@ -167,9 +167,10 @@ describe('retries (ADR-023)', () => {
       config: { NOTIFICATION_MAX_ATTEMPTS: '2' },
     });
 
+    // 3-minute steps: past each backoff (<= 144 s) but well inside the 30-minute window.
     for (let i = 0; i < 4; i += 1) {
       await worker.tick();
-      clock.advanceSeconds(2 * 60 * 60);
+      clock.advanceSeconds(3 * 60);
     }
 
     expect(fake.sent).toHaveLength(2);

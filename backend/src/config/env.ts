@@ -98,6 +98,14 @@ const envSchema = z
     WAITLIST_NOTIFICATION_MINUTES: z.coerce.number().int().min(1).max(1440).default(30),
     // Background worker (ADR-023): most events or emails one step handles per tick.
     WORKER_BATCH_SIZE: z.coerce.number().int().min(1).max(1000).default(20),
+    // A claimed notification is taken back after this long (a sender that crashed mid-send).
+    WORKER_LEASE_SECONDS: z.coerce.number().int().min(10).max(3600).default(120),
+    // Outbox delivery (ADR-023).
+    EMAIL_SEND_TIMEOUT_MS: z.coerce.number().int().min(10).max(60_000).default(10_000),
+    RESEND_MAX_PER_SECOND: z.coerce.number().int().min(1).max(100).default(2),
+    NOTIFICATION_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+    NOTIFICATION_RETRY_BASE_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
+    NOTIFICATION_RETRY_MAX_SECONDS: z.coerce.number().int().min(1).max(86_400).default(3600),
   })
   .superRefine((env, ctx) => {
     if (env.CSRF_SECRET === env.JWT_SECRET) {
@@ -112,6 +120,20 @@ const envSchema = z
         code: 'custom',
         path: ['DB_LOCK_TIMEOUT_MS'],
         message: 'must be below DB_STATEMENT_TIMEOUT_MS',
+      });
+    }
+    if (env.WORKER_LEASE_SECONDS * 1000 <= env.EMAIL_SEND_TIMEOUT_MS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['WORKER_LEASE_SECONDS'],
+        message: 'must be longer than EMAIL_SEND_TIMEOUT_MS',
+      });
+    }
+    if (env.NOTIFICATION_RETRY_MAX_SECONDS < env.NOTIFICATION_RETRY_BASE_SECONDS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['NOTIFICATION_RETRY_MAX_SECONDS'],
+        message: 'must be at least NOTIFICATION_RETRY_BASE_SECONDS',
       });
     }
     if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {

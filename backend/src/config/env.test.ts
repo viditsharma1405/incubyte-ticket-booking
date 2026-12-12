@@ -60,6 +60,12 @@ describe('parseEnv', () => {
       WAITLIST_MAX_ACTIVE_PER_USER: 50,
       WAITLIST_NOTIFICATION_MINUTES: 30,
       WORKER_BATCH_SIZE: 20,
+      WORKER_LEASE_SECONDS: 120,
+      EMAIL_SEND_TIMEOUT_MS: 10_000,
+      RESEND_MAX_PER_SECOND: 2,
+      NOTIFICATION_MAX_ATTEMPTS: 5,
+      NOTIFICATION_RETRY_BASE_SECONDS: 60,
+      NOTIFICATION_RETRY_MAX_SECONDS: 3600,
     });
   });
 
@@ -257,6 +263,26 @@ describe('parseEnv', () => {
       'WAITLIST_NOTIFICATION_MINUTES',
     ],
     ['WORKER_BATCH_SIZE is 0', { ...validEnv, WORKER_BATCH_SIZE: '0' }, 'WORKER_BATCH_SIZE'],
+    [
+      'NOTIFICATION_MAX_ATTEMPTS is above 20 (the database limit)',
+      { ...validEnv, NOTIFICATION_MAX_ATTEMPTS: '21' },
+      'NOTIFICATION_MAX_ATTEMPTS',
+    ],
+    [
+      'RESEND_MAX_PER_SECOND is 0',
+      { ...validEnv, RESEND_MAX_PER_SECOND: '0' },
+      'RESEND_MAX_PER_SECOND',
+    ],
+    [
+      'the lease is not longer than the send timeout',
+      { ...validEnv, WORKER_LEASE_SECONDS: '10', EMAIL_SEND_TIMEOUT_MS: '10000' },
+      'WORKER_LEASE_SECONDS',
+    ],
+    [
+      'the retry cap is below the retry base',
+      { ...validEnv, NOTIFICATION_RETRY_BASE_SECONDS: '120', NOTIFICATION_RETRY_MAX_SECONDS: '60' },
+      'NOTIFICATION_RETRY_MAX_SECONDS',
+    ],
     ['DB_POOL_MAX is above 100', { ...validEnv, DB_POOL_MAX: '101' }, 'DB_POOL_MAX'],
     [
       'DB_POOL_TIMEOUT_MS is below 100',

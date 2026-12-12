@@ -186,9 +186,10 @@ describe('FIFO notification, one customer at a time (BR-22, BR-24)', () => {
       userId: ids.ana,
       waitlistEntryId: anas,
       dedupeKey: `waitlist_available:${anas}`,
-      status: 'pending',
-      attempts: 0,
       nextAttemptAt: notifiedAt,
+      // Delivery is the tick's last step, so the queued email has already gone out (fake sender).
+      status: 'sent',
+      attempts: 1,
     });
   });
 
