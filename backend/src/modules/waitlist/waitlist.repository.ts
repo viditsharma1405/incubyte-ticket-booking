@@ -50,6 +50,16 @@ export interface WaitlistRepository {
   findEventId(entryId: string): Promise<string | null>;
   /** SELECT ... FOR UPDATE on the entry (always after the event row: ADR-024 lock order). */
   lockEntry(tx: Transaction, entryId: string): Promise<LockedEntry | null>;
+  /**
+   * The booker's active entry for the event (if any) -> booked. Returns its previous status, so
+   * the caller knows whether a notification window just ended (AMB-31).
+   */
+  markBooked(
+    tx: Transaction,
+    eventId: string,
+    userId: string,
+    now: Date,
+  ): Promise<WaitlistStatus | null>;
   /** waiting/notified -> left; returns false if the entry was no longer active. */
   markLeft(tx: Transaction, entryId: string, now: Date): Promise<boolean>;
   /** Records that the event's waitlist needs processing; repeated signals merge (one per event). */
@@ -115,6 +125,23 @@ export function createWaitlistRepository(db: Database): WaitlistRepository {
            FOR UPDATE`;
       const row = rows[0];
       return row ? { eventId: row.event_id, userId: row.user_id, status: row.status } : null;
+    },
+
+    async markBooked(tx, eventId, userId, now) {
+      const rows = await tx.$queryRaw<{ was: WaitlistStatus }[]>`
+        WITH active AS (
+          SELECT id, status AS was
+            FROM waitlist_entries
+           WHERE event_id = ${eventId}::uuid
+             AND user_id = ${userId}::uuid
+             AND status IN ('waiting', 'notified')
+             FOR UPDATE)
+        UPDATE waitlist_entries w
+           SET status = 'booked', resolved_at = ${now}
+          FROM active
+         WHERE w.id = active.id
+        RETURNING active.was::text AS was`;
+      return rows[0]?.was ?? null;
     },
 
     async markLeft(tx, entryId, now) {

@@ -35,6 +35,7 @@ import {
 } from './modules/live/index.js';
 import { createUsersRepository } from './modules/users/index.js';
 import {
+  createWaitlistHooks,
   createWaitlistRepository,
   createWaitlistRouter,
   createWaitlistService,
@@ -94,15 +95,19 @@ export function createApp({
     clock,
   });
   const inventoryRepository = createInventoryRepository();
+  const waitlistRepository = createWaitlistRepository(db);
+  // The waitlist's part of book, cancel and add-seats, run inside their transactions (ADR-024).
+  const waitlistHooks = createWaitlistHooks({ waitlist: waitlistRepository });
   const inventory = createInventoryService({
     db,
     inventory: inventoryRepository,
     clock,
     maxSeatsPerEvent: config.MAX_SEATS_PER_EVENT,
+    hooks: waitlistHooks,
   });
   const waitlist = createWaitlistService({
     db,
-    waitlist: createWaitlistRepository(db),
+    waitlist: waitlistRepository,
     inventory: inventoryRepository,
     clock,
     maxActiveEntries: config.WAITLIST_MAX_ACTIVE_PER_USER,
@@ -112,6 +117,7 @@ export function createApp({
     bookings: createBookingsRepository(db),
     inventory: inventoryRepository,
     clock,
+    hooks: waitlistHooks,
   });
 
   const app = express();

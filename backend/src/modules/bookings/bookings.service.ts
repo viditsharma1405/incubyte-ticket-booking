@@ -3,6 +3,7 @@ import type { Database } from '../../shared/db/prisma.js';
 import { inTransaction } from '../../shared/db/transaction.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import type { InventoryRepository } from '../inventory/index.js';
+import { noBookingHooks, type BookingHooks } from './bookings.hooks.js';
 import type { BookingRecord, BookingsRepository } from './bookings.repository.js';
 import {
   assertCanBook,
@@ -23,11 +24,14 @@ export function createBookingsService({
   bookings,
   inventory,
   clock,
+  hooks = noBookingHooks,
 }: {
   db: Database;
   bookings: BookingsRepository;
   inventory: InventoryRepository;
   clock: Clock;
+  /** Run inside the transaction after the seat change (the waitlist, ADR-024). */
+  hooks?: BookingHooks;
 }): BookingsService {
   return {
     // database-design 6.2 / ADR-003: lock -> check -> conditional decrement -> insert, one tx.
@@ -46,7 +50,7 @@ export function createBookingsService({
           );
         }
         // The price snapshot is the one read under the lock (BR-05, EC-BKG-18).
-        return bookings.create(tx, {
+        const booking = await bookings.create(tx, {
           userId,
           eventId,
           tickets,
@@ -54,6 +58,8 @@ export function createBookingsService({
           totalPrice: event.ticketPrice.times(tickets),
           bookedAt: now,
         });
+        await hooks.afterBooked(tx, { id: booking.id, userId, eventId }, now);
+        return booking;
       }),
 
     listMine: (userId) => bookings.listForUser(userId),
@@ -74,6 +80,7 @@ export function createBookingsService({
         // Unreachable while the booking row is locked; kept so seats can never return twice.
         if (!cancelled) throw bookingAlreadyCancelled();
         await inventory.returnSeats(tx, eventId, cancelled.tickets);
+        await hooks.afterCancelled(tx, { id: bookingId, userId, eventId }, now);
         return cancelled;
       });
     },
