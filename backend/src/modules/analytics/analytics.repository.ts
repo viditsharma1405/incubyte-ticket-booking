@@ -161,7 +161,8 @@ export function createAnalyticsRepository(db: Database): AnalyticsRepository {
 
     async events(scope) {
       // Listed: matching events with a booking made in the range or starting in it (AMB-38).
-      // Confirmed tickets and seats are current, whatever the range (capacity, ADR-004).
+      // Confirmed tickets and seats are current, whatever the range (capacity, ADR-004); they are
+      // summed in one grouped pass over the listed events' bookings, never per event.
       const rows = await db.$queryRaw<
         {
           id: string;
@@ -188,29 +189,35 @@ export function createAnalyticsRepository(db: Database): AnalyticsRepository {
                  count(*) FILTER (WHERE b.status = 'cancelled') AS cancelled_bookings,
                  sum(b.total_price) FILTER (WHERE b.status = 'cancelled') AS cancelled_value
             FROM bookings b
-           WHERE ${within(Prisma.sql`b.booked_at`, scope)}
+            JOIN events e ON e.id = b.event_id
+           WHERE ${within(Prisma.sql`b.booked_at`, scope)} AND ${matches(scope)}
            GROUP BY b.event_id
+        ), listed AS (
+          SELECT e.id, e.code, e.name, e.venue_id, e.starts_at, e.deleted_at, e.seats_available
+            FROM events e
+            LEFT JOIN cohort c ON c.event_id = e.id
+           WHERE ${matches(scope)}
+             AND (c.event_id IS NOT NULL OR ${within(Prisma.sql`e.starts_at`, scope)})
+        ), confirmed AS (
+          SELECT cb.event_id, sum(cb.tickets) AS tickets
+            FROM bookings cb
+           WHERE cb.status = 'confirmed' AND cb.event_id IN (SELECT id FROM listed)
+           GROUP BY cb.event_id
         )
-        SELECT e.id::text AS id, e.code, e.name, v.name AS venue, v.city, e.starts_at,
-               (e.deleted_at IS NOT NULL) AS removed,
+        SELECT l.id::text AS id, l.code, l.name, v.name AS venue, v.city, l.starts_at,
+               (l.deleted_at IS NOT NULL) AS removed,
                coalesce(c.bookings, 0) AS bookings,
                coalesce(c.tickets, 0) AS tickets,
                ${money(Prisma.sql`c.gross_value`)} AS gross_value,
                coalesce(c.cancelled_bookings, 0) AS cancelled_bookings,
                ${money(Prisma.sql`c.cancelled_value`)} AS cancelled_value,
-               coalesce(confirmed.tickets, 0) AS confirmed_tickets,
-               e.seats_available
-          FROM events e
-          JOIN venues v ON v.id = e.venue_id
-          LEFT JOIN cohort c ON c.event_id = e.id
-          LEFT JOIN LATERAL (
-                SELECT sum(cb.tickets) AS tickets
-                  FROM bookings cb
-                 WHERE cb.event_id = e.id AND cb.status = 'confirmed'
-               ) confirmed ON true
-         WHERE ${matches(scope)}
-           AND (c.event_id IS NOT NULL OR ${within(Prisma.sql`e.starts_at`, scope)})
-         ORDER BY e.starts_at, e.code`;
+               coalesce(k.tickets, 0) AS confirmed_tickets,
+               l.seats_available
+          FROM listed l
+          JOIN venues v ON v.id = l.venue_id
+          LEFT JOIN cohort c ON c.event_id = l.id
+          LEFT JOIN confirmed k ON k.event_id = l.id
+         ORDER BY l.starts_at, l.code`;
       return rows.map((r) => ({
         id: r.id,
         code: r.code,
