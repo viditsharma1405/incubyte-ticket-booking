@@ -218,7 +218,8 @@ Constraints and indexes:
 - `waitlist_entries_notified_chk`: `notified` ⇒ `notified_at` and `notification_expires_at` set, `notification_expires_at > notified_at`, `resolved_at` null.
 - `waitlist_entries_resolved_chk`: `status IN (booked, expired, left, closed)` exactly when `resolved_at` is set.
 - `waitlist_entries_expired_chk`: `expired` ⇒ `notified_at` set.
-- `waitlist_entries_active_key` UNIQUE (event_id, user_id) WHERE status IN ('waiting','notified') — one active entry per account per event.
+- `waitlist_entries_window_pair_chk`: `notified_at` and `notification_expires_at` are both set or both null (a booked, left or closed entry keeps the window it had, if any). Added during implementation.
+- `waitlist_entries_active_key` UNIQUE (event_id, user_id) WHERE status IN ('waiting','notified') — one active entry per account per event. The migration and `schema.prisma` write the predicate as `status = ANY (ARRAY['waiting'::waitlist_status, 'notified'::waitlist_status])`, the form PostgreSQL stores, so `prisma migrate diff` reports no drift.
 - `waitlist_entries_window_key` UNIQUE (event_id) WHERE status = 'notified' — **at most one active notification window per event**.
 - `waitlist_entries_fifo_idx` (event_id, seq) WHERE status = 'waiting'; `waitlist_entries_expiry_idx` (notification_expires_at) WHERE status = 'notified'; `waitlist_entries_user_idx` (user_id, joined_at DESC).
 

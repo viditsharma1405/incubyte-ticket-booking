@@ -33,6 +33,15 @@ and pushes over Server-Sent Events. Cards show "2 just booked", sell out on the 
 if the event is removed; a "Live" badge says when the numbers are live. The server still decides
 every booking under its row lock.
 
+**Waitlist (V2, ADR-023/024).** On a sold-out event, customers can **join the waitlist**. When
+tickets come back (a cancellation, or an admin adding seats), the first customer in line gets an
+email and a 30-minute head start shown on **My Waitlist**. **No ticket is held:** tickets stay on
+open sale, first come, first served, and the customer books through the normal flow. If the window
+ends, the next customer gets their turn. A background worker inside the API process does the
+notifying and sends the email through **Resend** (or only logs it in development), after the
+database commit, with retries, and never as part of a booking. Admins may join and leave waitlists,
+but they can't book, so they are skipped and never notified.
+
 **Design (ADR-021).** An "after dark" look built around the paper ticket: event cards are tickets
 with a coloured date stub and real perforation notches, tilting towards the pointer; the events
 page opens with a three.js scene of tickets under sweeping spotlights (a CSS 3D still on phones,
@@ -46,6 +55,9 @@ the system's reduced-motion setting. Fonts are bundled; nothing is loaded from t
   server stored. **My Bookings** lists every booking with its booking-time price and status, labels
   bookings of deleted events "Event removed", and offers Cancel (with confirmation) only when the
   server says the booking is cancellable. Booking is disabled for sold-out and started events.
+- **My Waitlist** (both roles) lists every waitlist joined, with the place in line, the window's
+  remaining minutes and a Book now link when it's the customer's turn, the final status
+  (booked, turn ended, left, closed), and Leave.
 - **Administrators** see **Admin** instead of My Bookings: a dashboard of upcoming events with
   create, edit, delete (with confirmation) and add-seats. Admin accounts cannot book (the API answers
   403). The backend enforces every permission; hiding the UI is only convenience.
@@ -82,6 +94,7 @@ Browser (React SPA) ──same origin──▶ /api ──▶ Express
                                             ├─ middleware: request id → helmet → rate limit → Origin check
                                             │              → JSON (10 kb) → cookies → authenticate → CSRF → role
                                             ├─ modules: auth · users · events · venues · inventory · bookings
+                                            │           · live · waitlist · notifications · worker
                                             │    each: routes → service (business rules) → repository (Prisma)
                                             └─ shared: config, errors, validation, db (pool, transactions), logger
                                                           │
@@ -228,6 +241,17 @@ are validated at startup; an invalid value stops the API and names the variable,
 | `DB_LOCK_TIMEOUT_MS`, `DB_STATEMENT_TIMEOUT_MS`  | `2000`, `10000`        | Longest lock wait and statement; then 503 with `Retry-After` (ADR-016)  |
 | `LIVE_MAX_STREAMS`, `LIVE_MAX_STREAMS_PER_USER`  | `1000`, `5`            | Open live seat streams per process / per user; then 503 / 429 (ADR-022) |
 | `LIVE_STREAM_MAX_SECONDS`                        | `900`                  | A live stream's lifetime; the browser reconnects and re-authenticates   |
+| `WAITLIST_NOTIFICATION_MINUTES`                  | `30`                   | A notified customer's head start (capped at the event start)            |
+| `WAITLIST_MAX_ACTIVE_PER_USER`                   | `50`                   | Most active waitlists per account                                       |
+| `WORKER_ENABLED`, `WORKER_POLL_INTERVAL_MS`      | `true`, `5000`         | Background worker in the API process, and the pause between ticks       |
+| `WORKER_BATCH_SIZE`, `WORKER_LEASE_SECONDS`      | `20`, `120`            | Work per step per tick; when a claimed email is taken back              |
+| `WORKER_STOP_TIMEOUT_MS`                         | `5000`                 | Longest wait for the worker on shutdown (≤ 9000)                        |
+| `EMAIL_PROVIDER`                                 | `log`                  | `log` (sends nothing) or `resend`; production requires `resend`         |
+| `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`           | — (required by Resend) | Resend API key; sender on a domain verified in Resend                   |
+| `EMAIL_FROM_NAME`, `EMAIL_REPLY_TO`              | `Event Tickets`, none  | Sender name; optional reply-to address                                  |
+| `EMAIL_SEND_TIMEOUT_MS`, `RESEND_MAX_PER_SECOND` | `10000`, `2`           | Longest wait for Resend; sends per second                               |
+| `NOTIFICATION_MAX_ATTEMPTS`                      | `5`                    | Attempts per email (≤ 20)                                               |
+| `NOTIFICATION_RETRY_BASE_SECONDS` / `_MAX_`      | `60`, `3600`           | Retry backoff: base × 2^(n−1), capped, ± 20 % jitter                    |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`    | — (seed script only)   | The administrator created by `npm run seed:admin`                       |
 
 Frontend: `API_PROXY_TARGET` (dev/preview proxy target) and `VITE_CURRENCY` (default `INR`) in
@@ -256,11 +280,16 @@ header (the value of the `tb_csrf` cookie).
 | POST   | `/api/events/:id/book`      | customer | Book: `{ "tickets": n }`                                                                             |
 | GET    | `/api/bookings/me`          | session  | The caller's bookings, newest first                                                                  |
 | POST   | `/api/bookings/:id/cancel`  | owner    | Cancel before the event starts                                                                       |
+| POST   | `/api/events/:id/waitlist`  | session  | Join a sold-out event's waitlist (customers and admins; holds no ticket)                             |
+| GET    | `/api/waitlist/me`          | session  | The caller's waitlist entries, newest first, with place in line                                      |
+| DELETE | `/api/waitlist/:id`         | owner    | Leave a waitlist                                                                                     |
 | GET    | `/api/health`               | public   | Database connectivity check                                                                          |
 
 Error codes include `VALIDATION_ERROR` (400, with field details), `UNAUTHENTICATED` (401),
 `CSRF_REJECTED`/`FORBIDDEN`/`NOT_BOOKING_OWNER` (403), `EVENT_NOT_FOUND` (404),
-`INSUFFICIENT_SEATS`/`EVENT_STARTED`/`BOOKING_ALREADY_CANCELLED`/`VENUE_UNAVAILABLE` (409), `RATE_LIMITED` (429) and
+`INSUFFICIENT_SEATS`/`EVENT_STARTED`/`BOOKING_ALREADY_CANCELLED`/`VENUE_UNAVAILABLE` (409), the
+waitlist's `SEATS_AVAILABLE`/`ALREADY_ON_WAITLIST`/`WAITLIST_LIMIT_EXCEEDED`/`WAITLIST_ENTRY_NOT_ACTIVE`
+(409), `NOT_WAITLIST_OWNER` (403) and `WAITLIST_ENTRY_NOT_FOUND` (404), `RATE_LIMITED` (429) and
 `SERVICE_UNAVAILABLE` (503). Full contracts, shapes, check order and every error code:
 [`docs/api-design.md`](docs/api-design.md); authentication flow and curl examples:
 [`docs/authentication.md`](docs/authentication.md).
@@ -310,7 +339,9 @@ The project has not been deployed. A production setup would be:
 
 1. `cd backend && npm ci && npm run build && npm run db:migrate:deploy && npm run seed:admin:prod`,
    then `NODE_ENV=production npm start` with real secrets, `COOKIE_SECURE=true` and `APP_ORIGIN` set
-   to the public https origin.
+   to the public https origin. Production refuses to start without `EMAIL_PROVIDER=resend`,
+   `RESEND_API_KEY` and an `EMAIL_FROM_ADDRESS` on a domain verified in Resend. The waitlist worker
+   runs inside the API process (several instances may run it side by side).
 2. `cd frontend && npm ci && npm run build`, and serve `frontend/dist` from the **same origin** as the
    API: a reverse proxy (e.g. nginx) serves the static files and forwards `/api` to the API process.
    Set `TRUST_PROXY` to that proxy (for example `1` or its address).
@@ -356,6 +387,10 @@ Accepted limitations (documented in the issue tracker, `docs/engineering-context
   A shared store (e.g. Redis) would be needed for a multi-instance deployment.
 - **No pagination** on list and search (AMB-20).
 - **Single currency** per deployment (`VITE_CURRENCY`); prices are stored without a currency code.
+- **Waitlist emails** go to the registration address, which is not verified (ISS-19); a waitlist
+  drains one customer per window, so a long queue moves slowly (ISS-20); sent and failed outbox rows
+  are kept, with no clean-up job yet (ISS-21); the worker shares the API's connection pool (ISS-22).
+  With `EMAIL_PROVIDER=log` an email is recorded as sent although nothing left the machine.
 - **Venues cannot be managed in the UI yet:** there is no endpoint to rename or deactivate a venue
   (`is_active` exists in the database). Duplicate detection ignores case and spacing only, not
   spelling variants.
@@ -396,7 +431,8 @@ terminal on my machine. No other AI tool contributed to the code or documents.
 
 **How I worked with it.** I split the work into nine phases and wrote an instruction prompt for each
 (`prompts/phase-prompts/`: requirements, architecture, foundation, authentication, events, booking,
-frontend, hardening, submission) plus standing rules in `CLAUDE.md` (strict TDD, security rules, no
+frontend, hardening, submission), then V2 phases (Phase 10: a design-only architecture review with
+my corrections; Phase 11: the waitlist with email delivery) plus standing rules in `CLAUDE.md` (strict TDD, security rules, no
 fabricated results, honest commit history). For each phase Claude Code read the documents and code,
 proposed the design or wrote tests and code, ran the checks, and reported. I reviewed every phase
 report and approved it before the next phase started.
