@@ -76,6 +76,8 @@ describe('joining in parallel (EC-WL-05)', () => {
   });
 });
 
+// Measured (2026-12-13, 60 rounds): the join won every time, so the SEATS_AVAILABLE branch is
+// forced deterministically in waitlist-lock-order.test.ts.
 describe('a join racing a cancellation (EC-WL-06)', () => {
   it('either the join is refused (seats on sale) or the joiner is not missed', async () => {
     const worker = createTestWorker(prisma, { clock });
@@ -175,6 +177,8 @@ describe('workers racing each other and the API', () => {
   });
 });
 
+// Measured (2026-12-13, 40 rounds): the worker expired the entry first every time; the
+// booking-first ordering is forced in waitlist-lock-order.test.ts.
 describe('booking racing expiry (EC-WL-21)', () => {
   it('both succeed; the entry ends booked or expired, never both, and the queue moves once', async () => {
     // Sold out while they join (joining needs a sold-out event), then 2 seat(s) come back.
