@@ -282,8 +282,8 @@ describe('parseEnv', () => {
       'WORKER_POLL_INTERVAL_MS',
     ],
     [
-      'WORKER_STOP_TIMEOUT_MS does not fit in the 10 s shutdown grace',
-      { ...validEnv, WORKER_STOP_TIMEOUT_MS: '10000' },
+      'WORKER_STOP_TIMEOUT_MS leaves under 1 s of the 10 s shutdown grace for HTTP',
+      { ...validEnv, WORKER_STOP_TIMEOUT_MS: '8001' },
       'WORKER_STOP_TIMEOUT_MS',
     ],
     [
