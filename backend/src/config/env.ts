@@ -102,6 +102,14 @@ const envSchema = z
     WAITLIST_NOTIFICATION_MINUTES: z.coerce.number().int().min(1).max(1440).default(30),
     // Background worker (ADR-023): most events or emails one step handles per tick.
     WORKER_BATCH_SIZE: z.coerce.number().int().min(1).max(1000).default(20),
+    // The worker runs inside the API process (ADR-023); off for a process that must not run it.
+    WORKER_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
+    WORKER_POLL_INTERVAL_MS: milliseconds(5_000),
+    // Must end inside server.ts's 10 s shutdown grace.
+    WORKER_STOP_TIMEOUT_MS: z.coerce.number().int().min(100).max(9_000).default(5_000),
     // A claimed notification is taken back after this long (a sender that crashed mid-send).
     WORKER_LEASE_SECONDS: z.coerce.number().int().min(10).max(3600).default(120),
     // Outbox delivery (ADR-023).

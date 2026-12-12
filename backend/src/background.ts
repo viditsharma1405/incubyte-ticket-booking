@@ -1,5 +1,12 @@
 import type { Env } from './config/env.js';
-import { createDelivery, createOutbox, type EmailSender } from './modules/notifications/index.js';
+import { Resend } from 'resend';
+import {
+  createDelivery,
+  createLogSender,
+  createOutbox,
+  createResendSender,
+  type EmailSender,
+} from './modules/notifications/index.js';
 import { createTicketsAvailablePreparer, createWaitlistQueue } from './modules/waitlist/index.js';
 import { createWorker, type Worker } from './modules/worker/index.js';
 import type { Clock } from './shared/clock/clock.js';
@@ -57,6 +64,8 @@ export function createBackgroundWorker({
   return createWorker({
     clock,
     logger,
+    pollIntervalMs: config.WORKER_POLL_INTERVAL_MS,
+    stopTimeoutMs: config.WORKER_STOP_TIMEOUT_MS,
     steps: [
       { name: 'waitlist: expire windows', run: (now) => queue.expireWindows(now) },
       { name: 'waitlist: close removed or started events', run: (now) => queue.closeInactive(now) },
@@ -64,5 +73,20 @@ export function createBackgroundWorker({
       // Last, so an email queued by this tick goes out in the same tick.
       { name: 'notifications: deliver', run: (now) => delivery.deliverDue(now) },
     ],
+  });
+}
+
+/** The configured email provider (ADR-023). The API key is read here and passed nowhere else. */
+export function createEmailSender(config: Env, logger: Logger): EmailSender {
+  if (config.EMAIL_PROVIDER === 'log') return createLogSender(logger);
+  // parseEnv guarantees both are set when the provider is resend.
+  const apiKey = config.RESEND_API_KEY ?? '';
+  const fromAddress = config.EMAIL_FROM_ADDRESS ?? '';
+  return createResendSender({
+    emails: new Resend(apiKey).emails,
+    fromAddress,
+    fromName: config.EMAIL_FROM_NAME,
+    replyTo: config.EMAIL_REPLY_TO,
+    timeoutMs: config.EMAIL_SEND_TIMEOUT_MS,
   });
 }
