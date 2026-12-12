@@ -46,15 +46,19 @@ flowchart LR
 
 ## 2. Backend modules
 
-| Module        | Responsibility                                                                                                                                               | Owns (data)                                             | Depends on |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | ---------- |
-| **auth**      | Register, login, logout, current user; password hashing; JWT issue/verify; session and CSRF cookies; `authenticate`, `requireCsrf`, `requireRole` middleware | — (uses users)                                          | users      |
-| **users**     | User persistence and lookup; admin seed script                                                                                                               | `users` table                                           | —          |
-| **events**    | Create, update, soft-delete, list upcoming, search                                                                                                           | `events` table, except `seats_available` after creation | —          |
-| **inventory** | Every change to `seats_available` (decrement on booking, increment on cancellation, add seats), event row locks, seat limits                                 | `events.seats_available`                                | —          |
-| **venues**    | Venue list and occupancy for the admin form; resolves an event's venue (existing or new) inside the event's transaction; India calendar date                 | `venues` table                                          |
-| **bookings**  | Book, my bookings, cancel; price snapshot; ownership; booking row locks                                                                                      | `bookings` table                                        | inventory  |
-| **shared**    | Config, Prisma client, transaction runner, clock, errors, HTTP helpers, money helpers                                                                        | —                                                       | —          |
+| Module            | Responsibility                                                                                                                                               | Owns (data)                                             | Depends on               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | ------------------------ |
+| **auth**          | Register, login, logout, current user; password hashing; JWT issue/verify; session and CSRF cookies; `authenticate`, `requireCsrf`, `requireRole` middleware | — (uses users)                                          | users                    |
+| **users**         | User persistence and lookup; admin seed script                                                                                                               | `users` table                                           | —                        |
+| **events**        | Create, update, soft-delete, list upcoming, search                                                                                                           | `events` table, except `seats_available` after creation | —                        |
+| **inventory**     | Every change to `seats_available` (decrement on booking, increment on cancellation, add seats), event row locks, seat limits                                 | `events.seats_available`                                | —                        |
+| **venues**        | Venue list and occupancy for the admin form; resolves an event's venue (existing or new) inside the event's transaction; India calendar date                 | `venues` table                                          |
+| **bookings**      | Book, my bookings, cancel; price snapshot; ownership; booking row locks                                                                                      | `bookings` table                                        | inventory                |
+| **live**          | Live seat counts over SSE (ADR-022)                                                                                                                          | —                                                       | auth                     |
+| **waitlist**      | Join, leave, list; wake-ups; `processEvent` (expire, close, notify the next customer) (ADR-024)                                                              | `waitlist_entries`, `waitlist_wakeups`                  | inventory, notifications |
+| **notifications** | Outbox `enqueue`, claiming, delivery, retries, `EmailSender` port (Resend and log adapters), templates (ADR-023)                                             | `notification_outbox`, `notification_attempts`          | —                        |
+| **worker**        | Tick loop: expiry, closing, wake-ups, delivery; start/stop (ADR-023)                                                                                         | —                                                       | waitlist, notifications  |
+| **shared**        | Config, Prisma client, transaction runner, clock, errors, HTTP helpers, money helpers                                                                        | —                                                       | —                        |
 
 ### Boundary rules
 
@@ -159,6 +163,10 @@ flowchart TB
 | 14  | `POST /api/auth/logout`          | auth      | Supporting, required by cookie sessions (ADR-007) |
 | 15  | `GET /api/events/:id`            | events    | Supporting (Phase 7), details page                |
 | 16  | `GET /api/venues`                | venues    | Enhancement (ADR-019), admin venue picker         |
+| 17  | `GET /api/live/seats`            | live      | Enhancement (ADR-022)                             |
+| 18  | `POST /api/events/:id/waitlist`  | waitlist  | V2 Phase 11 (ADR-024)                             |
+| 19  | `GET /api/waitlist/me`           | waitlist  | V2 Phase 11 (ADR-024)                             |
+| 20  | `DELETE /api/waitlist/:id`       | waitlist  | V2 Phase 11 (ADR-024)                             |
 
 **The assessment specifies 11 endpoints (1–11).** `GET /api/health` is an optional 12th. Endpoints 13–14 exist only because the token is now an HttpOnly cookie: JavaScript can neither read it to learn who is logged in nor delete it to log out. `/api/events/search` is registered before `/api/events/:id` (EC-SRC-12).
 
@@ -370,3 +378,24 @@ The limit is on the event's **total capacity** (available + confirmed), so cance
 | NFR-05…12         | §6, §7, `database-design.md`                                  |
 | NFR-13            | §2                                                            |
 | PRC-*             | `engineering-context.md`, Phase 9                             |
+
+## 10. Waitlist and notifications (V2 Phase 11; ADR-023, ADR-024)
+
+**Dependency direction.** `bookings` and `inventory` each own a small hooks interface (`BookingHooks`, `InventoryHooks`) called inside their existing transaction; `app.ts` plugs in the waitlist implementation. `waitlist → inventory` (to lock the event row) and `waitlist → notifications` (to enqueue); `worker → waitlist, notifications`. `notifications` imports no domain module: the waitlist supplies the function that re-checks and gathers an availability email's data before sending. No cycles.
+
+**Lock order** (unchanged and extended): event row → booking row → waitlist entry → inserts into `waitlist_wakeups` / `notification_outbox`.
+
+| Operation                | Transaction (one, READ COMMITTED)                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Book (users only)        | V1 steps → `afterBooked`: lock the user's active entry for the event, mark it `booked`; if it was `notified`, insert a wake-up (`notified_user_booked`) |
+| Cancel                   | V1 steps → `afterCancelled`: insert a wake-up (`seats_released`)                                                                                        |
+| Add seats (admin)        | V1 steps → `afterSeatsAdded`: insert a wake-up (`seats_added`)                                                                                          |
+| Join                     | lock event → checks → insert `waiting` (unique index decides duplicates)                                                                                |
+| Leave                    | read entry's event → lock event → lock entry → owner/active checks → `left`; if it was `notified`, insert a wake-up (`notified_user_left`)              |
+| Worker: wake-up          | `SELECT … FROM events FOR UPDATE SKIP LOCKED` → `DELETE FROM waitlist_wakeups … RETURNING` → `processEvent`                                             |
+| Worker: expiry / closing | lock event `SKIP LOCKED` → `processEvent`                                                                                                               |
+| Worker: delivery         | claim rows (`FOR UPDATE SKIP LOCKED`, lease) → re-check and send **outside** any transaction → record the attempt and result in one transaction         |
+
+`processEvent(tx, lockedEvent, now)` is the only code that notifies: (1) removed or started → close active entries, stop; (2) expire an ended window; (3) a window is open → stop; (4) no seats → stop; (5) pick the earliest `waiting` entry whose owner has the role `user`; (6) mark it `notified` with a window of `least(now + 30 min, starts_at)`; (7) enqueue the availability email. It never changes `seats_available`.
+
+**Worker lifecycle.** `server.ts` starts the worker in the `listen` callback when `WORKER_ENABLED` is true, and stops it first on shutdown (`WORKER_STOP_TIMEOUT_MS` < the 10 s grace period). Ticks are chained with `setTimeout` and guarded by a running flag; each step is bounded and catches its own errors. Several instances are safe (SKIP LOCKED, leases, conditional updates). Email goes through Resend (`EMAIL_PROVIDER=resend`) or is only logged (`log`, the default for development and tests).

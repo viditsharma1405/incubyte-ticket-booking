@@ -99,6 +99,14 @@ Table-driven:
 - Largest price × largest ticket count stores without numeric overflow (`numeric(16,2)`).
 - Direct inserts violating each CHECK (tickets 0 or > 1 000 000, seats < 0 or > 1 000 000 000, wrong total, cancelled without `cancelled_at`, lowercase code/email) are rejected by PostgreSQL.
 
+### 3.8 Waitlist, outbox and worker (V2 Phase 11)
+
+- **Driven directly.** Integration tests call `worker.tick()` with a settable clock and a fake `EmailSender` (records calls; can fail with a chosen status or error). No timers, no real provider: the Resend adapter is unit-tested against a stubbed SDK client.
+- **Admins.** Admins ahead of customers are skipped; only customers are notified; no admin entry ever gets an outbox row (checked over the whole table); admins still get 403 on booking.
+- **Concurrency on real PostgreSQL.** Parallel joins; cancellations, add-seats and worker ticks in parallel (never two `notified` per event); join during cancellation; two workers on one wake-up; booking racing expiry.
+- **Inventory untouched.** Every notify/expire/close test asserts `seats_available` before and after.
+- **Delivery.** Success, retryable, permanent, attempt limit, lease recovery, `skipped` reasons, and a failing sender during booking, cancellation and add-seats.
+
 ## 4. Frontend test architecture
 
 - Vitest + jsdom + React Testing Library + `@testing-library/user-event`.

@@ -85,6 +85,12 @@ Naming: snake_case in SQL, camelCase in Prisma/TypeScript (`@map` / `@@map`). En
 CREATE TYPE user_role       AS ENUM ('user', 'admin');
 CREATE TYPE event_category  AS ENUM ('concert', 'conference', 'sports', 'theatre');
 CREATE TYPE booking_status  AS ENUM ('confirmed', 'cancelled');
+-- V2 Phase 11 (ADR-023, ADR-024)
+CREATE TYPE waitlist_status        AS ENUM ('waiting', 'notified', 'booked', 'expired', 'left', 'closed');
+CREATE TYPE waitlist_wakeup_reason AS ENUM ('seats_released', 'seats_added', 'notified_user_booked', 'notified_user_left');
+CREATE TYPE notification_kind      AS ENUM ('waitlist_tickets_available');  -- Phase 12 adds five kinds
+CREATE TYPE notification_status    AS ENUM ('pending', 'sending', 'sent', 'failed', 'skipped');
+CREATE TYPE notification_outcome   AS ENUM ('sent', 'retryable_error', 'permanent_error', 'skipped');
 ```
 
 ### 3.2 `users`
@@ -192,13 +198,79 @@ Migration `20261211071133_venues`: creates the table, loads the curated list (st
 
 A bigint sequence; the create transaction calls `nextval()` when no code is given and stores `EVT-` + the number padded to at least six digits. `nextval()` is never rolled back, so concurrent creates get distinct numbers and failed creates leave gaps. Migration `20261211075149_event_code_sequence` starts the sequence after the highest existing `EVT-<digits>` code. Prisma does not model standalone sequences; `prisma migrate diff` reports no drift.
 
+### 3.4c `waitlist_entries` (V2 Phase 11, ADR-024)
+
+| Column                  | Type            | Null | Default             | Notes                                                          |
+| ----------------------- | --------------- | ---- | ------------------- | -------------------------------------------------------------- |
+| id                      | uuid            | no   | `gen_random_uuid()` | PK                                                             |
+| seq                     | bigint          | no   | identity            | `GENERATED ALWAYS AS IDENTITY`, UNIQUE: the durable FIFO order |
+| event_id                | uuid            | no   |                     | FK → events RESTRICT                                           |
+| user_id                 | uuid            | no   |                     | FK → users RESTRICT (user or admin)                            |
+| status                  | waitlist_status | no   | `waiting`           |                                                                |
+| joined_at               | timestamptz(3)  | no   |                     | app clock                                                      |
+| notified_at             | timestamptz(3)  | yes  |                     |                                                                |
+| notification_expires_at | timestamptz(3)  | yes  |                     | `least(notified_at + window, starts_at)`                       |
+| resolved_at             | timestamptz(3)  | yes  |                     | when the entry reached a final state                           |
+
+Constraints and indexes:
+
+- `waitlist_entries_waiting_chk`: `waiting` ⇒ `notified_at`, `notification_expires_at`, `resolved_at` are null.
+- `waitlist_entries_notified_chk`: `notified` ⇒ `notified_at` and `notification_expires_at` set, `notification_expires_at > notified_at`, `resolved_at` null.
+- `waitlist_entries_resolved_chk`: `status IN (booked, expired, left, closed)` exactly when `resolved_at` is set.
+- `waitlist_entries_expired_chk`: `expired` ⇒ `notified_at` set.
+- `waitlist_entries_active_key` UNIQUE (event_id, user_id) WHERE status IN ('waiting','notified') — one active entry per account per event.
+- `waitlist_entries_window_key` UNIQUE (event_id) WHERE status = 'notified' — **at most one active notification window per event**.
+- `waitlist_entries_fifo_idx` (event_id, seq) WHERE status = 'waiting'; `waitlist_entries_expiry_idx` (notification_expires_at) WHERE status = 'notified'; `waitlist_entries_user_idx` (user_id, joined_at DESC).
+
+A CHECK cannot read `users.role`, so "admins are never notified" is enforced by the single statement that notifies (it selects only `role = 'user'` owners) and by integration tests.
+
+### 3.4d `waitlist_wakeups` (V2 Phase 11, ADR-024)
+
+| Column       | Type                   | Null | Notes                                                  |
+| ------------ | ---------------------- | ---- | ------------------------------------------------------ |
+| event_id     | uuid                   | no   | PK, FK → events RESTRICT: one pending signal per event |
+| requested_at | timestamptz(3)         | no   | the earliest request                                   |
+| reason       | waitlist_wakeup_reason | no   | for logs only                                          |
+
+Written with `INSERT … ON CONFLICT (event_id) DO NOTHING` inside the booking, cancellation, add-seats or leave transaction; deleted by the worker in the transaction that processes the event.
+
+### 3.4e `notification_outbox` and `notification_attempts` (V2 Phase 11, ADR-023)
+
+`notification_outbox`:
+
+| Column              | Type                | Null | Notes                                                               |
+| ------------------- | ------------------- | ---- | ------------------------------------------------------------------- |
+| id                  | uuid                | no   | PK; also the provider idempotency key                               |
+| kind                | notification_kind   | no   |                                                                     |
+| user_id             | uuid                | no   | FK → users RESTRICT; the address is read when sending, never copied |
+| event_id            | uuid                | no   | FK → events RESTRICT                                                |
+| waitlist_entry_id   | uuid                | yes  | FK → waitlist_entries RESTRICT                                      |
+| dedupe_key          | varchar(200)        | no   | UNIQUE, not blank: one row per logical notification                 |
+| payload             | jsonb               | no   | snapshots only, never secrets or addresses                          |
+| status              | notification_status | no   | default `pending`                                                   |
+| attempts            | integer             | no   | default 0, CHECK 0…20                                               |
+| next_attempt_at     | timestamptz(3)      | no   |                                                                     |
+| locked_until        | timestamptz(3)      | yes  | worker lease                                                        |
+| skip_reason         | varchar(50)         | yes  |                                                                     |
+| last_error_code     | varchar(100)        | yes  | code only, never a provider message                                 |
+| provider_message_id | varchar(100)        | yes  |                                                                     |
+| created_at, sent_at | timestamptz(3)      |      | `sent_at` null until sent                                           |
+
+CHECKs: `sent` exactly when `sent_at` is set; `sending` ⇒ `locked_until` set; `skipped` ⇒ `skip_reason` set; `waitlist_tickets_available` ⇒ `waitlist_entry_id` set. Indexes: (next_attempt_at) WHERE pending; (locked_until) WHERE sending; (user_id, created_at DESC).
+
+`notification_attempts`: `id` uuid PK; `outbox_id` FK → notification_outbox **ON DELETE CASCADE** (an attempt belongs to its row); `attempt_no` int ≥ 1; `started_at`, `finished_at`; `outcome` notification_outcome; `error_code` varchar(100); `http_status` int; `provider_message_id`; UNIQUE (outbox_id, attempt_no).
+
+Phase 12 adds the other notification kinds, `booking_id` and `event_change_id` columns, `event_changes` and `notification_settings`; Phase 13 adds `bookings_booked_at_idx`. All V2 migrations only add objects: existing tables keep their columns and constraints.
+
 ### 3.5 Referential deletion behaviour
 
-| Relationship      | ON DELETE | Reason                                                                                                          |
-| ----------------- | --------- | --------------------------------------------------------------------------------------------------------------- |
-| bookings → users  | RESTRICT  | Booking history must never disappear. There is no user deletion feature.                                        |
-| events → venues   | RESTRICT  | A venue with events cannot be deleted; retire it with `is_active = false` instead.                              |
-| bookings → events | RESTRICT  | Events are only soft-deleted; RESTRICT makes an accidental hard delete fail instead of silently losing history. |
+| Relationship                                                             | ON DELETE | Reason                                                                                                          |
+| ------------------------------------------------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------- |
+| bookings → users                                                         | RESTRICT  | Booking history must never disappear. There is no user deletion feature.                                        |
+| events → venues                                                          | RESTRICT  | A venue with events cannot be deleted; retire it with `is_active = false` instead.                              |
+| bookings → events                                                        | RESTRICT  | Events are only soft-deleted; RESTRICT makes an accidental hard delete fail instead of silently losing history. |
+| waitlist_entries, waitlist_wakeups, notification_outbox → events / users | RESTRICT  | Waitlist and notification history is kept; nothing is hard-deleted.                                             |
+| notification_attempts → notification_outbox                              | CASCADE   | Attempts are part of their outbox row's history (a future retention purge, ISS-21, removes both).               |
 
 ## 4. Constraints Prisma can't express
 

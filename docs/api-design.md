@@ -25,6 +25,10 @@ Base path `/api`. JSON only. Timestamps in responses are ISO 8601 UTC (`2027-03-
 | 14  | POST   | /api/auth/logout          | —       | —                | Supporting: only the server can clear an HttpOnly cookie                                      |
 | 15  | GET    | /api/events/:id           | session | any              | Supporting (Phase 7): the event details page must load one event for direct links and reloads |
 | 16  | GET    | /api/venues               | session | admin            | Enhancement (ADR-019): the admin form's venue picker, with booked dates                       |
+| 17  | GET    | /api/live/seats           | session | any              | Enhancement (ADR-022): live seat counts                                                       |
+| 18  | POST   | /api/events/:id/waitlist  | session | user or admin    | V2 Phase 11 (ADR-024): join a sold-out event's waitlist                                       |
+| 19  | GET    | /api/waitlist/me          | session | any              | V2 Phase 11 (ADR-024): own waitlist entries                                                   |
+| 20  | DELETE | /api/waitlist/:id         | session | owner            | V2 Phase 11 (ADR-024): leave the waitlist                                                     |
 
 ---
 
@@ -362,6 +366,47 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 - The stream ends after `LIVE_STREAM_MAX_SECONDS`; EventSource reconnects and the session is checked again.
 - Errors (JSON envelope, before the stream starts): 401 `UNAUTHENTICATED`; 429 `TOO_MANY_STREAMS` (per user); 503 `LIVE_UNAVAILABLE` (server total).
 
+## 7c. Waitlist (V2 Phase 11, ADR-023, ADR-024)
+
+A waitlist notification tells the earliest waiting customer that seats are available. **It is not a reservation**: nothing is held, anyone may book meanwhile, and the customer books with endpoint 8 as usual. Admins may join, view and leave, but cannot book (AMB-18), so they are never notified (AMB-36). There is **no endpoint that sends email**.
+
+**WaitlistEntry**
+
+```json
+{
+  "id": "uuid",
+  "status": "waiting | notified | booked | expired | left | closed",
+  "position": 2,
+  "notificationEligible": true,
+  "joinedAt": "2027-03-01T10:00:00.000Z",
+  "notifiedAt": null,
+  "notificationExpiresAt": null,
+  "event": { "id", "code", "name", "venue", "city", "category", "startsAt", "removed" }
+}
+```
+
+- `position` — only for a customer's `waiting` entry: 1 + waiting entries of customer accounts for the same event that joined earlier (admin entries are not counted). `null` otherwise, and always `null` for admins.
+- `notificationEligible` — `true` for customer accounts, `false` for admins (the account's current role).
+- `notificationExpiresAt` — when the current window ends (`notified` entries; kept on `booked`/`expired` entries that were notified).
+- `event` — the same summary as in Booking responses.
+
+### 18. `POST /api/events/:id/waitlist` — FR-WL-01
+
+- Session + CSRF token; role user **or** admin. Body ignored.
+- 201 `{ "data": WaitlistEntry }` with `status: "waiting"`.
+- Checks under the event row lock, in order: 404 `EVENT_NOT_FOUND` (unknown, removed or non-UUID) → 409 `EVENT_STARTED` → 409 `SEATS_AVAILABLE` ("This event isn't sold out, so there's no waitlist right now.") → 409 `ALREADY_ON_WAITLIST` → 409 `WAITLIST_LIMIT_EXCEEDED` (more than `WAITLIST_MAX_ACTIVE_PER_USER` active entries).
+
+### 19. `GET /api/waitlist/me` — FR-WL-02
+
+- Session; any role. 200 `{ "data": WaitlistEntry[] }`, own entries only, newest first, all statuses.
+
+### 20. `DELETE /api/waitlist/:id` — FR-WL-02
+
+- Session + CSRF token; any role; owner only. 204 No Content.
+- 404 `WAITLIST_ENTRY_NOT_FOUND` (unknown or non-UUID) → 403 `NOT_WAITLIST_OWNER` → 409 `WAITLIST_ENTRY_NOT_ACTIVE` (already booked, expired, left or closed). Leaving a `notified` entry lets the next customer be notified.
+
+New error codes: `SEATS_AVAILABLE`, `ALREADY_ON_WAITLIST`, `WAITLIST_LIMIT_EXCEEDED`, `WAITLIST_ENTRY_NOT_ACTIVE` (409), `NOT_WAITLIST_OWNER` (403), `WAITLIST_ENTRY_NOT_FOUND` (404). Existing endpoints keep their contracts; booking (8), cancellation (11) and add-seats (9) additionally record a wake-up for the waitlist inside their transaction, invisible to clients.
+
 ## 8. Endpoint ↔ requirement map
 
 | Endpoint                                | Requirements              | Key edge cases                                          |
@@ -380,5 +425,8 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 | POST/PUT /api/events (venue rules)      | FR-VEN-02, 03, 05         | EC-VEN-01…14                                            |
 | GET /api/venues                         | FR-VEN-01, 04             | EC-VEN-15…17                                            |
 | GET /api/live/seats                     | FR-LIVE-01                | live-seats and live-feed-resilience tests               |
+| POST /api/events/:id/waitlist           | FR-WL-01                  | EC-WL-01…08                                             |
+| GET /api/waitlist/me                    | FR-WL-02                  | EC-WL-09…10                                             |
+| DELETE /api/waitlist/:id                | FR-WL-02, 04              | EC-WL-11…14                                             |
 | GET /api/auth/me, POST /api/auth/logout | FR-AUTH-03 (supporting)   | session/CSRF tests                                      |
 | all protected                           | FR-AUTH-03, 04, NFR-05…09 | EC-MW-01…10 (cookie-based session and CSRF), EC-X-01…06 |

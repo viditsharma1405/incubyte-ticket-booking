@@ -158,6 +158,34 @@ Emails are unique, case-insensitive; stored lowercased.
 
 ---
 
+## Waitlist (V2 Phase 11, approved 2026-12-13; ADR-024)
+
+### BR-21 Joining (E)
+
+- Any signed-in account (user or admin) may join the waitlist of an event that exists, is not removed, has not started and is sold out (`seats_available = 0`). One active entry per account per event (DB). Rejoining after an entry ended creates a new entry at the back.
+
+### BR-22 Who is notified (E)
+
+- When seats are available, the earliest `waiting` entry (by `seq`) whose owner **currently has the role `user`** is notified. Admin entries are skipped and never notified, because admins cannot book (AMB-18); they never delay a customer.
+- One customer per event at a time (DB: at most one `notified` entry per event). The window lasts 30 minutes or until the event starts, whichever is first.
+- Nobody is notified when no seats are available, or when the event is removed or has started (its active entries are closed).
+
+### BR-23 A notification is not a reservation (E)
+
+- Notifying, expiring and closing never change `seats_available`. Anyone may book the seats meanwhile; the notified customer books through the normal booking API and may get `409 INSUFFICIENT_SEATS`.
+
+### BR-24 How a window ends (E)
+
+- The customer books (any confirmed booking for the event): entry `booked`. They leave: `left`. The window ends: `expired`. The event is removed or starts: `closed`. All four are final. After `booked`, `left` or `expired`, the next customer is notified if seats are available.
+
+### BR-25 What triggers processing (E)
+
+- A cancellation, admin add-seats, a notified customer's booking and a notified customer leaving each record a wake-up in the same transaction as their change; the end of a window is found by the worker. Processing happens in the background, never inside the request.
+
+### BR-26 Email never decides an outcome (E)
+
+- The availability email is sent by the worker after commit. Its failure never affects bookings, cancellations or add-seats, never extends a window and never changes the waitlist. An email that no longer applies when it is due is skipped, not sent.
+
 ## Invariants summary (must always be true in the database)
 
 1. `events.code` is unique.
@@ -169,3 +197,5 @@ Emails are unique, case-insensitive; stored lowercased.
 7. `users.email` is unique.
 8. At most one active event per venue per calendar date in India (BR-19).
 9. Venues are unique by (lower(name), lower(city)); every event references an existing venue (BR-20).
+10. At most one active waitlist entry per account per event, and at most one `notified` entry per event (BR-21, BR-22).
+11. Each logical notification has one outbox row (unique `dedupe_key`); a `sent` row has `sent_at` (ADR-023).

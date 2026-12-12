@@ -211,6 +211,50 @@ Every row is a candidate test. Rows marked ★ are mandatory tests because they 
 | EC-VEN-16 | UI: date changed after choosing a venue that is booked on the new date   | Message at the venue; saving blocked                                   |
 | EC-VEN-17 | UI: another admin took the venue meanwhile                               | Server 409 shown at the venue; the list is refreshed                   |
 
+## 12. Waitlist (V2 Phase 11, ADR-024)
+
+| ID       | Scenario                                                        | Expected                                                                |
+| -------- | --------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| EC-WL-01 | Join a sold-out upcoming event (user or admin)                  | 201, `waiting`                                                          |
+| EC-WL-02 | Join while seats are available                                  | 409 `SEATS_AVAILABLE`, nothing stored                                   |
+| EC-WL-03 | Join a started event                                            | 409 `EVENT_STARTED`                                                     |
+| EC-WL-04 | Join a removed, unknown or non-UUID event                       | 404 `EVENT_NOT_FOUND`                                                   |
+| EC-WL-05 | Join twice; 10 parallel joins by one account                    | 409 `ALREADY_ON_WAITLIST`; exactly one entry                            |
+| EC-WL-06 | More than `WAITLIST_MAX_ACTIVE_PER_USER` active entries         | 409 `WAITLIST_LIMIT_EXCEEDED`                                           |
+| EC-WL-07 | Join without CSRF token / from another origin / without session | 403 `CSRF_REJECTED` / 403 / 401                                         |
+| EC-WL-08 | Rejoin after leaving or expiry                                  | 201, new entry at the back                                              |
+| EC-WL-09 | List own entries                                                | Only own, newest first; customer position counts waiting customers only |
+| EC-WL-10 | Admin lists entries                                             | `position: null`, `notificationEligible: false`                         |
+| EC-WL-11 | Leave own active entry                                          | 204                                                                     |
+| EC-WL-12 | Leave again / leave a final entry                               | 409 `WAITLIST_ENTRY_NOT_ACTIVE`                                         |
+| EC-WL-13 | Leave someone else's entry                                      | 403 `NOT_WAITLIST_OWNER`                                                |
+| EC-WL-14 | Leave during an active window                                   | 204; next customer notified if seats remain                             |
+| EC-WL-15 | 3 tickets released                                              | One customer notified                                                   |
+| EC-WL-16 | Admins at the front of the queue                                | Skipped; first customer notified; admins stay `waiting`                 |
+| EC-WL-17 | Only admins waiting                                             | Nobody notified; seats stay on sale                                     |
+| EC-WL-18 | Window ends (exactly 30:00)                                     | `expired`; next customer notified if seats remain; seats unchanged      |
+| EC-WL-19 | Window would pass the start time                                | Window ends at the start                                                |
+| EC-WL-20 | Notified customer loses the seats to another buyer              | 409 `INSUFFICIENT_SEATS`; entry stays `notified` until the window ends  |
+| EC-WL-21 | Event removed or started with active entries                    | Entries `closed`; nobody notified; queued email skipped                 |
+| EC-WL-22 | Parallel cancellations / add-seats / worker ticks               | At most one `notified` entry per event                                  |
+| EC-WL-23 | Booking and expiry race for the same entry                      | Exactly one of `booked` / `expired`                                     |
+| EC-WL-24 | Admin on a waitlist tries to book                               | 403 `FORBIDDEN` (unchanged), seats unchanged                            |
+
+## 13. Notification delivery (V2 Phase 11, ADR-023)
+
+| ID        | Scenario                                                                                          | Expected                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| EC-NTF-01 | Notifying transaction rolls back                                                                  | No outbox row                                                            |
+| EC-NTF-02 | Provider accepts                                                                                  | `sent`, `sent_at`, provider id, one attempt row                          |
+| EC-NTF-03 | Network error, timeout, 408, 429, 5xx                                                             | Back to `pending` with backoff; attempt recorded                         |
+| EC-NTF-04 | 400/401/403/404/422                                                                               | `failed` at once                                                         |
+| EC-NTF-05 | Attempt limit reached                                                                             | `failed`                                                                 |
+| EC-NTF-06 | Worker crashes while `sending`                                                                    | Reclaimed after the lease; provider idempotency key prevents a duplicate |
+| EC-NTF-07 | Window ended / owner no longer a customer / event removed or started / no seats left at send time | `skipped` with a reason, nothing sent                                    |
+| EC-NTF-08 | Provider down during bookings                                                                     | Bookings, cancellations and add-seats succeed                            |
+| EC-NTF-09 | Two workers                                                                                       | Each row sent once                                                       |
+| EC-NTF-10 | Logs                                                                                              | Row id, kind, attempt, error code only: no address, content or key       |
+
 ## 10. Cross-cutting
 
 | ID      | Scenario                                                 | Expected                                                                                                                                             |

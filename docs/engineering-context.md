@@ -6,9 +6,10 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Current Status
 
-- Current phase: **Enhancements after Phase 8 — venues (ADR-019), generated event codes (ADR-020), the customer UI redesign (ADR-021) and live seat counts (ADR-022): complete, awaiting the developer's review** (not pushed). Phase 8 hardening itself is also still awaiting final review.
+- Current phase: **Phase 11 — Waitlist (V2), in progress.** Design approved in Phase 10 (2026-12-13; ADR-023, ADR-024; Resend delivery in Phase 11, decision D5). V2 order: Phase 11 Waitlist, Phase 12 Notifications, Phase 13 Admin analytics.
+- Before V2: **Enhancements after Phase 8 — venues (ADR-019), generated event codes (ADR-020), the customer UI redesign (ADR-021) and live seat counts (ADR-022): complete, awaiting the developer's review** (not pushed). Phase 8 hardening itself is also still awaiting final review.
 - Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11); Phase 5 (approved 2026-12-11); Phase 6 (approved 2026-12-11); Phase 7 (approved 2026-12-11)
-- Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`
+- Phase prompt files (exact names, `prompts/phase-prompts/`): `phase-01-requirements.md`, `phase-02-architecture.md`, `phase-03-foundation.md`, `phase-04-auth.md` (not `phase-04-authentication.md`), `phase-05-events.md`, `phase-06-booking.md`, `phase-07-frontend.md`, `phase-08-hardening.md`, `phase-09-submission.md`, `phase-10-v2-architecture.md`, `phase-10-architecture-corrections.md`, `phase-11-waitlist.md` (the Phase 11 prompt was saved one folder too deep, in `prompts/phase-prompts/prompts/phase-prompts/`; moved unchanged to `prompts/phase-prompts/` on 2026-12-13)
 - Next: developer's final review; then (with approval) export the session into `prompts/sessions/`, add a GitHub remote and push
 
 ## Documents
@@ -24,6 +25,15 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 - Phase 1: AMB-01 all event endpoints need a session; AMB-02 admin via seed script from env; AMB-07 soft delete; AMB-17 trailer `Co-authored-by: Claude Code <AI@users.noreply.github.com>` after two blank lines (`git commit --cleanup=verbatim`); AMB-22 `prompts/phase-prompts/` + `prompts/sessions/`.
 - Phase 2 review: modular monolith; modules auth/users/events/inventory/bookings; routes → controller → service → repository; `SELECT … FOR UPDATE`; Decimal money + price snapshot; soft delete with codes reserved permanently; bookings of deleted events stay confirmed and owners can cancel before start (seats return to the hidden event); 409 for conflicts; Express 5; PostgreSQL in Docker on 5433; optional health endpoint.
+
+## V2 decisions (Phase 10, approved 2026-12-13)
+
+- Scope: A FIFO waitlist (Phase 11), B email notifications via Resend (Phase 12), C admin analytics (Phase 13). Design in the Phase 10 report; ADR-023…026; AMB-28…37.
+- **Admins cannot book (AMB-18 unchanged; D1 rejected).** Admins may join, view and leave waitlists; their entries are never notified and are skipped when choosing the next customer (`role = 'user'` filter inside the selection query).
+- A waitlist notification is not a reservation: seats stay on sale; notify/expire/close never change `seats_available`. One customer notified per event at a time; window = 30 min or until the start.
+- Booking (notified customer), cancellation, admin add-seats and leaving-while-notified write a durable wake-up in their own transaction; the in-process worker processes it (`processEvent` under the event row lock).
+- Outbox + worker inside the API process (decision 4); Resend delivery already in Phase 11 (D5); provider-neutral `EmailSender` with a log adapter for dev/tests.
+- D2: change notices go to all confirmed bookings at fan-out time (Phase 12). D3: expired entries are final. D4: planning docs committed at the start of Phase 11. No reminders for bookings made before V2 activation (Phase 12).
 
 ## Key Phase 2 decisions (Accepted)
 
@@ -231,6 +241,15 @@ Statuses: **Open** = to be done in the named phase; **Deferred** = consciously p
 ### Open
 
 None. (ISS-16 was closed after the venue enhancement; see Closed.)
+
+### V2 (Phase 11) accepted limitations
+
+| ID     | Limitation                                                                                                       | Why accepted                                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| ISS-19 | Email addresses are not verified; someone could register with another person's address and trigger emails to it. | Pre-existing (registration has no verification); volume is bounded by rate limits and the active-entry limit. |
+| ISS-20 | One customer per event at a time, up to 30 minutes each, so a large release reaches the waitlist slowly.         | Approved design (AMB-29); keeps the queue fair and simple without reservations.                               |
+| ISS-21 | The outbox and attempt history grow without a retention policy.                                                  | Small volumes; attempts cascade with their row, so a purge job can be added later.                            |
+| ISS-22 | The worker shares the API's database pool and runs in the API process; timing is accurate to the poll interval.  | Approved deployment model (decision 4); one connection per tick; can move to its own process later.           |
 
 ### Deferred
 

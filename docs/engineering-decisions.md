@@ -21,6 +21,10 @@ Status: **all ADRs Accepted** — Phase 2 reviewed and approved by the developer
 | 013 | Non-UUID path IDs return 404                                                     | Accepted |
 | 014 | CSRF protection and same-origin deployment                                       | Accepted |
 | 015 | Configurable defensive limits aligned with DB ceilings                           | Accepted |
+| 023 | Transactional notification outbox, in-process worker, Resend (V2)                | Accepted |
+| 024 | FIFO waitlist: one notification window per event, no reservation (V2)            | Accepted |
+| 025 | Event reminders with an activation cutoff (V2, Phase 12)                         | Accepted |
+| 026 | Admin analytics definitions and time bases (V2, Phase 13)                        | Accepted |
 
 ---
 
@@ -254,3 +258,40 @@ Status: **all ADRs Accepted** — Phase 2 reviewed and approved by the developer
 
 **Alternatives.** WebSockets (two-way, more than needed, a library and a separate auth handshake, and still a cross-instance broadcast); polling every ~15 s (simple, but not live and many repeat requests); application-level publish after each service call (easy to miss a write path and to announce before commit).
 **Consequences.** One extra PostgreSQL connection per API instance; one snapshot query per new stream (shared per resync). Event creation is not pushed (new events appear on the next load). Not covered by tests: the snapshot-query failure branch and the heartbeat tick. Live counts are a display aid: the server still decides every booking under its row lock (ADR-003).
+
+## ADR-023 Transactional notification outbox, in-process worker and Resend — Accepted (V2 design approved in Phase 10, 2026-12-13; built in Phase 11)
+
+**Context.** V2 sends email (waitlist availability in Phase 11; confirmations, reminders and change notices in Phase 12). An email must be sent only if the action that caused it committed, must not be lost on a restart, must not be sent twice, and the provider being down must never fail a booking, a cancellation or add-seats. The developer approved Resend as the provider and asked for no Redis and no extra services.
+**Decision.**
+
+- **Outbox.** The transaction that causes an email inserts a `notification_outbox` row (`enqueue(tx, …)`). It commits or rolls back with the action. A unique `dedupe_key` per logical notification (`INSERT … ON CONFLICT DO NOTHING`) makes each one exist at most once. No network call happens inside a database transaction.
+- **Delivery.** A worker claims due rows with `UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED)`, setting `status = 'sending'`, a lease (`locked_until`) and `attempts + 1`. It sends outside any transaction, then records the result in one transaction: a `notification_attempts` row plus a conditional update (`WHERE status = 'sending' AND attempts = <claimed>`), so a reclaimed lease cannot record twice. Rows left in `sending` by a crash are reclaimed when the lease ends.
+- **Relevance check.** Just before sending, the worker re-reads the current data; a notification that no longer applies is marked `skipped` with a reason instead of being sent.
+- **Retries.** Network errors, timeouts, 408, 429 and 5xx are retried after `min(base·2^(attempt−1), max)` ± 20 % jitter; other 4xx are permanent; after `NOTIFICATION_MAX_ATTEMPTS` the row is `failed`. Provider error messages are never stored or returned; only a code and the HTTP status.
+- **Provider.** A provider-neutral `EmailSender` port with a Resend adapter (the official `resend` SDK, pinned) and a log adapter for development and tests. The outbox row id is sent as Resend's idempotency key, so a resend after a crash is not delivered twice. Requests have a timeout shorter than the lease. **Resend delivery is part of Phase 11** (developer decision D5, 2026-12-13), because the approved waitlist requirement is to email the next customer; Phase 12 adds the other notification types.
+- **Worker.** `createWorker(deps) → { start, stop, tick }`, started in `server.ts` after the server listens and stopped first on shutdown (within the existing grace period). Ticks never overlap (`setTimeout` chaining + a running flag); every step is bounded by `WORKER_BATCH_SIZE`, sends are paced by `RESEND_MAX_PER_SECOND`, each step catches and logs its own errors, and the worker uses at most one pooled connection at a time. It can move to its own process later (an entry point that calls `start()`, with `WORKER_ENABLED=false` on the API) without changing business logic.
+
+**Alternatives.** Sending inside the request (a slow or failed provider would fail or slow bookings); sending after commit from the request (lost on a crash between commit and send); Redis or a message broker (excluded); a cron library (unneeded: the database holds every schedule).
+**Consequences.** Delivery is at least once with duplicate suppression by the provider's idempotency window. Emails can lag by up to one poll interval. Outbox history grows (retention is ISS-21). The worker shares the API's pool (ISS-22).
+
+## ADR-024 FIFO waitlist with one notification window per event and no reservation — Accepted (V2 design approved in Phase 10, 2026-12-13; built in Phase 11)
+
+**Context.** Customers want to be told when a sold-out event has seats again. The developer approved a simple FIFO waitlist with notifications, **not** a reservation system: seats stay publicly bookable, the notified customer books through the normal booking API, and if someone else is faster they get the normal `409 INSUFFICIENT_SEATS`. Admins may join, view and leave waitlists but cannot book (AMB-18 unchanged).
+**Decision.**
+
+- **Entries.** `waitlist_entries` with a durable FIFO number (`seq`, an identity column) and status `waiting → notified → booked | expired | left | closed`. One active entry per user per event and **at most one `notified` entry per event** are enforced by partial unique indexes. Final states are final; rejoining creates a new entry at the back.
+- **Wake-ups.** Booking by a notified customer, a cancellation and admin add-seats each write a `waitlist_wakeups` row (primary key `event_id`, so repeated signals merge) in their own transaction, after their seat change, still holding the event row lock. Leaving while notified does the same. Nothing is sent during the request.
+- **Processing.** One function, `processEvent(tx, lockedEvent, now)`, decides everything while the event row is locked: close active entries of a deleted or started event; expire a window that has ended; stop while a window is open; stop when `seats_available = 0`; otherwise notify the earliest `waiting` entry **whose owner currently has the role `user`** (admins are filtered out inside the query, so they never block customers), set a window of `least(now + 30 min, starts_at)` and enqueue the availability email. One customer per run; the next follows when that window ends (booking, leaving or expiry).
+- **Lock order** stays event → booking → waitlist entry → wake-up/outbox inserts. The worker locks event rows with `FOR UPDATE SKIP LOCKED` and takes a wake-up row only after the event lock, so it never waits for, or deadlocks with, API requests.
+- **No inventory change.** Notifying, expiring and closing never touch `seats_available`.
+
+**Alternatives.** Holding seats for the notified customer (rejected by the product decision); notifying several customers at once (approved design notifies one at a time); processing inside the request (slows the request and couples it to the waitlist); a `notified_at` per event instead of a wake-up table (loses signals).
+**Consequences.** A large release reaches the queue one customer at a time, up to 30 minutes each (ISS-20). A failed email does not extend the window; the state is visible in the app. Admin entries are for tracking only.
+
+## ADR-025 Event reminders with an activation cutoff — Accepted (V2 design, Phase 12; not built yet)
+
+**Decision (approved 2026-12-13).** 24-hour and 1-hour reminders are created by a worker sweep keyed by the event's start time, per user per event. Only confirmed bookings made at or after a stored activation time (`notification_settings.reminders_active_from`, set once when the worker first starts) qualify: bookings from before V2 never receive reminders. Reminders are never sent late; rescheduling skips the old ones. Event-change notices go to every user with a confirmed booking at fan-out time, including bookings made before V2 (D2). Details are in the Phase 10 report and will be written up in Phase 12.
+
+## ADR-026 Admin analytics definitions — Accepted (V2 design, Phase 13; not built yet)
+
+**Decision (approved 2026-12-13).** Read-only PostgreSQL aggregates for admins. India dates, inclusive. Booking-value metrics only (gross, later-cancelled, net = still confirmed), never revenue, refunds or attendance; booking counts and ticket counts are separate; each block names its time basis (`booked_at` or `cancelled_at`); removed events stay in history; waitlist demand counts customer entries, with admin entries reported separately. Details will be written up in Phase 13.
