@@ -16,4 +16,13 @@ if [ -n "${ADMIN_EMAIL:-}" ] && [ -n "${ADMIN_PASSWORD:-}" ]; then
   node dist/scripts/seed-admin.js
 fi
 
+# ADR-030: the demo admin behind the one-click button. Its password is random at every
+# start and never shown, so the account can only be used through that button.
+if [ "${DEMO_ADMIN_LOGIN:-false}" = "true" ] && [ -n "${DEMO_ADMIN_EMAIL:-}" ]; then
+  ADMIN_EMAIL="$DEMO_ADMIN_EMAIL" \
+    ADMIN_NAME="Demo Admin" \
+    ADMIN_PASSWORD="$(node -e "process.stdout.write(require('node:crypto').randomBytes(24).toString('base64url'))")" \
+    node dist/scripts/seed-admin.js
+fi
+
 exec node dist/server.js

@@ -82,6 +82,10 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - E2E runs the backend with `EMAIL_PROVIDER=log`, `WORKER_POLL_INTERVAL_MS=200`.
 - Commits `5a53f84` (planning docs) … `71ea478` and the final status commit (see `git log`).
 
+## Demo admin button (developer request 2026-12-13, ADR-030)
+
+- Developer: a one-click admin login for evaluators, "also on the live site" (chosen knowing anyone with the link becomes admin). `bd578e7` (red) → `b29ce0c` backend (1014 passed) → `65f0e32` (red) → `f9a34a9` login page button (258 passed); then `start.sh` seeds "Demo Admin" with a random password per start and `render.yaml` turns it on. Checked in the production image: both admins created, warnings logged, one click gives an admin session, a restart rotates the demo password, screenshots at 1280 and 390 px. Not covered by e2e (the Playwright API runs with the switch off).
+
 ## Deployment (developer request 2026-12-13, ADR-029): live at https://event-tickets-r964.onrender.com
 
 - Developer: "now lets deploy this"; chose Render, the API serving the app, and log-only email (`ALLOW_LOG_EMAIL_IN_PRODUCTION`). Deployment itself needs the developer's GitHub repository and Render account (Blueprint from `render.yaml`).

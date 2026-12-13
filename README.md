@@ -10,6 +10,8 @@ administrators manage events and seat inventory.
 
 **Live demo:** <https://event-tickets-r964.onrender.com> (free hosting; the first visit after a quiet
 spell takes about a minute). Deployment: [Deployment (Render)](#deployment-render).
+To try the admin side, click **Continue as demo admin** on the login page (a shared demo
+account, ADR-030), or register your own customer account.
 
 ## Screenshots
 
@@ -306,6 +308,8 @@ header (the value of the `tb_csrf` cookie).
 | GET    | `/api/admin/analytics/events`   | admin    | Per-event bookings, booking value, capacity and occupancy                                            |
 | GET    | `/api/admin/analytics/trends`   | admin    | Day / week / month buckets (`granularity`), zero-filled                                              |
 | GET    | `/api/admin/analytics/waitlist` | admin    | Customer waitlist demand and conversion; admin entries separate                                      |
+| GET    | `/api/auth/demo`                | public   | Whether the one-click demo admin login is offered (ADR-030)                                          |
+| POST   | `/api/auth/demo-admin`          | public   | Log in as the demo admin; only when `DEMO_ADMIN_LOGIN=true`                                          |
 | GET    | `/api/health`                   | public   | Database connectivity check                                                                          |
 
 Error codes include `VALIDATION_ERROR` (400, with field details), `UNAUTHENTICATED` (401),
@@ -389,6 +393,9 @@ Choices and limits:
   email leaves the server, and the log says so at start. Waitlist turns still show in the app.
   For real email, verify a domain in Resend and set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and
   `EMAIL_FROM_ADDRESS` (then remove `ALLOW_LOG_EMAIL_IN_PRODUCTION`).
+- **Demo admin button** (`DEMO_ADMIN_LOGIN=true`, `DEMO_ADMIN_EMAIL`): anyone with the link can
+  log in as the shared "Demo Admin" and change events. Its password is random at every start, so
+  the button is the only way in. Set `DEMO_ADMIN_LOGIN=false` to remove it.
 - **Free plan:** the service sleeps after 15 idle minutes (the first visit then takes a while,
   and the waitlist worker pauses), and the free database expires after 30 days.
 - **Elsewhere:** the same image runs on any Docker host:

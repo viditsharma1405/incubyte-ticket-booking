@@ -27,6 +27,11 @@ services:
         value: log
       - key: ALLOW_LOG_EMAIL_IN_PRODUCTION
         value: 'true'
+      # One-click "Continue as demo admin" for evaluators (ADR-030): anyone can use it.
+      - key: DEMO_ADMIN_LOGIN
+        value: 'true'
+      - key: DEMO_ADMIN_EMAIL
+        value: demo-admin@example.com
       # Typed into the dashboard when the Blueprint is created (never committed).
       - key: ADMIN_EMAIL
         sync: false

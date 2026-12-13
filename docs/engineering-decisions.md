@@ -355,3 +355,14 @@ Status: **all ADRs Accepted** — Phase 2 reviewed and approved by the developer
 
 **Alternatives.** A separate static site forwarding `/api` (two services; long-lived SSE through the forwarder not guaranteed); Railway or Fly.io (card required for an always-on service); keeping Resend mandatory (needs a domain the developer does not have).
 **Consequences.** On Render's free plan the service sleeps after 15 idle minutes (the first request is slow; the worker, and so waitlist turns, pause while asleep) and the free database expires after 30 days. Emails are only logged. The image contains the Prisma CLI for migrations at start.
+
+## ADR-030 One-click demo admin login for evaluators — Accepted (developer decision, 2026-12-13)
+
+**Context.** The developer asked for a "log in as admin" button so an evaluator can try the admin side with one click, and chose to offer it on the live site too, knowing anyone with the link becomes an admin. This relaxes, for one switchable demo account, the rule that the public can never obtain an administrator.
+**Decision.**
+
+- `DEMO_ADMIN_LOGIN` (off by default) and `DEMO_ADMIN_EMAIL` (required when on). `GET /api/auth/demo` → `{ adminLogin }`; `POST /api/auth/demo-admin` (no body read, rate limited like login, Origin-checked) issues a normal session for that account only if it is an admin, else 503 `DEMO_UNAVAILABLE`. When off, the POST route does not exist (404).
+- A **separate** account, "Demo Admin" (`demo-admin@example.com` on Render), created at container start with a random password that changes on every start and is never shown: it can only be used through the button. The developer's own admin login stays private. No password is in the frontend bundle.
+- The login page shows "Continue as demo admin" only when the server offers it, with the note "a shared demo account, so anyone can change its events". The server logs a warning at start while the switch is on.
+
+**Consequences.** Anyone with the link can create, edit and delete events, add seats and read analytics (aggregates; no customer emails). Demo data may be changed or removed by visitors; there is no automatic reset. Turn it off by setting `DEMO_ADMIN_LOGIN=false` in Render.
