@@ -467,3 +467,43 @@ describe('deployment settings (ADR-029)', () => {
     expect(configWarnings(parseEnv(validEnv))).toEqual([]);
   });
 });
+
+describe('demo admin login (ADR-030)', () => {
+  it('is off by default', () => {
+    expect(parseEnv(validEnv)).toMatchObject({ DEMO_ADMIN_LOGIN: false });
+  });
+
+  it('turns on with an account email', () => {
+    expect(
+      parseEnv({
+        ...validEnv,
+        DEMO_ADMIN_LOGIN: 'true',
+        DEMO_ADMIN_EMAIL: 'demo-admin@example.com',
+      }),
+    ).toMatchObject({ DEMO_ADMIN_LOGIN: true, DEMO_ADMIN_EMAIL: 'demo-admin@example.com' });
+  });
+
+  it.each([
+    ['without an account email', { DEMO_ADMIN_LOGIN: 'true' }, 'DEMO_ADMIN_EMAIL'],
+    [
+      'with an invalid email',
+      { DEMO_ADMIN_LOGIN: 'true', DEMO_ADMIN_EMAIL: 'admin' },
+      'DEMO_ADMIN_EMAIL',
+    ],
+    ['with a non-boolean switch', { DEMO_ADMIN_LOGIN: 'yes' }, 'DEMO_ADMIN_LOGIN'],
+  ])('is rejected %s', (_label, extra, variable) => {
+    expect(() => parseEnv({ ...validEnv, ...extra })).toThrow(variable);
+  });
+
+  it('warns at start that anyone can log in as admin', () => {
+    expect(
+      configWarnings(
+        parseEnv({
+          ...validEnv,
+          DEMO_ADMIN_LOGIN: 'true',
+          DEMO_ADMIN_EMAIL: 'demo-admin@example.com',
+        }),
+      ),
+    ).toEqual(['DEMO_ADMIN_LOGIN is on: anyone can log in as the demo admin with one click']);
+  });
+});
