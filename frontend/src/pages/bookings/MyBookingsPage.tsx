@@ -17,11 +17,13 @@ export function MyBookingsPage() {
   const [cancelling, setCancelling] = useState<Booking | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  function handleCancelled(updated: Booking) {
+  function handleCancelled(updated: Booking, tickets: number) {
     setData((list) => list.map((booking) => (booking.id === updated.id ? updated : booking)));
     setCancelling(null);
     setNotice(
-      `Booking cancelled. ${updated.tickets === 1 ? 'Your seat is' : 'Your seats are'} back on sale for someone else.`,
+      updated.status === 'cancelled'
+        ? `Booking cancelled. ${tickets === 1 ? 'Your seat is' : 'Your seats are'} back on sale for someone else.`
+        : `${tickets === 1 ? '1 ticket' : `${tickets} tickets`} cancelled. ${tickets === 1 ? 'That seat is' : 'Those seats are'} back on sale for someone else.`,
     );
   }
 
@@ -35,7 +37,10 @@ export function MyBookingsPage() {
           state.status === 'success' && state.data.length > 0 ? (
             <p className="font-mono text-xs tracking-[0.2em] text-night-400 uppercase">
               {state.data.filter((b) => b.status === 'confirmed').length} active ·{' '}
-              {state.data.reduce((sum, b) => sum + (b.status === 'confirmed' ? b.tickets : 0), 0)}{' '}
+              {state.data.reduce(
+                (sum, b) => sum + (b.status === 'confirmed' ? b.confirmedTickets : 0),
+                0,
+              )}{' '}
               seats held
             </p>
           ) : undefined

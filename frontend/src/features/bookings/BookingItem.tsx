@@ -40,6 +40,8 @@ export function BookingItem({
   const started = new Date(event.startsAt).getTime() <= now.getTime();
   const style = CATEGORY_STYLES[event.category];
   const cancelled = booking.status === 'cancelled';
+  // Partly cancelled (ADR-027): still confirmed, with some tickets given back.
+  const partly = !cancelled && booking.cancelledTickets > 0;
   const start = new Date(event.startsAt);
 
   return (
@@ -90,7 +92,10 @@ export function BookingItem({
             {venueLabel(event)} · {formatEventDate(event.startsAt)}
           </p>
           <p className="mt-1 text-sm text-ink-soft">
-            {ticketsText(booking.tickets)} · {formatMoney(booking.unitPrice)} per ticket · booked{' '}
+            {partly
+              ? `${booking.confirmedTickets} of ${ticketsText(booking.tickets)} confirmed · ${booking.cancelledTickets} cancelled`
+              : ticketsText(booking.tickets)}{' '}
+            · {formatMoney(booking.unitPrice)} per ticket · booked{' '}
             {formatEventDate(booking.bookedAt)}
           </p>
           {!cancelled && started && (
@@ -102,10 +107,17 @@ export function BookingItem({
 
         <div className="flex items-center justify-between gap-4 border-t-2 border-dashed border-ink/15 px-5 py-4 sm:w-48 sm:flex-col sm:items-end sm:justify-center sm:border-t-0 sm:border-l-2">
           <div className="sm:text-right">
-            <p className="font-mono text-[10px] tracking-[0.2em] text-ink-soft uppercase">Total</p>
-            <p className="font-display text-3xl leading-none font-black">
-              {formatMoney(booking.totalPrice)}
+            <p className="font-mono text-[10px] tracking-[0.2em] text-ink-soft uppercase">
+              {partly ? 'Confirmed' : 'Total'}
             </p>
+            <p className="font-display text-3xl leading-none font-black">
+              {formatMoney(partly ? booking.confirmedTotal : booking.totalPrice)}
+            </p>
+            {partly && (
+              <p className="mt-1 text-xs text-ink-soft">
+                of {formatMoney(booking.totalPrice)} booked
+              </p>
+            )}
           </div>
           {booking.cancellable && (
             <button

@@ -12,6 +12,10 @@ export function getMyBookings() {
   return apiRequest<Booking[]>('/api/bookings/me');
 }
 
-export function cancelBooking(id: string) {
-  return apiRequest<Booking>(`/api/bookings/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+/** Cancels `tickets` of the booking's confirmed tickets, or all of them (ADR-027). */
+export function cancelBooking(id: string, tickets?: number) {
+  return apiRequest<Booking>(
+    `/api/bookings/${encodeURIComponent(id)}/cancel`,
+    tickets === undefined ? { method: 'POST' } : { method: 'POST', body: { tickets } },
+  );
 }
