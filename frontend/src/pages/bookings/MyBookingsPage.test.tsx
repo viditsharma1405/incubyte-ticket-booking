@@ -265,6 +265,7 @@ describe('partial cancellation (FR-FE-23, ADR-027)', () => {
     if (typed) await user.type(count, typed);
 
     expect(within(dialog).getByText('Choose from 1 to 5 tickets.')).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('Big Night · 5 tickets confirmed');
     expect(within(dialog).getByRole('button', { name: /yes, cancel/i })).toBeDisabled();
   });
 

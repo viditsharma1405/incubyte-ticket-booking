@@ -126,6 +126,14 @@ test('a waiting customer sees their turn live, on any page, when part of a booki
     .getByRole('link', { name: 'Events' })
     .click();
   await expect(alert).toBeVisible();
+  // It floats on screen wherever the customer has scrolled to.
+  await expect(page.getByRole('article', { name: event!.name })).toBeVisible();
+  const scrolled = await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    return window.scrollY;
+  });
+  expect(scrolled).toBeGreaterThan(300);
+  await expect(alert).toBeInViewport();
   await alert.getByRole('link', { name: 'Book now' }).click();
   await expect(page).toHaveURL(new RegExp(`/events/${event!.id}$`));
   await expect(page.getByRole('button', { name: /^Book tickets/ })).toBeEnabled();
