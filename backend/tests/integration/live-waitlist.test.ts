@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createPgSeatFeed } from '../../src/modules/live/index.js';
+import { createPgSeatFeed, createSeatHub } from '../../src/modules/live/index.js';
 import { createSettableClock, createTestApp } from '../helpers/app.js';
 import { createUser, loginAs, type Session } from '../helpers/auth.js';
 import { createTestPrisma, resetDatabase, silentLogger } from '../helpers/database.js';
@@ -155,5 +155,27 @@ describe('waitlist frames on GET /api/live/seats (FR-LIVE-03)', () => {
       data: Entry[];
     };
     expect(list).toEqual(own.data);
+  });
+});
+
+describe('after a resync (lost database listener)', () => {
+  it('sends a fresh seat snapshot and a fresh waitlist frame', async () => {
+    const hub = createSeatHub();
+    const hubApp = createTestApp(prisma, { clock, seatFeed: hub });
+    const hubServer = await listen(hubApp);
+    try {
+      await join(ann);
+      const stream = await openSeatStream(hubServer.baseUrl, ann.headers.Cookie);
+      streams.push(stream);
+      await stream.next(isWaitlist);
+
+      hub.publish({ type: 'resync' });
+
+      expect((await stream.next()).event).toBe('snapshot');
+      expect(entries(await stream.next(isWaitlist))).toMatchObject([{ status: 'waiting' }]);
+    } finally {
+      streams.splice(0).forEach((open) => open.close());
+      await hubServer.close();
+    }
   });
 });

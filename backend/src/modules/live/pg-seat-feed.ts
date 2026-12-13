@@ -1,6 +1,13 @@
 import pg from 'pg';
 import type { Logger } from '../../shared/logger.js';
-import { SEAT_CHANNEL, createSeatHub, parseSeatNotification, type SeatFeed } from './seat-feed.js';
+import {
+  SEAT_CHANNEL,
+  WAITLIST_CHANNEL,
+  createSeatHub,
+  parseSeatNotification,
+  parseWaitlistNotification,
+  type SeatFeed,
+} from './seat-feed.js';
 
 export interface PgSeatFeed extends SeatFeed {
   /** Resolves once the first LISTEN is active. */
@@ -49,10 +56,16 @@ export function createPgSeatFeed({
     if (closed) return;
     const client = new pg.Client({ connectionString });
     client.on('notification', (message) => {
-      if (message.channel !== SEAT_CHANNEL || message.payload === undefined) return;
-      const change = parseSeatNotification(message.payload);
-      if (change) hub.publish({ type: 'seats', change });
-      else logger.warn('Ignored a malformed seat notification');
+      if (message.payload === undefined) return;
+      if (message.channel === SEAT_CHANNEL) {
+        const change = parseSeatNotification(message.payload);
+        if (change) hub.publish({ type: 'seats', change });
+        else logger.warn('Ignored a malformed seat notification');
+      } else if (message.channel === WAITLIST_CHANNEL) {
+        const change = parseWaitlistNotification(message.payload);
+        if (change) hub.publish({ type: 'waitlist', change });
+        else logger.warn('Ignored a malformed waitlist notification');
+      }
     });
     client.on('error', (error) => {
       logger.warn('Live seat feed lost its database connection', error);
@@ -62,6 +75,7 @@ export function createPgSeatFeed({
     try {
       await client.connect();
       await client.query(`LISTEN ${SEAT_CHANNEL}`);
+      await client.query(`LISTEN ${WAITLIST_CHANNEL}`);
     } catch (error) {
       logger.warn('Live seat feed could not connect; retrying', error);
       retry(client);

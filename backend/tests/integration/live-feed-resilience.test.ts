@@ -46,7 +46,8 @@ describe('PostgreSQL seat feed', () => {
     // and the dev or E2E API may be listening there too.
     await prisma.$executeRawUnsafe(
       `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
-       WHERE query = 'LISTEN event_seats' AND datname = current_database()
+       WHERE query IN ('LISTEN event_seats', 'LISTEN waitlist_entries')
+         AND datname = current_database()
          AND pid <> pg_backend_pid()`,
     );
 

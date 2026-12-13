@@ -7,8 +7,20 @@ export interface SeatChange {
   removed: boolean;
 }
 
-/** A seat change, or "changes may have been missed: send everyone a fresh snapshot". */
-export type SeatMessage = { type: 'seats'; change: SeatChange } | { type: 'resync' };
+/** A waitlist entry changed (payload of the waitlist_entries_notify trigger, ADR-028). */
+export interface WaitlistChange {
+  eventId: string;
+  userId: string;
+}
+
+/**
+ * A seat change, a waitlist change, or "changes may have been missed: send everyone a fresh
+ * snapshot".
+ */
+export type SeatMessage =
+  | { type: 'seats'; change: SeatChange }
+  | { type: 'waitlist'; change: WaitlistChange }
+  | { type: 'resync' };
 
 export interface SeatFeed {
   /** Returns a function that stops the delivery. */
@@ -21,6 +33,8 @@ export interface SeatHub extends SeatFeed {
 
 /** The channel the migration's trigger notifies on. */
 export const SEAT_CHANNEL = 'event_seats';
+/** The channel the waitlist trigger notifies on (ADR-028). */
+export const WAITLIST_CHANNEL = 'waitlist_entries';
 
 const notificationSchema = z.object({
   id: z.uuid(),
@@ -37,6 +51,20 @@ export function parseSeatNotification(payload: string): SeatChange | null {
     return null;
   }
   const parsed = notificationSchema.safeParse(json);
+  return parsed.success ? parsed.data : null;
+}
+
+const waitlistSchema = z.object({ eventId: z.uuid(), userId: z.uuid() });
+
+/** Reads a waitlist trigger payload strictly; anything unexpected is ignored (null). */
+export function parseWaitlistNotification(payload: string): WaitlistChange | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(payload);
+  } catch {
+    return null;
+  }
+  const parsed = waitlistSchema.safeParse(json);
   return parsed.success ? parsed.data : null;
 }
 

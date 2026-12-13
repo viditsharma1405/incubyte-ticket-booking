@@ -190,7 +190,8 @@ describe('live stream safeguards', () => {
 
     hub.publish({ type: 'resync' });
 
-    expect(await stream.next()).toEqual({
+    // The waitlist frame that follows each snapshot (ADR-028) is not part of this check.
+    expect(await stream.next((frame) => frame.event === 'snapshot')).toEqual({
       event: 'snapshot',
       data: [{ id: event.id, seatsAvailable: 7 }],
     });

@@ -39,6 +39,7 @@ import {
   createWaitlistRepository,
   createWaitlistRouter,
   createWaitlistService,
+  toWaitlistEntryDto,
 } from './modules/waitlist/index.js';
 import {
   createVenuesRepository,
@@ -186,6 +187,7 @@ export function createApp({
       auth: authMiddleware,
       logger,
       maxLifetimeMs: config.LIVE_STREAM_MAX_SECONDS * 1000,
+      listWaitlist: async (user) => (await waitlist.listMine(user)).map(toWaitlistEntryDto),
     }),
   );
   app.use(
