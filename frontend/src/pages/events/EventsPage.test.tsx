@@ -139,24 +139,17 @@ describe('booking availability on the cards (FR-FE-06, EC-FE-01/02)', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('tells an admin they joined but will not be notified (AMB-36)', async () => {
+  it('shows an admin a sold-out card with no waitlist button', async () => {
     signedIn(aSession(anAdmin()));
     vi.mocked(events.listEvents).mockResolvedValue([
       anEvent({ id: 'e-full', name: 'Full', seatsAvailable: 0 }),
-      anEvent({ id: 'e-open', name: 'Open', seatsAvailable: 5 }),
     ]);
-    vi.mocked(waitlist.joinWaitlist).mockResolvedValue(
-      aWaitlistEntry({ position: null, notificationEligible: false }),
-    );
-    const { user } = renderApp('/');
+    renderApp('/');
 
     const full = await screen.findByRole('article', { name: 'Full' });
-    const open = screen.getByRole('article', { name: 'Open' });
-    expect(within(open).queryByRole('button', { name: /waitlist/i })).not.toBeInTheDocument();
-    await user.click(within(full).getByRole('button', { name: 'Join the waitlist for Full' }));
-    expect(await within(full).findByRole('status', { name: 'Waitlist' })).toHaveTextContent(
-      "On the waitlist — admins aren't notified",
-    );
+    expect(full).toHaveTextContent('Sold out');
+    expect(within(full).queryByRole('button', { name: /waitlist/i })).not.toBeInTheDocument();
+    expect(within(full).queryByRole('status', { name: 'Waitlist' })).not.toBeInTheDocument();
   });
 
   it('says so when the account is already on the waitlist', async () => {

@@ -138,24 +138,19 @@ describe('joining the waitlist from a sold-out event (FR-FE-20)', () => {
   });
 });
 
-describe('admins and the waitlist (AMB-36)', () => {
+describe('admins and the waitlist (developer decision 2026-12-13, replaces AMB-36)', () => {
   beforeEach(() => {
     signedIn(aSession(anAdmin()));
   });
 
-  it('lets an admin join, says they will not be notified, and still never shows Book', async () => {
+  it('offers an admin no waitlist on a sold-out event, and still never shows Book', async () => {
     vi.mocked(events.getEvent).mockResolvedValue(soldOut());
-    vi.mocked(waitlist.joinWaitlist).mockResolvedValue(
-      aWaitlistEntry({ position: null, notificationEligible: false }),
-    );
-    const { user } = renderApp('/events/e-full');
+    renderApp('/events/e-full');
 
     expect(await screen.findByText(/admin accounts can't book tickets/i)).toBeInTheDocument();
-    await user.click(await joinButton());
-
-    const status = await screen.findByRole('status', { name: /waitlist/i });
-    expect(status).toHaveTextContent(/won't be notified/i);
-    expect(status).not.toHaveTextContent(/in line/i);
+    expect(screen.queryByRole('button', { name: /waitlist/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: /waitlist/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /book/i })).not.toBeInTheDocument();
+    expect(waitlist.joinWaitlist).not.toHaveBeenCalled();
   });
 });

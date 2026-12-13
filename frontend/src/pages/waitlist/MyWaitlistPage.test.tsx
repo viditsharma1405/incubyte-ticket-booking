@@ -174,27 +174,18 @@ describe('My Waitlist (FR-FE-21)', () => {
   });
 });
 
-describe('My Waitlist for admins (AMB-36)', () => {
-  beforeEach(() => {
+describe('My Waitlist and admins (developer decision 2026-12-13, replaces AMB-36)', () => {
+  it('sends an admin to the Admin page instead, without loading a waitlist', async () => {
     signedIn(aSession(anAdmin()));
-  });
-
-  it('is not in the admin navigation, but the page still explains admins are never notified', async () => {
-    vi.mocked(waitlist.getMyWaitlist).mockResolvedValue([
-      aWaitlistEntry({ position: null, notificationEligible: false }, { name: 'Rock Night' }),
-    ]);
 
     renderApp('/waitlist');
 
-    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /manage events/i }),
+    ).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).queryByRole('link', { name: 'My Waitlist' })).not.toBeInTheDocument();
-    expect(within(nav).getByRole('link', { name: 'Admin' })).toBeInTheDocument();
-    expect(await screen.findByText(/admin accounts can't book/i)).toBeInTheDocument();
-    const rock = await screen.findByRole('article', { name: 'Rock Night' });
-    expect(rock).toHaveTextContent(/won't be notified/i);
-    expect(rock).not.toHaveTextContent(/in line/i);
-    expect(within(rock).queryByRole('link', { name: /book/i })).not.toBeInTheDocument();
-    expect(within(rock).getByRole('button', { name: /leave/i })).toBeEnabled();
+    expect(waitlist.getMyWaitlist).not.toHaveBeenCalled();
   });
 });
 
