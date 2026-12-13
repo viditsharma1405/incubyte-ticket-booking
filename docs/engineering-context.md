@@ -93,6 +93,7 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 
 - Report: "even after sold out there is no option of getting into waitlist". Cause: the events list card showed only a disabled "Sold out" button (nothing for admins); "Join the waitlist" existed only on the details page behind "Details". The API and the details page worked.
 - Fix: `b25e980` (red) / the `fix(frontend): sold-out event cards offer the waitlist` commit: sold-out, upcoming cards show "Join waitlist" → details page, for both roles. Old-behaviour assertions updated in `EventsPage.test.tsx`, `e2e/customer.spec.ts`, `e2e/live.spec.ts`. Frontend 228 passed; Playwright 20 passed; checked in the running app.
+- Second report: "after clicking join waitlist, it shows sold out and there is no update on my waitlist page". The card link only opened the details page, whose disabled Sold out button sits above the real join button. Fix: `e8fc842` (red) / `fix(frontend): Join waitlist on a sold-out card joins at once`: the card joins via the API and confirms on the card (position, not held, My Waitlist link; admin, already-joined, seats-back and error cases). Frontend 232 passed; Playwright 20 passed. Afterwards the dev data showed the developer's own customer joins on ART GALLERY, then a notification, a booking and a second notification: the full V2 flow working.
 
 ## Phase 11 review follow-up (2026-12-13)
 
