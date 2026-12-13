@@ -8,6 +8,9 @@ administrators manage events and seat inventory.
 > implemented and tested; see the [test report](#test-report) and the traceability matrix in
 > [`docs/requirements.md`](docs/requirements.md). Not deployed: it runs locally (instructions below).
 
+**Live demo:** <https://event-tickets-r964.onrender.com> (free hosting; the first visit after a quiet
+spell takes about a minute). Deployment: [Deployment (Render)](#deployment-render).
+
 ## Screenshots
 
 | Events (desktop)                                                             | My Bookings (phone)                                                                                       |
@@ -368,7 +371,8 @@ Re-run: `cd backend && npm run test:coverage`, `cd frontend && npm run test:cove
 
 The repository deploys as **one Docker container** that serves both the API and the built frontend
 from the same address, plus a managed PostgreSQL database (ADR-029). `render.yaml` describes both.
-Not deployed yet: the steps below need the GitHub repository and a Render account.
+**Live: <https://event-tickets-r964.onrender.com>** (Render free plan: after 15 idle minutes the
+first visit takes about a minute while the service wakes up).
 
 1. Push the repository to GitHub.
 2. In the Render dashboard: **New → Blueprint**, pick the repository, and apply `render.yaml`.

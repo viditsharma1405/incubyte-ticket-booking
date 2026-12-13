@@ -82,12 +82,12 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - E2E runs the backend with `EMAIL_PROVIDER=log`, `WORKER_POLL_INTERVAL_MS=200`.
 - Commits `5a53f84` (planning docs) … `71ea478` and the final status commit (see `git log`).
 
-## Deployment (developer request 2026-12-13, ADR-029): in progress
+## Deployment (developer request 2026-12-13, ADR-029): live at https://event-tickets-r964.onrender.com
 
 - Developer: "now lets deploy this"; chose Render, the API serving the app, and log-only email (`ALLOW_LOG_EMAIL_IN_PRODUCTION`). Deployment itself needs the developer's GitHub repository and Render account (Blueprint from `render.yaml`).
 - Done: `df81642` (ADR-029) → `50fe499` (red) → `b62ed8b` (`FRONTEND_DIST_DIR` static serving, `ALLOW_LOG_EMAIL_IN_PRODUCTION`, start-up warning; backend 1000 passed), then `Dockerfile`, `.dockerignore`, `backend/docker/start.sh`, `render.yaml`.
 - Checked locally (2026-12-13): image built; on an empty database the container applied all 8 migrations, created the admin, logged the email warning, served the app (index no-cache, assets immutable) and passed a scripted journey with Secure cookies, CSRF and the live stream (admin creates event; customer registers, books 3, cancels 1; seats 8). Three Dockerfile problems were found and fixed that way: missing OpenSSL, the Prisma engine downloaded at run time, and `prisma generate` running before `tsconfig.json` was copied (it then emitted `.ts` imports). Check container, database, secrets file and image were removed; `docker builder prune` also cleared the Docker build cache of other local projects (rebuildable cache only).
-- Not done: pushing to GitHub and creating the Render Blueprint (the developer's accounts). `TRUST_PROXY=1` for Render is unverified until the first deploy (check that rate-limit logs show client addresses).
+- The developer pushed to GitHub (public `viditsharma1405/incubyte-ticket-booking`) and created the Render Blueprint. Checked from outside on 2026-12-13 without creating data: health ok, SPA and client routes, CSP/HSTS/nosniff/frame headers, immutable assets, http→https redirect, 401 JSON when logged out, cross-origin write 403. Not yet checked by me: logged-in flows and SSE through Render's proxy (needs the admin login). `TRUST_PROXY=1` for Render is unverified until the first deploy (check that rate-limit logs show client addresses).
 
 ## Implemented in Phase 14 (partial cancellation and live waitlist, 2026-12-13)
 
