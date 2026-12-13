@@ -33,7 +33,8 @@ and pushes over Server-Sent Events. Cards show "2 just booked", sell out on the 
 if the event is removed; a "Live" badge says when the numbers are live. The server still decides
 every booking under its row lock.
 
-**Waitlist (V2, ADR-023/024).** On a sold-out event, customers can **join the waitlist**. When
+**Waitlist (V2, ADR-023/024).** On a sold-out event, customers can **join the waitlist** (the
+event card's **Join waitlist** leads to the event page, where they join). When
 tickets come back (a cancellation, or an admin adding seats), the first customer in line gets an
 email and a 30-minute head start shown on **My Waitlist**. **No ticket is held:** tickets stay on
 open sale, first come, first served, and the customer books through the normal flow. If the window

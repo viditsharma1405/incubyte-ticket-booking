@@ -89,6 +89,11 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Commits: `99837f1` planning docs; `e440b5f` red / `fd434c5` dates + env; `5555b38` red / `b5d4d8d` endpoints; `06c5b0f` query refactor (JIT); `9cf0e28` red / `5f9cdb2` indexes; `6b0feda` red / `e5477a2` dashboard; `7094674` e2e.
 - Honest notes: (1) one backend expectation had wrong arithmetic and was corrected in the green commit (`b5d4d8d`, explained there); (2) `percentage()` and `ticks()` unit tests were written with or after their functions; (3) the API module `src/api/analytics.ts` was written just before its endpoint test, which passed at once; (4) the message of `7094674` says the `From`/`To` label clash came from the trend table header — wrong: it was the waitlist card "Cus**to**mers joined" (Playwright's label match is a case-insensitive substring). The fix (exact matching) stands; history not rewritten.
 
+## Developer report after Phase 13 (2026-12-13): no waitlist option on sold-out cards
+
+- Report: "even after sold out there is no option of getting into waitlist". Cause: the events list card showed only a disabled "Sold out" button (nothing for admins); "Join the waitlist" existed only on the details page behind "Details". The API and the details page worked.
+- Fix: `b25e980` (red) / the `fix(frontend): sold-out event cards offer the waitlist` commit: sold-out, upcoming cards show "Join waitlist" → details page, for both roles. Old-behaviour assertions updated in `EventsPage.test.tsx`, `e2e/customer.spec.ts`, `e2e/live.spec.ts`. Frontend 228 passed; Playwright 20 passed; checked in the running app.
+
 ## Phase 11 review follow-up (2026-12-13)
 
 - **HEAD and verification:** the first clean clone verified `71ea478` because the next commit (`9e80a8a`) recorded those results and changed only 3 Markdown files. After the review changes, `ef99f12` (final code) was verified on a clean clone (results below), and the commit recording them was verified the same way.
