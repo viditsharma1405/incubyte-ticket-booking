@@ -20,4 +20,6 @@ export function signedIn(session: Session) {
 export function signedOut() {
   vi.mocked(auth.getCurrentSession).mockRejectedValue(unauthenticated());
   vi.mocked(getHealth).mockResolvedValue({ status: 'ok' });
+  // The login page asks whether to offer the demo admin button (ADR-030); by default it isn't.
+  vi.mocked(auth.getDemoOptions).mockResolvedValue({ adminLogin: false });
 }

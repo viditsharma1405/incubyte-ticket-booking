@@ -41,6 +41,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ status: 'authenticated', user: session.user });
   }, []);
 
+  const demoAdminLogin = useCallback(async () => {
+    const session = await authApi.demoAdminLogin();
+    setState({ status: 'authenticated', user: session.user });
+  }, []);
+
   const register = useCallback(
     async (name: string, email: string, password: string) => {
       await authApi.register({ name, email, password });
@@ -59,8 +64,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ state, login, register, logout }),
-    [state, login, register, logout],
+    () => ({ state, login, demoAdminLogin, register, logout }),
+    [state, login, demoAdminLogin, register, logout],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -9,6 +9,8 @@ export type AuthState =
 export interface AuthContextValue {
   state: AuthState;
   login: (email: string, password: string) => Promise<void>;
+  /** ADR-030: one click into the shared demo admin account. */
+  demoAdminLogin: () => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
