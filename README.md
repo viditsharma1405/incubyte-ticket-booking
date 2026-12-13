@@ -551,8 +551,13 @@ terminal on my machine. No other AI tool contributed to the code or documents.
 **How I worked with it.** I split the work into nine phases and wrote an instruction prompt for each
 (`prompts/phase-prompts/`: requirements, architecture, foundation, authentication, events, booking,
 frontend, hardening, submission), then V2 phases (Phase 10: a design-only architecture review with
-my corrections; Phase 11: the waitlist with email delivery) plus standing rules in `CLAUDE.md` (strict TDD, security rules, no
-fabricated results, honest commit history). For each phase Claude Code read the documents and code,
+my corrections; Phase 11: the waitlist with email delivery; Phase 13: admin analytics; Phase 14:
+partial cancellation and live waitlist updates; Phase 12 was skipped by my decision) plus standing
+rules in `CLAUDE.md` (strict TDD, security rules, no fabricated results, honest commit history).
+After that I tested the app myself and sent bug reports and suggestions (the waitlist button on
+sold-out cards, removing the "Live" label and the blinking dot, hiding the waitlist from admins, a
+one-click demo admin), each handled the same way: failing test first, then the fix. Finally Claude
+Code prepared the Docker image and Render Blueprint, and I deployed it from my own accounts. For each phase Claude Code read the documents and code,
 proposed the design or wrote tests and code, ran the checks, and reported. I reviewed every phase
 report and approved it before the next phase started.
 
@@ -562,8 +567,10 @@ component and end-to-end tests; debugging; documentation including this README.
 
 **Decisions I made.** Claude Code proposed options with trade-offs and I decided, for example: soft
 delete with reserved codes (AMB-07), no pagination (AMB-20), adding `GET /api/events/:id` only once a
-page needed it, keeping cancellation whole-booking, recording ticket categories as a future
-enhancement, revising AMB-18 so admins cannot book, and the resolution plan for every open issue
+page needed it, keeping cancellation whole-booking at first and adding partial cancellation later
+with a history table (ADR-027), recording ticket categories as a future enhancement, revising
+AMB-18 so admins cannot book, Render with log-only email for the deployment (ADR-029), and a public
+demo admin button despite the risk (ADR-030), and the resolution plan for every open issue
 (including deferring pool handling and proxy trust to hardening).
 
 **How the generated work was reviewed and tested.**
