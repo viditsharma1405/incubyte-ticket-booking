@@ -385,16 +385,16 @@ waitlist's `SEATS_AVAILABLE`/`ALREADY_ON_WAITLIST`/`WAITLIST_LIMIT_EXCEEDED`/`WA
 
 ## Test report
 
-Actual results of the latest verification run (2026-12-13, end of Phase 13): a fresh clone of
-`82c360a`, `npm ci` in every package, and a new PostgreSQL database built only from the migrations.
+Actual results of the latest verification run (2026-12-13, submission): a fresh clone of
+`40ad965`, `npm ci` in every package, and a new PostgreSQL database built only from the migrations.
 
-| Suite                                        | Result                              | Coverage (lines / branches) |
-| -------------------------------------------- | ----------------------------------- | --------------------------- |
-| Backend unit (Vitest)                        | 289 passed                          | —                           |
-| Backend integration (Supertest + PostgreSQL) | 652 passed                          | —                           |
-| Backend total                                | **941 passed, 0 failed** (66 files) | **98.80 % / 94.25 %**       |
-| Frontend unit and component (RTL)            | **227 passed, 0 failed** (23 files) | **98.79 % / 93.79 %**       |
-| End-to-end (Playwright, Chromium)            | **20 passed, 0 failed**             | —                           |
+| Suite                                        | Result                               | Coverage (lines / branches) |
+| -------------------------------------------- | ------------------------------------ | --------------------------- |
+| Backend unit (Vitest)                        | 310 passed                           | —                           |
+| Backend integration (Supertest + PostgreSQL) | 704 passed                           | —                           |
+| Backend total                                | **1014 passed, 0 failed** (71 files) | **98.37 % / 93.72 %**       |
+| Frontend unit and component (RTL)            | **258 passed, 0 failed** (24 files)  | **98.38 % / 93.49 %**       |
+| End-to-end (Playwright, Chromium)            | **22 passed, 0 failed**              | —                           |
 
 Also passing in both packages: `tsc` type checks, ESLint, Prettier, production builds and
 `npm audit` (0 vulnerabilities, including `--omit=dev`); `npm run format:docs:check` for the
@@ -426,9 +426,19 @@ What the tests cover, beyond the happy paths:
   23:59:59.999 India time; the booking cohort versus cancellations made (never netted); removed
   events, add-seats, zero capacity; Monday weeks and clipped, zero-filled buckets; customer-only
   waitlist demand; 401/403/200; and a check that no business row changes.
+- **Partial cancellation and live waitlist (Phase 14):** cancelling some tickets, more than remain,
+  twice in parallel and after the start; the history table and both CHECK constraints; analytics
+  by ticket with hand-calculated values; waitlist frames on the live stream after the snapshot, a
+  resync and any change on the account's events, never another account's entries.
+- **Deployment and demo (ADR-029/030):** the API serving the built app (cache headers, client
+  routes, `/api` untouched), the production email switch, and the demo admin login (off by default,
+  admin-only, body ignored, cross-origin refused). The production Docker image was also run on an
+  empty database and driven through a scripted journey before deploying.
 - **End to end:** customer journey (register → search → book → My Bookings → cancel → seats
   restored), admin journey (create → edit → add seats → delete → customer sees "Event removed"),
-  and responsive checks at 375, 768 and 1280 px.
+  partial cancellation, the waitlist (including a live "your turn" alert pinned on screen), live
+  seat counts across two browsers, analytics, admins offered no waitlist, and responsive checks at
+  375, 768 and 1280 px.
 
 Re-run: `cd backend && npm run test:coverage`, `cd frontend && npm run test:coverage`, then
 `cd frontend && npm run test:e2e` (not at the same time as the backend integration tests).

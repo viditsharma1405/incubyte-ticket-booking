@@ -6,7 +6,7 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Current Status
 
-- Current phase: **Phase 14 — Partial cancellation and live waitlist updates: implemented, browser verification of the last fix pending (Mac on battery stalls Playwright), awaiting the developer's review** (developer request 2026-12-13: "add a feature that allows user to partially cancel the tickets, and when ticket is available in waitlist it get updated real time without refreshing the page and add test cases accordingly"; developer chose a cancellation history table and "My Waitlist + alert"; ADR-027, ADR-028, AMB-46…48). This **reverses the Phase 7 decision "Partial cancellation: not adopted"** and the Phase 13 out-of-scope note. No phase prompt file: the request came in the session.
+- Current phase: **Submission-ready (2026-12-13).** Phase 14 and the post-phase requests are done and verified in a clean clone; deployed at https://event-tickets-r964.onrender.com; public repo viditsharma1405/incubyte-ticket-booking. Remaining: the final session export after the session ends (see AI session preservation). (developer request 2026-12-13: "add a feature that allows user to partially cancel the tickets, and when ticket is available in waitlist it get updated real time without refreshing the page and add test cases accordingly"; developer chose a cancellation history table and "My Waitlist + alert"; ADR-027, ADR-028, AMB-46…48). This **reverses the Phase 7 decision "Partial cancellation: not adopted"** and the Phase 13 out-of-scope note. No phase prompt file: the request came in the session.
 - Phase 13 — Admin analytics (V2): complete, awaiting the developer's review (2026-12-13; not pushed, not deployed; ADR-026, AMB-38…45). **Phase 12 (notifications) was intentionally skipped by the developer** on 2026-12-13 and is not implemented: no confirmations, reminders, change emails or notification history. Phase 13 keeps its original number.
 - Phase 11 — Waitlist (V2): complete (2026-12-13), review follow-up done (final Phase 11 HEAD `6d41cbd`); not pushed, not deployed.
 - Before V2: **Enhancements after Phase 8 — venues (ADR-019), generated event codes (ADR-020), the customer UI redesign (ADR-021) and live seat counts (ADR-022): complete, awaiting the developer's review** (not pushed). Phase 8 hardening itself is also still awaiting final review.
@@ -128,6 +128,11 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - **Concurrency review:** the six race tests (`12c5ffe`) use independent pooled connections, and the four workers overlapped in time in 30/30 measured rounds. Gap found: join vs cancellation resolved join-first 60/60 and booking vs expiry expiry-first 40/40. `waitlist-lock-order.test.ts` (`8e2f619`) forces the other orderings with a row lock held on a separate connection, with blocked requests confirmed in `pg_stat_activity`. Mutation checks: removing SKIP LOCKED or the join's event lock makes a test fail.
 - **Shutdown:** `src/shutdown.ts` (`b1d643a` red, `ef99f12`): HTTP stop and drain (at most grace − worker stop − 1 s, then force-close) → worker stop → pool and seat feed close → exit 0; hard exit 1 at 10 s. `WORKER_STOP_TIMEOUT_MS` ≤ 8000. Checked on the compiled server: a request in flight was answered before exit; a 30 s upload was force-closed at 4 s, exit 0 at 4.03 s.
 - **Dev database:** `20261212201957_waitlist` applied 2026-12-12 20:49:20 UTC (finished, not rolled back; 5/5 migrations; up to date). The migration only creates types, tables, indexes and constraints on the four new tables, with no UPDATE, DELETE, INSERT, DROP or TRUNCATE. The last V1 row change (booking and event) was at 20:27:19 UTC, before the migration. The waitlist tables are empty. V1 counts: 5 users, 3 events, 11 bookings (8 confirmed), 31 venues.
+
+## Tests (actual results, 2026-12-13, submission, clean clone of `40ad965` + fresh migrated database)
+
+- Backend 1014 passed (310 unit + 704 integration, 71 files), coverage lines 98.37 % / branches 93.72 %. Frontend 258 passed (24 files), lines 98.38 % / branches 93.49 %. Playwright 22 passed. Typecheck, lint, format, builds, `format:docs:check` ok; `npm audit` 0 (also `--omit=dev`); migrate status up to date, migrate diff exit 0.
+- The previous clean-clone run (`805a07f`) had 1 Playwright failure: the extended screenshot spec left a customer waiting, so analytics.spec's empty range showed "Waiting now 1" (by design). Fixed in `40ad965` (the spec leaves its entries); not an app bug.
 
 ## Tests (actual results, 2026-12-13, end of Phase 13, clean clone of `82c360a` + fresh migrated database)
 
@@ -395,10 +400,8 @@ Phase 4 ends with `docs: document authentication and record Phase 4 status` (see
 
 Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; current session `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl`. After the session ends: `node scripts/export-claude-session.mjs <session>.jsonl prompts/sessions --redact "<email>=<redacted-email>" --redact "<username>=<user>"` (trial run passed). Only Claude Code was used; no ChatGPT history exists for this project (developer, 2026-12-11).
 
-## Next Recommended Task (updated in Phase 14)
+## Next Recommended Task (updated at submission, 2026-12-13)
 
-0. On AC power: run Playwright (the last fix `07d280a` is unconfirmed in a browser) and a clean-clone verification of the final HEAD; record the numbers here and in the README.
-1. Developer's review of Phases 14 and 13 (and, still pending, the earlier enhancements and Phase 8). Nothing pushed, nothing deployed. Phase 12 was skipped by decision.
-2. To try real email: set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM_ADDRESS` in `backend/.env`. No real email has been sent so far.
-3. After the session ends: export it into `prompts/sessions/` with the script above, inspect, commit.
-4. With approval: add the GitHub remote and push (or create a bundle and run `git bundle verify`).
+1. After this session ends: re-run the export into `prompts/sessions/` (command in `prompts/README.md`, redaction values given on the command line only), check it, commit, push.
+2. Submit the GitHub link. Optional: the one-line note in My AI Usage about GitHub showing @ai (Andrey Sitnik) because of the required `AI@users.noreply.github.com` trailer (offered, not decided).
+3. The free Render database expires after 30 days: re-register the demo customers then.
