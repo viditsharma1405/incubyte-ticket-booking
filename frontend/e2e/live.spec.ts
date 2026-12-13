@@ -33,7 +33,7 @@ test('seat counts change live in another customer’s browser, with no reload', 
     (await someoneElse.send('post', `/api/events/${event!.id}/book`, { tickets: 3 })).status(),
   ).toBe(201);
   await expect(
-    card.getByRole('link', { name: `Join the waitlist for ${event!.name}` }),
+    card.getByRole('button', { name: `Join the waitlist for ${event!.name}` }),
   ).toBeVisible();
 
   const organiser = await apiAs(admin().email, admin().password);

@@ -55,9 +55,10 @@ test('sold-out events and impossible quantities cannot be booked', async ({ page
 
   const soldOutCard = page.getByRole('article', { name: soldOut!.name });
   await expect(soldOutCard).toContainText('Sold out');
-  await expect(
-    soldOutCard.getByRole('link', { name: `Join the waitlist for ${soldOut!.name}` }),
-  ).toBeVisible();
+  await soldOutCard.getByRole('button', { name: `Join the waitlist for ${soldOut!.name}` }).click();
+  await expect(soldOutCard.getByRole('status', { name: 'Waitlist' })).toContainText(
+    'On the waitlist — #1 in line',
+  );
 
   await page
     .getByRole('article', { name: small!.name })

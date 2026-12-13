@@ -186,11 +186,8 @@ describe('booking availability on the cards (FR-FE-06, EC-FE-01/02)', () => {
 
     const full = await screen.findByRole('article', { name: 'Full' });
     await user.click(within(full).getByRole('button', { name: 'Join the waitlist for Full' }));
-    expect(
-      await within(screen.getByRole('article', { name: 'Full' })).findByRole('button', {
-        name: 'Book Full',
-      }),
-    ).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Book Full' })).toBeEnabled();
+    expect(events.listEvents).toHaveBeenCalledTimes(2);
   });
 
   it('shows why a join failed and lets the user try again', async () => {

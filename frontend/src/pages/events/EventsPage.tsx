@@ -206,6 +206,7 @@ export function EventsPage() {
                   event={event}
                   now={new Date()}
                   onBook={canBook ? setBooking : undefined}
+                  onWaitlistSeatsAvailable={reload}
                 />
               ))}
             </motion.div>

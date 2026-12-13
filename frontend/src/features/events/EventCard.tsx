@@ -2,7 +2,9 @@ import { motion, type Variants } from 'motion/react';
 import { useId } from 'react';
 import { Link } from 'react-router';
 import type { TicketEvent } from '../../api/types';
-import { Button, ButtonLink } from '../../components/ui/Button';
+import { Button } from '../../components/ui/Button';
+import { CardWaitlistStatus } from '../waitlist/CardWaitlistStatus';
+import { useCardWaitlist } from '../waitlist/useCardWaitlist';
 import { Icon } from '../../components/ui/Icon';
 import { formatEventDate } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
@@ -50,16 +52,20 @@ export function EventCard({
   event: loaded,
   now,
   onBook,
+  onWaitlistSeatsAvailable,
 }: {
   event: TicketEvent;
   now: Date;
   /** Omitted for admins, who cannot book: the card then shows no Book button. */
   onBook?: (event: TicketEvent) => void;
+  /** A waitlist join found seats on sale again: reload so Book returns. */
+  onWaitlistSeatsAvailable?: () => void;
 }) {
   const titleId = useId();
   const { seatsFor } = useLiveSeats();
   const live = seatsFor(loaded.id);
   const event = withLiveSeats(loaded, seatsFor);
+  const waitlist = useCardWaitlist(loaded.id, onWaitlistSeatsAvailable);
   const availability = bookingAvailability(event, now);
   const start = new Date(event.startsAt);
   const style = CATEGORY_STYLES[event.category];
@@ -134,30 +140,34 @@ export function EventCard({
                 >
                   Details
                 </Link>
-                {availability === 'sold-out' ? (
-                  // The waitlist is joined on the details page, which explains that no ticket
-                  // is held (FR-FE-20, BR-23). Both roles may join (AMB-36).
-                  <ButtonLink
-                    to={`/events/${event.id}`}
-                    variant="ink"
-                    aria-label={`Join the waitlist for ${event.name}`}
-                  >
-                    Join waitlist
-                  </ButtonLink>
-                ) : (
-                  onBook && (
-                    <Button
-                      variant="ink"
-                      disabled={availability !== 'open'}
-                      onClick={() => onBook(event)}
-                      aria-label={availability === 'open' ? `Book ${event.name}` : undefined}
-                    >
-                      {bookLabels[availability]}
-                    </Button>
-                  )
-                )}
+                {availability === 'sold-out'
+                  ? // Joins at once, from the card (FR-FE-20). Both roles may join (AMB-36).
+                    (waitlist.state.status === 'idle' ||
+                      waitlist.state.status === 'joining' ||
+                      waitlist.state.status === 'error') && (
+                      <Button
+                        variant="ink"
+                        loading={waitlist.state.status === 'joining'}
+                        loadingLabel="Joining…"
+                        onClick={() => void waitlist.join()}
+                        aria-label={`Join the waitlist for ${event.name}`}
+                      >
+                        Join waitlist
+                      </Button>
+                    )
+                  : onBook && (
+                      <Button
+                        variant="ink"
+                        disabled={availability !== 'open'}
+                        onClick={() => onBook(event)}
+                        aria-label={availability === 'open' ? `Book ${event.name}` : undefined}
+                      >
+                        {bookLabels[availability]}
+                      </Button>
+                    )}
               </div>
             </div>
+            {availability === 'sold-out' && <CardWaitlistStatus state={waitlist.state} />}
           </div>
 
           {tilt.enabled && (
