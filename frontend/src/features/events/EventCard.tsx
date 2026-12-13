@@ -34,15 +34,7 @@ const ticketEntrance: Variants = {
 function SeatsTag({ seats }: { seats: number }) {
   if (seats === 0) return <span className="text-rose-700">{seatsLabel(seats)}</span>;
   if (seats <= 10) {
-    return (
-      <span className="flex items-center gap-1.5 text-amber-700">
-        <span
-          aria-hidden="true"
-          className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-amber-600 text-amber-600"
-        />
-        {seatsLabel(seats)}
-      </span>
-    );
+    return <span className="text-amber-700">{seatsLabel(seats)}</span>;
   }
   return <span className="text-ink-soft">{seatsLabel(seats)}</span>;
 }

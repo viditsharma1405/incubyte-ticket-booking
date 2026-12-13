@@ -11,7 +11,6 @@ import { EventCard } from '../../features/events/EventCard';
 import { StageHero } from '../../features/stage/StageHero';
 import { EventFilters } from '../../features/events/EventFilters';
 import { useLiveSeats } from '../../features/live/live-context';
-import { LiveBadge } from '../../features/live/LiveBadge';
 import { FILTER_FIELDS, type FilterValues } from '../../features/events/filters';
 import { endOfDayIso, startOfDayIso } from '../../lib/dates';
 import { detailedErrorMessage } from '../../lib/errors';
@@ -123,7 +122,6 @@ export function EventsPage() {
               <span aria-hidden="true" className="h-px w-10 bg-spot-400" />
               Upcoming events
             </motion.h1>
-            <LiveBadge />
           </div>
           <p className="mt-5 font-display text-[clamp(3.2rem,7vw,5.6rem)] leading-[0.85] font-black tracking-tight uppercase">
             <motion.span
