@@ -2,7 +2,7 @@ import { motion, type Variants } from 'motion/react';
 import { useId } from 'react';
 import { Link } from 'react-router';
 import type { TicketEvent } from '../../api/types';
-import { Button } from '../../components/ui/Button';
+import { Button, ButtonLink } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { formatEventDate } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
@@ -134,15 +134,27 @@ export function EventCard({
                 >
                   Details
                 </Link>
-                {onBook && (
-                  <Button
+                {availability === 'sold-out' ? (
+                  // The waitlist is joined on the details page, which explains that no ticket
+                  // is held (FR-FE-20, BR-23). Both roles may join (AMB-36).
+                  <ButtonLink
+                    to={`/events/${event.id}`}
                     variant="ink"
-                    disabled={availability !== 'open'}
-                    onClick={() => onBook(event)}
-                    aria-label={availability === 'open' ? `Book ${event.name}` : undefined}
+                    aria-label={`Join the waitlist for ${event.name}`}
                   >
-                    {bookLabels[availability]}
-                  </Button>
+                    Join waitlist
+                  </ButtonLink>
+                ) : (
+                  onBook && (
+                    <Button
+                      variant="ink"
+                      disabled={availability !== 'open'}
+                      onClick={() => onBook(event)}
+                      aria-label={availability === 'open' ? `Book ${event.name}` : undefined}
+                    >
+                      {bookLabels[availability]}
+                    </Button>
+                  )
                 )}
               </div>
             </div>

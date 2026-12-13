@@ -310,7 +310,12 @@ describe('live seat counts (FR-LIVE-02, ADR-022)', () => {
 
     source.emit('seats', { id: 'e-rock', seatsAvailable: 0, removed: false });
 
-    expect(within(card('Rock Night')).getByRole('button', { name: 'Sold out' })).toBeDisabled();
+    const rock = card('Rock Night');
+    expect(rock).toHaveTextContent('Sold out');
+    expect(within(rock).queryByRole('button', { name: /book/i })).not.toBeInTheDocument();
+    expect(
+      within(rock).getByRole('link', { name: 'Join the waitlist for Rock Night' }),
+    ).toBeInTheDocument();
   });
 
   it('drops the card when the event is removed', async () => {
