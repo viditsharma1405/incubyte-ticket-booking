@@ -96,6 +96,13 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - **Shutdown:** `src/shutdown.ts` (`b1d643a` red, `ef99f12`): HTTP stop and drain (at most grace − worker stop − 1 s, then force-close) → worker stop → pool and seat feed close → exit 0; hard exit 1 at 10 s. `WORKER_STOP_TIMEOUT_MS` ≤ 8000. Checked on the compiled server: a request in flight was answered before exit; a 30 s upload was force-closed at 4 s, exit 0 at 4.03 s.
 - **Dev database:** `20261212201957_waitlist` applied 2026-12-12 20:49:20 UTC (finished, not rolled back; 5/5 migrations; up to date). The migration only creates types, tables, indexes and constraints on the four new tables, with no UPDATE, DELETE, INSERT, DROP or TRUNCATE. The last V1 row change (booking and event) was at 20:27:19 UTC, before the migration. The waitlist tables are empty. V1 counts: 5 users, 3 events, 11 bookings (8 confirmed), 31 venues.
 
+## Tests (actual results, 2026-12-13, end of Phase 13, clean clone of `82c360a` + fresh migrated database)
+
+- Backend: **941 passed** (66 files; unit 289, integration 652); coverage statements 97.37 %, branches 94.25 %, functions 97.01 %, lines 98.80 %. Typecheck, ESLint, Prettier, build: ok.
+- Frontend: **227 passed** (23 files); statements 97.79 %, branches 93.79 %, functions 97.90 %, lines 98.79 % (the analytics chart's `ResizeObserver` callback is not covered: jsdom has none; checked in a browser). Typecheck, ESLint, Prettier, build: ok.
+- Playwright: **20 passed** (1.8 min). Migrations: 6, up to date; `migrate diff` exit 0. `npm audit`: 0 vulnerabilities in root, backend, frontend (also `--omit=dev`). `format:docs:check`: ok.
+- Earlier runs: the clean clone of `e243565` passed everything but showed frontend coverage at 96.84 % lines / 90.47 % branches, which led to `82c360a` (chart and sorting tests). The first clean clone of `82c360a`, and two local Playwright runs, failed in `screenshots.spec.ts` with one test lasting 9–15 minutes against a 30 s limit: the Mac was on battery at 4 % and entering deep idle (`pmset` log: "DarkWake from Deep Idle"), suspending the processes. On AC power, unchanged code: Playwright 20/20 locally and in the clean clone above.
+
 ## Tests (actual results, 2026-12-13, after the Phase 11 review, clean clone of `ef99f12` + fresh migrated database)
 
 - Backend: **886 passed, 0 failed** (61 files: unit 274, integration 612); coverage lines 98.70 %, branches 94.18 %, statements 97.14 %, functions 96.69 %; `shutdown.ts` 100 %.
@@ -339,7 +346,7 @@ None. (ISS-05…07 were closed in Phase 8; see Closed.)
 
 ## Latest Git Commit
 
-Phase 13: `99837f1` (planning docs) … `7094674`, then `docs: record Phase 13 analytics` and the verification-results commit (see `git log`). Nothing pushed.
+Phase 13: `99837f1` (planning docs) … `7094674`, `e243565` (docs), `82c360a` (chart/sorting tests), then the verification-results commit (see `git log`). Nothing pushed.
 Phase 11: `5a53f84` (planning docs) … `9e80a8a`; review follow-up `8e2f619`, `b1d643a`, `ef99f12`, then `docs: record the Phase 11 review follow-up` (see `git log`). Nothing pushed.
 Phase 8: `78704e8` … the final `docs: record Phase 8 status` commit (see `git log`); decisions after Phase 7: `325057b`…`e06d221`.
 Phase 7 starts at `fcaf0b6` (issue tracker) and ends with `docs: record Phase 7 frontend status` (see `git log`).

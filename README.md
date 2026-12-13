@@ -307,17 +307,16 @@ waitlist's `SEATS_AVAILABLE`/`ALREADY_ON_WAITLIST`/`WAITLIST_LIMIT_EXCEEDED`/`WA
 
 ## Test report
 
-Actual results of the latest verification run (2026-12-13, after the Phase 11 review): a fresh
-clone of `ef99f12`, `npm ci` in every package, and a new PostgreSQL database built only from the
-migrations.
+Actual results of the latest verification run (2026-12-13, end of Phase 13): a fresh clone of
+`82c360a`, `npm ci` in every package, and a new PostgreSQL database built only from the migrations.
 
 | Suite                                        | Result                              | Coverage (lines / branches) |
 | -------------------------------------------- | ----------------------------------- | --------------------------- |
-| Backend unit (Vitest)                        | 274 passed                          | —                           |
-| Backend integration (Supertest + PostgreSQL) | 612 passed                          | —                           |
-| Backend total                                | **886 passed, 0 failed** (61 files) | **98.70 % / 94.18 %**       |
-| Frontend unit and component (RTL)            | **189 passed, 0 failed** (18 files) | **99.10 % / 94.78 %**       |
-| End-to-end (Playwright, Chromium)            | **18 passed, 0 failed**             | —                           |
+| Backend unit (Vitest)                        | 289 passed                          | —                           |
+| Backend integration (Supertest + PostgreSQL) | 652 passed                          | —                           |
+| Backend total                                | **941 passed, 0 failed** (66 files) | **98.80 % / 94.25 %**       |
+| Frontend unit and component (RTL)            | **227 passed, 0 failed** (23 files) | **98.79 % / 93.79 %**       |
+| End-to-end (Playwright, Chromium)            | **20 passed, 0 failed**             | —                           |
 
 Also passing in both packages: `tsc` type checks, ESLint, Prettier, production builds and
 `npm audit` (0 vulnerabilities, including `--omit=dev`); `npm run format:docs:check` for the
