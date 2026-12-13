@@ -128,6 +128,18 @@ test.beforeAll(async () => {
   await owner.api.dispose();
 });
 
+// Later journeys share this database: leave no one waiting, since "waiting now" is current state
+// on every analytics range (analytics.spec expects an empty range to be empty).
+test.afterAll(async () => {
+  const me = await apiAs(customer.email, customer.password);
+  const res = await me.api.get('/api/waitlist/me');
+  const entries = ((await res.json()) as { data: { id: string; status: string }[] }).data;
+  for (const entry of entries.filter((e) => e.status === 'waiting' || e.status === 'notified')) {
+    expect((await me.send('delete', `/api/waitlist/${entry.id}`)).status()).toBe(204);
+  }
+  await me.api.dispose();
+});
+
 async function capture(page: Page, name: string, width: number, fullPage = true) {
   await page.evaluate(() => document.fonts.ready);
   // Let the entrance animations (staggered tickets, headline, dialogs) finish first.
