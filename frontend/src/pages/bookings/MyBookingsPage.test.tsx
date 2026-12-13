@@ -156,7 +156,7 @@ describe('cancellation (FR-FE-08)', () => {
     expect(dialog).toHaveTextContent('2 tickets');
     await user.click(within(dialog).getByRole('button', { name: /yes, cancel/i }));
 
-    expect(bookings.cancelBooking).toHaveBeenCalledWith('b-1');
+    expect(bookings.cancelBooking).toHaveBeenCalledWith('b-1', 2);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(item('Rock Night')).toHaveTextContent('Cancelled');
     expect(
@@ -197,5 +197,112 @@ describe('cancellation (FR-FE-08)', () => {
     await user.click(within(dialog).getByRole('button', { name: /yes, cancel/i }));
 
     expect(within(dialog).getByRole('button', { name: /cancelling…/i })).toBeDisabled();
+  });
+});
+
+describe('partial cancellation (FR-FE-23, ADR-027)', () => {
+  const five = () =>
+    aBooking(
+      { id: 'b-5', tickets: 5, unitPrice: '49.90', totalPrice: '249.50' },
+      { name: 'Big Night' },
+    );
+
+  async function openFive() {
+    vi.mocked(bookings.getMyBookings).mockResolvedValue([five()]);
+    const view = renderApp('/bookings');
+    await view.user.click(
+      within(await screen.findByRole('article', { name: 'Big Night' })).getByRole('button', {
+        name: /cancel booking/i,
+      }),
+    );
+    return { ...view, dialog: screen.getByRole('dialog', { name: /cancel/i }) };
+  }
+
+  it('asks how many tickets, all by default', async () => {
+    const { dialog } = await openFive();
+
+    expect(within(dialog).getByRole('spinbutton', { name: 'Tickets to cancel' })).toHaveValue(5);
+    expect(dialog).toHaveTextContent('Cancel 5 of 5 tickets · ₹249.50');
+  });
+
+  it('cancels part of the booking and shows what is left', async () => {
+    vi.mocked(bookings.cancelBooking).mockResolvedValue({
+      ...five(),
+      cancelledTickets: 2,
+      confirmedTickets: 3,
+      confirmedTotal: '149.70',
+      cancellations: [{ tickets: 2, value: '99.80', cancelledAt: NOW.toISOString() }],
+    });
+    const { dialog, user } = await openFive();
+    const count = within(dialog).getByRole('spinbutton', { name: 'Tickets to cancel' });
+
+    await user.clear(count);
+    await user.type(count, '2');
+    expect(dialog).toHaveTextContent('Cancel 2 of 5 tickets · ₹99.80');
+    await user.click(within(dialog).getByRole('button', { name: /yes, cancel 2 tickets/i }));
+
+    expect(bookings.cancelBooking).toHaveBeenCalledWith('b-5', 2);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const stub = item('Big Night');
+    expect(stub).toHaveTextContent('3 of 5 tickets confirmed · 2 cancelled');
+    expect(stub).toHaveTextContent('₹149.70');
+    expect(stub).not.toHaveTextContent('Void');
+    expect(within(stub).getByRole('button', { name: /cancel booking/i })).toBeEnabled();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '2 tickets cancelled. Those seats are back on sale for someone else.',
+    );
+  });
+
+  it.each([
+    ['0', '0'],
+    ['more than are left', '6'],
+    ['empty', ''],
+  ])('refuses %s and says what is allowed', async (_label, typed) => {
+    const { dialog, user } = await openFive();
+    const count = within(dialog).getByRole('spinbutton', { name: 'Tickets to cancel' });
+
+    await user.clear(count);
+    if (typed) await user.type(count, typed);
+
+    expect(within(dialog).getByText('Choose from 1 to 5 tickets.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /yes, cancel/i })).toBeDisabled();
+  });
+
+  it('asks no count when one ticket is left', async () => {
+    vi.mocked(bookings.getMyBookings).mockResolvedValue([
+      aBooking(
+        {
+          id: 'b-1',
+          tickets: 3,
+          cancelledTickets: 2,
+          confirmedTickets: 1,
+          confirmedTotal: '49.90',
+        },
+        { name: 'Last Seat' },
+      ),
+    ]);
+    vi.mocked(bookings.cancelBooking).mockReturnValue(new Promise(() => undefined));
+    const { user } = renderApp('/bookings');
+    await user.click(
+      within(await screen.findByRole('article', { name: 'Last Seat' })).getByRole('button', {
+        name: /cancel booking/i,
+      }),
+    );
+    const dialog = screen.getByRole('dialog', { name: /cancel/i });
+
+    expect(within(dialog).queryByRole('spinbutton')).not.toBeInTheDocument();
+    expect(dialog).toHaveTextContent('1 ticket · ₹49.90');
+    await user.click(within(dialog).getByRole('button', { name: /yes, cancel/i }));
+    expect(bookings.cancelBooking).toHaveBeenCalledWith('b-1', 1);
+  });
+
+  it('counts only confirmed tickets as seats held', async () => {
+    vi.mocked(bookings.getMyBookings).mockResolvedValue([
+      aBooking({ id: 'b-1', tickets: 5, cancelledTickets: 2, confirmedTickets: 3 }),
+    ]);
+
+    renderApp('/bookings');
+
+    expect(await screen.findByText(/1 active · 3 seats held/i)).toBeInTheDocument();
   });
 });

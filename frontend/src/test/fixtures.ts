@@ -56,6 +56,11 @@ export function aBooking(
     bookedAt: '2027-01-10T09:00:00.000Z',
     cancelledAt: null,
     cancellable: true,
+    // Nothing cancelled unless a test says so: confirmed = as booked.
+    cancelledTickets: 0,
+    confirmedTickets: overrides.tickets ?? 2,
+    confirmedTotal: overrides.totalPrice ?? '99.80',
+    cancellations: [],
     event: {
       id: 'e-1',
       code: 'ROCK-2027',

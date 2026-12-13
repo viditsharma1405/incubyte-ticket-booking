@@ -90,6 +90,13 @@ export interface Booking {
   cancelledAt: string | null;
   /** Server-computed: confirmed and the event has not started. */
   cancellable: boolean;
+  /** Partial cancellation (ADR-027): tickets/unitPrice/totalPrice stay as booked. */
+  cancelledTickets: number;
+  confirmedTickets: number;
+  /** Unit price × confirmed tickets, two decimals. */
+  confirmedTotal: string;
+  /** Every cancellation, oldest first. */
+  cancellations: { tickets: number; value: string; cancelledAt: string }[];
   event: {
     id: string;
     code: string;

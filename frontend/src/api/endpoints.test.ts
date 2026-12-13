@@ -104,11 +104,14 @@ describe('endpoint functions use the documented API contract (api-design.md)', (
     await createBooking('e1', 3);
     await getMyBookings();
     await cancelBooking('b1');
+    await cancelBooking('b1', 2);
 
     expect(request.mock.calls).toEqual([
       ['/api/events/e1/book', { method: 'POST', body: { tickets: 3 } }],
       ['/api/bookings/me'],
       ['/api/bookings/b1/cancel', { method: 'POST' }],
+      // Partial cancellation (ADR-027)
+      ['/api/bookings/b1/cancel', { method: 'POST', body: { tickets: 2 } }],
     ]);
   });
 
