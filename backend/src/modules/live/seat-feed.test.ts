@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createSeatHub, parseSeatNotification } from './seat-feed.js';
+import {
+  WAITLIST_CHANNEL,
+  createSeatHub,
+  parseSeatNotification,
+  parseWaitlistNotification,
+} from './seat-feed.js';
 
 const ID = '6f1c0f4e-3a52-4c55-9d5e-2b8a7c9d0e1f';
 
@@ -63,5 +68,30 @@ describe('createSeatHub', () => {
     hub.publish({ type: 'resync' });
 
     expect(healthy).toHaveBeenCalledOnce();
+  });
+});
+
+describe('parseWaitlistNotification (ADR-028)', () => {
+  const eventId = '6f1c0f4e-3a52-4c55-9d5e-2b8a7c9d0e1f';
+  const userId = '0b7a4f8e-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
+
+  it('reads the trigger payload', () => {
+    expect(parseWaitlistNotification(JSON.stringify({ eventId, userId }))).toEqual({
+      eventId,
+      userId,
+    });
+  });
+
+  it.each([
+    ['not JSON', '{'],
+    ['a missing user', JSON.stringify({ eventId })],
+    ['a non-uuid event', JSON.stringify({ eventId: 'x', userId })],
+    ['an array', '[]'],
+  ])('ignores %s', (_label, payload) => {
+    expect(parseWaitlistNotification(payload)).toBeNull();
+  });
+
+  it('listens on its own channel', () => {
+    expect(WAITLIST_CHANNEL).toBe('waitlist_entries');
   });
 });
