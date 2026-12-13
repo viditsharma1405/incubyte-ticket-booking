@@ -6,7 +6,7 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Current Status
 
-- Current phase: **Phase 14 — Partial cancellation and live waitlist updates: in progress** (developer request 2026-12-13: "add a feature that allows user to partially cancel the tickets, and when ticket is available in waitlist it get updated real time without refreshing the page and add test cases accordingly"; developer chose a cancellation history table and "My Waitlist + alert"; ADR-027, ADR-028, AMB-46…48). This **reverses the Phase 7 decision "Partial cancellation: not adopted"** and the Phase 13 out-of-scope note. No phase prompt file: the request came in the session.
+- Current phase: **Phase 14 — Partial cancellation and live waitlist updates: implemented, browser verification of the last fix pending (Mac on battery stalls Playwright), awaiting the developer's review** (developer request 2026-12-13: "add a feature that allows user to partially cancel the tickets, and when ticket is available in waitlist it get updated real time without refreshing the page and add test cases accordingly"; developer chose a cancellation history table and "My Waitlist + alert"; ADR-027, ADR-028, AMB-46…48). This **reverses the Phase 7 decision "Partial cancellation: not adopted"** and the Phase 13 out-of-scope note. No phase prompt file: the request came in the session.
 - Phase 13 — Admin analytics (V2): complete, awaiting the developer's review (2026-12-13; not pushed, not deployed; ADR-026, AMB-38…45). **Phase 12 (notifications) was intentionally skipped by the developer** on 2026-12-13 and is not implemented: no confirmations, reminders, change emails or notification history. Phase 13 keeps its original number.
 - Phase 11 — Waitlist (V2): complete (2026-12-13), review follow-up done (final Phase 11 HEAD `6d41cbd`); not pushed, not deployed.
 - Before V2: **Enhancements after Phase 8 — venues (ADR-019), generated event codes (ADR-020), the customer UI redesign (ADR-021) and live seat counts (ADR-022): complete, awaiting the developer's review** (not pushed). Phase 8 hardening itself is also still awaiting final review.
@@ -81,6 +81,13 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - Frontend: Join the waitlist on sold-out events (both roles; admin note), `/waitlist` My Waitlist for both roles (nav link), Leave.
 - E2E runs the backend with `EMAIL_PROVIDER=log`, `WORKER_POLL_INTERVAL_MS=200`.
 - Commits `5a53f84` (planning docs) … `71ea478` and the final status commit (see `git log`).
+
+## Implemented in Phase 14 (partial cancellation and live waitlist, 2026-12-13)
+
+- Plan `f0eabe2` (ADR-027, ADR-028, AMB-46…48, BR-31/32, EC-PC/EC-LW). Backend: `3b93759` (red) → `f9f8f08` partial cancel (migration `20261213090000_partial_cancellation`: `bookings.cancelled_tickets` + 2 CHECKs, `booking_cancellations` + backfill, `bookings_cancelled_at_idx` dropped); `aa56074` → `28003c6` analytics by ticket and by cancellation time; `6c32e85` → `8a97eb9` live waitlist (migration `20261213100000_waitlist_live_notify`: trigger `waitlist_entries_notify`; `waitlist` frames on `GET /api/live/seats`). Frontend: `9a54e2e` → `d65d112` cancel count picker and partly cancelled stub; `23e3785` → `e1d6080` live My Waitlist and `TurnAlert`; `2c3b1ae` e2e; `3c65b2f` → `07d280a` alert pinned to the viewport, invalid-count text.
+- API: cancel body `{ tickets? }` (none = all remaining), 409 `TOO_MANY_TICKETS`; Booking adds `cancelledTickets`, `confirmedTickets`, `confirmedTotal`, `cancellations[]`. Add-seats capacity counts booked − cancelled.
+- Dev database: both migrations applied 2026-12-13; row fingerprints of users/events/bookings (as-booked columns)/waitlist/outbox identical before and after the first; 5 earlier cancellations got history rows; the second is trigger-only. Backfill first checked on a pg_dump copy (dropped).
+- Honest notes: commit `d65d112` says 238 frontend tests, the run had 239. The `ticketsToCancel` unit tests and the live resync test were written after the code (integration tests were the red step). Test corrections in green commits are listed in their messages (old body-ignored test, rows the new CHECK rejects, a 400.00 expectation, "30 minutes" wording, waiting for the fake stream). A probe script against the dev app joined ART GALLERY's waitlist by mistake at 08:32 UTC and was notified ahead of the developer's account; it was made to leave through the API (the developer's re-joined entry was then notified at 08:33:37) and its user, entry and outbox rows were deleted. Analytics queries were not re-measured with EXPLAIN on a large data set. Not covered by tests: the stream's failed-waitlist-load branch and the malformed waitlist notification warning.
 
 ## Implemented in Phase 13 (admin analytics, 2026-12-13)
 
@@ -298,14 +305,16 @@ None. (ISS-16 was closed after the venue enhancement; see Closed.)
 
 ### V2 (Phase 11) accepted limitations
 
-| ID     | Limitation                                                                                                        | Why accepted                                                                                                                                                            |
-| ------ | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ISS-19 | Email addresses are not verified; someone could register with another person's address and trigger emails to it.  | Pre-existing (registration has no verification); volume is bounded by rate limits and the active-entry limit.                                                           |
-| ISS-20 | One customer per event at a time, up to 30 minutes each, so a large release reaches the waitlist slowly.          | Approved design (AMB-29); keeps the queue fair and simple without reservations.                                                                                         |
-| ISS-21 | The outbox and attempt history grow without a retention policy.                                                   | Small volumes; attempts cascade with their row, so a purge job can be added later.                                                                                      |
-| ISS-22 | The worker shares the API's database pool and runs in the API process; timing is accurate to the poll interval.   | Approved deployment model (decision 4); one connection per tick; can move to its own process later.                                                                     |
-| ISS-23 | Analytics is computed live on every request, and the event table is not paginated.                                | Measured: ≤ 30 ms per block at 600 000 bookings for typical ranges; worst case 180 ms when 1 500 events are listed. No cache or materialized view needed yet (ADR-026). |
-| ISS-24 | With `EMAIL_PROVIDER=log`, "availability emails sent" counts emails recorded as sent that never left the machine. | Development setting only; production requires `resend`. Stated in api-design 7d and AMB-40.                                                                             |
+| ID     | Limitation                                                                                                                               | Why accepted                                                                                                                                                            |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ISS-19 | Email addresses are not verified; someone could register with another person's address and trigger emails to it.                         | Pre-existing (registration has no verification); volume is bounded by rate limits and the active-entry limit.                                                           |
+| ISS-20 | One customer per event at a time, up to 30 minutes each, so a large release reaches the waitlist slowly.                                 | Approved design (AMB-29); keeps the queue fair and simple without reservations.                                                                                         |
+| ISS-21 | The outbox and attempt history grow without a retention policy.                                                                          | Small volumes; attempts cascade with their row, so a purge job can be added later.                                                                                      |
+| ISS-22 | The worker shares the API's database pool and runs in the API process; timing is accurate to the poll interval.                          | Approved deployment model (decision 4); one connection per tick; can move to its own process later.                                                                     |
+| ISS-23 | Analytics is computed live on every request, and the event table is not paginated.                                                       | Measured: ≤ 30 ms per block at 600 000 bookings for typical ranges; worst case 180 ms when 1 500 events are listed. No cache or materialized view needed yet (ADR-026). |
+| ISS-24 | With `EMAIL_PROVIDER=log`, "availability emails sent" counts emails recorded as sent that never left the machine.                        | Development setting only; production requires `resend`. Stated in api-design 7d and AMB-40.                                                                             |
+| ISS-25 | The "your turn" alert and live My Waitlist work only while the app is open; the email is still the notice that reaches a closed browser. | By design (ADR-028): the alert adds to the email.                                                                                                                       |
+| ISS-26 | Each waitlist change makes every stream waiting on that event reload its own list (one query each, coalesced per stream).                | Fine at kata scale; a very long waitlist on one event would mean many small queries per change.                                                                         |
 
 ### Deferred
 
@@ -353,6 +362,8 @@ None. (ISS-05…07 were closed in Phase 8; see Closed.)
 
 ## Latest Git Commit
 
+Phase 14: `f0eabe2` (plan) … `07d280a`, then `docs: record Phase 14` (see `git log`). Nothing pushed.
+
 Phase 13: `99837f1` (planning docs) … `7094674`, `e243565` (docs), `82c360a` (chart/sorting tests), then the verification-results commit (see `git log`). Nothing pushed.
 Phase 11: `5a53f84` (planning docs) … `9e80a8a`; review follow-up `8e2f619`, `b1d643a`, `ef99f12`, then `docs: record the Phase 11 review follow-up` (see `git log`). Nothing pushed.
 Phase 8: `78704e8` … the final `docs: record Phase 8 status` commit (see `git log`); decisions after Phase 7: `325057b`…`e06d221`.
@@ -365,9 +376,10 @@ Phase 4 ends with `docs: document authentication and record Phase 4 status` (see
 
 Claude Code transcripts: `~/.claude/projects/<encoded-dir>/<session-id>.jsonl`; current session `~/.claude/projects/<encoded-home-dir>/33a0636d-ce1d-4ab1-b790-5f070fc27382.jsonl`. After the session ends: `node scripts/export-claude-session.mjs <session>.jsonl prompts/sessions --redact "<email>=<redacted-email>" --redact "<username>=<user>"` (trial run passed). Only Claude Code was used; no ChatGPT history exists for this project (developer, 2026-12-11).
 
-## Next Recommended Task (updated at the end of Phase 13)
+## Next Recommended Task (updated in Phase 14)
 
-1. Developer's review of Phase 13 (and, still pending, the earlier enhancements and Phase 8). Nothing pushed, nothing deployed. Phase 12 was skipped by decision.
+0. On AC power: run Playwright (the last fix `07d280a` is unconfirmed in a browser) and a clean-clone verification of the final HEAD; record the numbers here and in the README.
+1. Developer's review of Phases 14 and 13 (and, still pending, the earlier enhancements and Phase 8). Nothing pushed, nothing deployed. Phase 12 was skipped by decision.
 2. To try real email: set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM_ADDRESS` in `backend/.env`. No real email has been sent so far.
 3. After the session ends: export it into `prompts/sessions/` with the script above, inspect, commit.
 4. With approval: add the GitHub remote and push (or create a bundle and run `git bundle verify`).

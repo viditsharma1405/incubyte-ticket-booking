@@ -34,14 +34,22 @@ if the event is removed; a "Live" badge says when the numbers are live. The serv
 every booking under its row lock.
 
 **Waitlist (V2, ADR-023/024).** On a sold-out event, customers can **join the waitlist** straight
-from the event card's **Join waitlist** button, or from the event page). When
+from the event card's **Join waitlist** button, or from the event page. When
 tickets come back (a cancellation, or an admin adding seats), the first customer in line gets an
 email and a 30-minute head start shown on **My Waitlist**. **No ticket is held:** tickets stay on
 open sale, first come, first served, and the customer books through the normal flow. If the window
 ends, the next customer gets their turn. A background worker inside the API process does the
 notifying and sends the email through **Resend** (or only logs it in development), after the
 database commit, with retries, and never as part of a booking. Admins may join and leave waitlists,
-but they can't book, so they are skipped and never notified.
+but they can't book, so they are skipped and never notified. **Live (ADR-028):** a customer whose turn
+comes sees an "It's your turn" alert on whatever page is open, pinned to the bottom of the screen
+with a **Book now** link, and My Waitlist updates its status and place in line without a reload.
+
+**Partial cancellation (ADR-027).** On **My Bookings**, a customer can cancel some of a booking's
+tickets (all by default) before the event starts. Those seats go straight back on sale and can wake
+the waitlist; the rest stay booked at the original price. The stub then reads, e.g., "3 of 5
+tickets confirmed · 2 cancelled". Every cancellation is recorded, and analytics counts partial
+cancellations exactly.
 
 **Design (ADR-021).** An "after dark" look built around the paper ticket: event cards are tickets
 with a coloured date stub and real perforation notches, tilting towards the pointer; the events
@@ -287,7 +295,7 @@ header (the value of the `tb_csrf` cookie).
 | POST   | `/api/events/:id/add-seats`     | admin    | Add seats: `{ "seats": n }`                                                                          |
 | POST   | `/api/events/:id/book`          | customer | Book: `{ "tickets": n }`                                                                             |
 | GET    | `/api/bookings/me`              | session  | The caller's bookings, newest first                                                                  |
-| POST   | `/api/bookings/:id/cancel`      | owner    | Cancel before the event starts                                                                       |
+| POST   | `/api/bookings/:id/cancel`      | owner    | Cancel before the event starts; optional `{ "tickets": n }` cancels only some                        |
 | POST   | `/api/events/:id/waitlist`      | session  | Join a sold-out event's waitlist (customers and admins; holds no ticket)                             |
 | GET    | `/api/waitlist/me`              | session  | The caller's waitlist entries, newest first, with place in line                                      |
 | DELETE | `/api/waitlist/:id`             | owner    | Leave a waitlist                                                                                     |
@@ -299,7 +307,7 @@ header (the value of the `tb_csrf` cookie).
 
 Error codes include `VALIDATION_ERROR` (400, with field details), `UNAUTHENTICATED` (401),
 `CSRF_REJECTED`/`FORBIDDEN`/`NOT_BOOKING_OWNER` (403), `EVENT_NOT_FOUND` (404),
-`INSUFFICIENT_SEATS`/`EVENT_STARTED`/`BOOKING_ALREADY_CANCELLED`/`VENUE_UNAVAILABLE` (409), the
+`INSUFFICIENT_SEATS`/`EVENT_STARTED`/`BOOKING_ALREADY_CANCELLED`/`TOO_MANY_TICKETS`/`VENUE_UNAVAILABLE` (409), the
 waitlist's `SEATS_AVAILABLE`/`ALREADY_ON_WAITLIST`/`WAITLIST_LIMIT_EXCEEDED`/`WAITLIST_ENTRY_NOT_ACTIVE`
 (409), `NOT_WAITLIST_OWNER` (403) and `WAITLIST_ENTRY_NOT_FOUND` (404), `RATE_LIMITED` (429) and
 `SERVICE_UNAVAILABLE` (503). Full contracts, shapes, check order and every error code:
@@ -422,8 +430,7 @@ Accepted limitations (documented in the issue tracker, `docs/engineering-context
   spelling variants.
 
 Possible future improvements: ticket categories with their own prices and seats (ISS-14), venue
-management (rename, deactivate, merge duplicates), partial
-cancellation (deliberately not built: the assessment defines whole-booking cancellation), pagination,
+management (rename, deactivate, merge duplicates), pagination,
 pushing newly created events to open pages, email confirmations, a shared rate-limit store for horizontal
 scaling, and a deployment pipeline.
 
