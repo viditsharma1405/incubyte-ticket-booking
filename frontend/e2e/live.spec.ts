@@ -15,12 +15,16 @@ test('seat counts change live in another customer’s browser, with no reload', 
 
   const context = await browser.newContext();
   const page = await context.newPage();
+  const streamOpened = page.waitForResponse(
+    (response) => response.url().endsWith('/api/live/seats') && response.ok(),
+  );
   await logIn(page, watcher.email, watcher.password);
   await page.getByLabel('Search events').fill(event!.name);
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   const card = page.getByRole('article', { name: event!.name });
   await expect(card).toContainText('Only 5 seats left');
-  await expect(page.getByText('Live', { exact: true })).toBeVisible();
+  await streamOpened;
+  await expect(page.getByText('Live', { exact: true })).toHaveCount(0);
 
   const someoneElse = await apiAs(buyer.email, buyer.password);
   const booked = await someoneElse.send('post', `/api/events/${event!.id}/book`, { tickets: 2 });

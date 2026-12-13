@@ -358,11 +358,11 @@ describe('live seat counts (FR-LIVE-02, ADR-022)', () => {
     return source;
   }
 
-  it('says the counts are live, and updates a card the moment someone books', async () => {
+  it('updates a card the moment someone books, with no "Live" badge on the page', async () => {
     const source = await liveList();
 
     expect(source.url).toBe('/api/live/seats');
-    expect(screen.getByText('Live')).toBeInTheDocument();
+    expect(screen.queryByText('Live')).not.toBeInTheDocument();
     source.emit('seats', { id: 'e-rock', seatsAvailable: 118, removed: false });
 
     expect(card('Rock Night')).toHaveTextContent('118 seats left');
@@ -391,6 +391,16 @@ describe('live seat counts (FR-LIVE-02, ADR-022)', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows a low seat count as plain text, without a blinking dot', async () => {
+    const source = await liveList();
+
+    source.emit('seats', { id: 'e-rock', seatsAvailable: 1, removed: false });
+
+    const rock = card('Rock Night');
+    expect(rock).toHaveTextContent('1 seat left');
+    expect(rock.querySelector('.animate-pulse-dot')).toBeNull();
+  });
+
   it('drops the card when the event is removed', async () => {
     const source = await liveList();
 
@@ -399,13 +409,13 @@ describe('live seat counts (FR-LIVE-02, ADR-022)', () => {
     expect(screen.queryByRole('article', { name: 'Rock Night' })).not.toBeInTheDocument();
   });
 
-  it('says when it is reconnecting, and falls back to the loaded counts', async () => {
+  it('falls back to the loaded counts while reconnecting, without a status label', async () => {
     const source = await liveList();
     source.emit('seats', { id: 'e-rock', seatsAvailable: 100, removed: false });
 
     source.fail('retrying');
 
-    expect(screen.getByText('Reconnecting…')).toBeInTheDocument();
+    expect(screen.queryByText('Reconnecting…')).not.toBeInTheDocument();
     expect(card('Rock Night')).toHaveTextContent('120 seats left');
   });
 });
