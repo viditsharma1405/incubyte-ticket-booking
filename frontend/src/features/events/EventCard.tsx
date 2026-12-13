@@ -45,6 +45,7 @@ export function EventCard({
   now,
   onBook,
   onWaitlistSeatsAvailable,
+  canJoinWaitlist = true,
 }: {
   event: TicketEvent;
   now: Date;
@@ -52,6 +53,8 @@ export function EventCard({
   onBook?: (event: TicketEvent) => void;
   /** A waitlist join found seats on sale again: reload so Book returns. */
   onWaitlistSeatsAvailable?: () => void;
+  /** False for admins: a sold-out card then offers no waitlist. */
+  canJoinWaitlist?: boolean;
 }) {
   const titleId = useId();
   const { seatsFor } = useLiveSeats();
@@ -59,6 +62,7 @@ export function EventCard({
   const event = withLiveSeats(loaded, seatsFor);
   const waitlist = useCardWaitlist(loaded.id, onWaitlistSeatsAvailable);
   const availability = bookingAvailability(event, now);
+  const offersWaitlist = availability === 'sold-out' && canJoinWaitlist;
   const start = new Date(event.startsAt);
   const style = CATEGORY_STYLES[event.category];
   const free = Number(event.ticketPrice) === 0;
@@ -132,8 +136,8 @@ export function EventCard({
                 >
                   Details
                 </Link>
-                {availability === 'sold-out'
-                  ? // Joins at once, from the card (FR-FE-20). Both roles may join (AMB-36).
+                {offersWaitlist
+                  ? // Joins at once, from the card (FR-FE-20); customers only.
                     (waitlist.state.status === 'idle' ||
                       waitlist.state.status === 'joining' ||
                       waitlist.state.status === 'error') && (
@@ -159,7 +163,7 @@ export function EventCard({
                     )}
               </div>
             </div>
-            {availability === 'sold-out' && <CardWaitlistStatus state={waitlist.state} />}
+            {offersWaitlist && <CardWaitlistStatus state={waitlist.state} />}
           </div>
 
           {tilt.enabled && (

@@ -45,8 +45,8 @@ email and a 30-minute head start shown on **My Waitlist**. **No ticket is held:*
 open sale, first come, first served, and the customer books through the normal flow. If the window
 ends, the next customer gets their turn. A background worker inside the API process does the
 notifying and sends the email through **Resend** (or only logs it in development), after the
-database commit, with retries, and never as part of a booking. Admins may join and leave waitlists,
-but they can't book, so they are skipped and never notified. **Live (ADR-028):** a customer whose turn
+database commit, with retries, and never as part of a booking. Admins can't book, so the admin
+screens offer no waitlist (the API still skips any admin entry when choosing who is next). **Live (ADR-028):** a customer whose turn
 comes sees an "It's your turn" alert on whatever page is open, pinned to the bottom of the screen
 with a **Book now** link, and My Waitlist updates its status and place in line without a reload.
 

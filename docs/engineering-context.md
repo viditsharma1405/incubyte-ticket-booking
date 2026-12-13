@@ -82,6 +82,10 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - E2E runs the backend with `EMAIL_PROVIDER=log`, `WORKER_POLL_INTERVAL_MS=200`.
 - Commits `5a53f84` (planning docs) … `71ea478` and the final status commit (see `git log`).
 
+## Admin UI without waitlists (developer request 2026-12-13, AMB-36 revised)
+
+- First "remove the my waitlist option from admin panel" (`a234e00` red → `313a661`: nav link hidden), then "remove the complete my waitlist option" (`a2c6666` red → this change): no join button or status for admins on cards and event pages; `/waitlist` is customer-only (`RequireCustomer` → `/admin`). API unchanged. Frontend 258 passed; Playwright waitlist spec 7 passed (incl. the admin journey rewritten, and the turn-alert viewport check from `07d280a`, now confirmed in a browser).
+
 ## Demo admin button (developer request 2026-12-13, ADR-030)
 
 - Developer: a one-click admin login for evaluators, "also on the live site" (chosen knowing anyone with the link becomes admin). `bd578e7` (red) → `b29ce0c` backend (1014 passed) → `65f0e32` (red) → `f9a34a9` login page button (258 passed); then `start.sh` seeds "Demo Admin" with a random password per start and `render.yaml` turns it on. Checked in the production image: both admins created, warnings logged, one click gives an admin session, a restart rotates the demo password, screenshots at 1280 and 390 px. Not covered by e2e (the Playwright API runs with the switch off).

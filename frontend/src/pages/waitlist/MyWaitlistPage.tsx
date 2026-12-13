@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { WaitlistEntry } from '../../api/types';
 import { getMyWaitlist, leaveWaitlist } from '../../api/waitlist';
-import { useCurrentUser } from '../../auth/auth-context';
 import { Alert } from '../../components/ui/Alert';
 import { Button, ButtonLink } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -20,7 +19,6 @@ export function MyWaitlistPage() {
   // While the live stream is up, its latest list replaces the loaded one (ADR-028).
   const live = useLiveWaitlist();
   const state = loaded.status === 'success' && live ? { ...loaded, data: [...live] } : loaded;
-  const isAdmin = useCurrentUser().role === 'admin';
   const [leavingId, setLeavingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
 
@@ -48,14 +46,6 @@ export function MyWaitlistPage() {
         title="My Waitlist"
         description="Sold-out events you're waiting on. When tickets come back, the first customer in line gets an email and a short head start. Nothing is held: tickets are sold first come, first served."
       />
-      {isAdmin && (
-        <div className="mb-6">
-          <Alert tone="info">
-            Admin accounts can't book, so you won't get emails from a waitlist. You can still join
-            and leave to see how it works.
-          </Alert>
-        </div>
-      )}
       {notice && (
         <div className="mb-6">
           <Alert tone={notice.tone}>{notice.text}</Alert>

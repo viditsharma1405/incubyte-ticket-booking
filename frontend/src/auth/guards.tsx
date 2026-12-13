@@ -21,7 +21,7 @@ export function RequireAdmin() {
   return <Outlet />;
 }
 
-/** Customer-only pages (My Bookings): admin accounts cannot book (AMB-18, revised). */
+/** Customer-only pages (My Bookings, My Waitlist): admin accounts cannot book (AMB-18, revised). */
 export function RequireCustomer() {
   const { state } = useAuth();
   if (state.status === 'authenticated' && state.user.role === 'admin') {

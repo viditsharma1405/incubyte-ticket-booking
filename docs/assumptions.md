@@ -47,7 +47,7 @@ Each item lists the issue, possible interpretations, the recommended default, an
 | AMB-33 | Window near the event start              | **DECIDED:** 30 minutes or until the start, whichever comes first                                           | Decided    | Waitlist          |
 | AMB-34 | Change notices for pre-V2 bookings       | **DECIDED:** yes, to every confirmed booking at fan-out time (Phase 12)                                     | Decided    | Notifications     |
 | AMB-35 | Analytics dates                          | **DECIDED:** India time, `from`/`to` inclusive (Phase 13)                                                   | Decided    | Analytics         |
-| AMB-36 | Admins on waitlists                      | **DECIDED:** may join/view/leave; never notified; no position                                               | Decided    | Waitlist          |
+| AMB-36 | Admins on waitlists                      | **DECIDED:** API may join/view/leave; never notified; no position. UI: no waitlist for admins (2026-12-13)  | Decided    | Waitlist          |
 | AMB-37 | Availability email when sold out again   | Skipped if no seats are left at send time (`no_seats`)                                                      | No         | Waitlist          |
 | AMB-38 | Which events the performance table lists | Matching the filters, with a booking made in the range or starting in it                                    | No         | Analytics         |
 | AMB-39 | Cancellation rate                        | By booking count, within the bookings-made cohort                                                           | No         | Analytics         |
@@ -270,6 +270,8 @@ India time (Asia/Kolkata), `from` and `to` inclusive.
 ### AMB-36 Admins on waitlists — **Decided 2026-12-13**
 
 Admins may join, view and leave waitlists, but they cannot book (AMB-18 unchanged), so their entries are never notified and are skipped when choosing the next customer: any number of admin entries at the front never delays a customer. Admin entries have no queue position (`position: null`, `notificationEligible: false`), and customers' positions do not count them. The UI says: "Admin accounts can't book tickets, so you won't get a ticket notification for this event."
+
+**UI revised 2026-12-13 (developer request: "remove the complete my waitlist option from admin panel").** The admin UI offers no waitlist at all: no My Waitlist link, no join button or waitlist status on sold-out cards and event pages, and `/waitlist` redirects an admin to `/admin` (`RequireCustomer`). The API is unchanged: an admin's request to join still succeeds and is handled as above (never notified, no position), and the analytics keep admin entries separate. Existing admin entries stay in the database but are not shown.
 
 ### AMB-37 Availability email when the event sells out again before it is sent
 

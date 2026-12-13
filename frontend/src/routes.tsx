@@ -34,11 +34,13 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, element: <EventsPage /> },
               { path: 'events/:id', element: <EventDetailsPage /> },
-              // Both roles (AMB-36): admins may join, but are never notified.
-              { path: 'waitlist', element: <MyWaitlistPage /> },
               {
+                // Customers only: admins cannot book, so the UI offers them no waitlist either.
                 element: <RequireCustomer />,
-                children: [{ path: 'bookings', element: <MyBookingsPage /> }],
+                children: [
+                  { path: 'bookings', element: <MyBookingsPage /> },
+                  { path: 'waitlist', element: <MyWaitlistPage /> },
+                ],
               },
               {
                 path: 'admin',

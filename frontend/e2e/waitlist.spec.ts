@@ -68,30 +68,27 @@ test('a customer can leave a waitlist', async ({ page }) => {
   await expect(entry.getByRole('button', { name: 'Leave waitlist' })).toHaveCount(0);
 });
 
-test('an admin can join a waitlist but is never offered Book', async ({ page }) => {
+test('an admin is offered no waitlist anywhere', async ({ page }) => {
   const [event] = await createEvents([{ name: `Admin WL ${unique('n')}`, seatsAvailable: 0 }]);
 
   await logIn(page, admin().email, admin().password);
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await expect(nav.getByRole('link', { name: 'Admin' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'My Waitlist' })).toHaveCount(0);
+
+  await page.getByLabel('Search events').fill(event!.name);
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  const card = page.getByRole('article', { name: event!.name });
+  await expect(card).toContainText('Sold out');
+  await expect(card.getByRole('button', { name: /waitlist/i })).toHaveCount(0);
+
   await page.goto(`/events/${event!.id}`);
   await expect(page.getByText(/admin accounts can't book tickets/i)).toBeVisible();
-  await page.getByRole('button', { name: 'Join the waitlist' }).click();
-  await expect(page.getByRole('status', { name: 'Waitlist' })).toContainText(
-    "you won't be notified",
-  );
+  await expect(page.getByRole('button', { name: /waitlist/i })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /book/i })).toHaveCount(0);
 
-  // Seats come back: admins are skipped, so the event stays on open sale with no window.
-  const organiser = await apiAs(admin().email, admin().password);
-  expect(
-    (await organiser.send('post', `/api/events/${event!.id}/add-seats`, { seats: 2 })).status(),
-  ).toBe(200);
   await page.goto('/waitlist');
-  const entry = page.getByRole('article', { name: event!.name });
-  await expect(entry).toContainText("you won't be notified");
-  await page.waitForTimeout(1000); // several worker ticks
-  await page.reload();
-  await expect(entry).toContainText('Waiting');
-  await organiser.api.dispose();
+  await expect(page).toHaveURL(/\/admin$/);
 });
 
 test('a waiting customer sees their turn live, on any page, when part of a booking is cancelled', async ({

@@ -75,8 +75,8 @@ export function EventDetailsPage() {
   const availability = bookingAvailability(event, now);
   const style = CATEGORY_STYLES[event.category];
   const start = new Date(event.startsAt);
-  // Sold out and not started: the only time a waitlist exists (BR-21).
-  const waitlist = availability === 'sold-out' && (
+  // Sold out and not started: the only time a waitlist exists (BR-21). Customers only.
+  const waitlist = canBook && availability === 'sold-out' && (
     <WaitlistJoin
       key={event.id}
       eventId={event.id}

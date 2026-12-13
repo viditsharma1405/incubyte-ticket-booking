@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
 import type { WaitlistEntry } from '../../api/types';
+import * as events from '../../api/events';
 import * as waitlist from '../../api/waitlist';
 import { signedIn } from '../../test/api-mocks';
 import { deferred } from '../../test/deferred';
@@ -177,6 +178,7 @@ describe('My Waitlist (FR-FE-21)', () => {
 describe('My Waitlist and admins (developer decision 2026-12-13, replaces AMB-36)', () => {
   it('sends an admin to the Admin page instead, without loading a waitlist', async () => {
     signedIn(aSession(anAdmin()));
+    vi.mocked(events.listEvents).mockResolvedValue([]);
 
     renderApp('/waitlist');
 
