@@ -67,6 +67,15 @@ test.beforeAll(async () => {
       startsAt: daysFromNow(3),
     },
     {
+      name: 'Laugh Riot Comedy Night',
+      venue: 'Canvas Laugh Club',
+      city: 'Mumbai',
+      category: 'theatre',
+      ticketPrice: '25.00',
+      seatsAvailable: 2,
+      startsAt: daysFromNow(11),
+    },
+    {
       name: 'Classic Film Marathon',
       venue: 'Siri Fort Auditorium',
       city: 'New Delhi',
@@ -81,14 +90,38 @@ test.beforeAll(async () => {
 
   customer = await registerUser('Priya');
   const me = await apiAs(customer.email, customer.password);
-  const book = (name: string, tickets: number) =>
-    me.send('post', `/api/events/${byName[name]}/book`, { tickets });
-  await book('Indie Rock Night', 2);
-  await book('Jazz by the Bay', 2); // sells the event out
-  const derby = (await (await book('City Derby', 1)).json()) as { data: { id: string } };
-  await me.send('post', `/api/bookings/${derby.data.id}/cancel`);
+  const arjun = await registerUser('Arjun');
+  const other = await apiAs(arjun.email, arjun.password);
+  const idOf = async (response: Promise<{ json(): Promise<unknown> }>) =>
+    ((await (await response).json()) as { data: { id: string } }).data.id;
+  const book = (name: string, tickets: number, as = me) =>
+    as.send('post', `/api/events/${byName[name]}/book`, { tickets });
+  // Partial cancellation (ADR-027): 3 booked, 1 cancelled.
+  const rock = await idOf(book('Indie Rock Night', 3));
+  await me.send('post', `/api/bookings/${rock}/cancel`, { tickets: 1 });
+  await book('Web Engineering Summit', 4);
+  const derby = await idOf(book('City Derby', 1));
+  await me.send('post', `/api/bookings/${derby}/cancel`);
   await book('Classic Film Marathon', 3);
+  // Waitlists: Arjun sells out two events; Priya joins both; one ticket comes back for the jazz,
+  // so it is Priya's turn there (ADR-024/028), and she is #1 in line for the comedy.
+  const jazz = await idOf(book('Jazz by the Bay', 2, other));
+  await book('Laugh Riot Comedy Night', 2, other);
+  await me.send('post', `/api/events/${byName['Jazz by the Bay']}/waitlist`);
+  await me.send('post', `/api/events/${byName['Laugh Riot Comedy Night']}/waitlist`);
+  await other.send('post', `/api/bookings/${jazz}/cancel`, { tickets: 1 });
+  await expect
+    .poll(
+      async () => {
+        const res = await me.api.get('/api/waitlist/me');
+        const body = (await res.json()) as { data: { status: string; event: { name: string } }[] };
+        return body.data.find((entry) => entry.event.name === 'Jazz by the Bay')?.status;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe('notified');
   await me.api.dispose();
+  await other.api.dispose();
 
   const owner = await apiAs(admin().email, admin().password);
   await owner.send('delete', `/api/events/${byName['Classic Film Marathon']}`); // -> "Event removed"
@@ -120,6 +153,11 @@ for (const width of WIDTHS) {
 
     await logIn(page, customer.email, customer.password);
     await expect(page.getByRole('article', { name: 'Indie Rock Night' })).toBeVisible();
+    const turn = page.getByRole('alert', { name: "It's your turn" });
+    await expect(turn).toContainText('Jazz by the Bay');
+    await capture(page, 'turn-alert', width, false); // pinned to the viewport
+    await turn.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(turn).toHaveCount(0);
     await capture(page, 'events', width);
 
     await page
@@ -137,11 +175,31 @@ for (const width of WIDTHS) {
     await expect(page.getByRole('heading', { level: 1, name: 'Indie Rock Night' })).toBeVisible();
     await capture(page, 'event-details', width);
 
+    await page.goto('/waitlist');
+    await expect(page.getByRole('article', { name: 'Jazz by the Bay' })).toContainText(
+      'Tickets are available',
+    );
+    await expect(page.getByRole('article', { name: 'Laugh Riot Comedy Night' })).toContainText(
+      '#1 in line',
+    );
+    await capture(page, 'my-waitlist', width);
+
     await page.goto('/bookings');
     await expect(page.getByRole('article', { name: 'Classic Film Marathon' })).toContainText(
       'Event removed',
     );
+    await expect(page.getByRole('article', { name: 'Indie Rock Night' })).toContainText(
+      '2 of 3 tickets confirmed',
+    );
     await capture(page, 'my-bookings', width);
+    await page
+      .getByRole('article', { name: 'Web Engineering Summit' })
+      .getByRole('button', { name: 'Cancel booking' })
+      .click();
+    await page.getByRole('dialog').getByLabel('Tickets to cancel').fill('2');
+    await expect(page.getByRole('dialog', { name: 'Cancel some tickets?' })).toBeVisible();
+    await capture(page, 'cancel-dialog', width, false);
+    await page.keyboard.press('Escape');
 
     const adminContext = await browser.newContext({ viewport: { width, height: 900 } });
     const adminPage = await adminContext.newPage();
@@ -159,6 +217,10 @@ for (const width of WIDTHS) {
     await expect(wankhede).toHaveAttribute('aria-disabled', 'true');
     await wankhede.scrollIntoViewIfNeeded();
     await capture(adminPage, 'admin-venue-picker', width);
+    await adminPage.goto('/analytics');
+    await expect(adminPage.getByRole('heading', { level: 1, name: 'Analytics' })).toBeVisible();
+    await expect(adminPage.getByRole('row', { name: /Indie Rock Night/ })).toBeVisible();
+    await capture(adminPage, 'analytics', width);
     await adminContext.close();
   });
 }

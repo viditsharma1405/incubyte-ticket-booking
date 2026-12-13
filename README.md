@@ -1,41 +1,92 @@
 # Event Ticket Booking System
 
-A full-stack event ticket booking application built for the Incubyte TDD kata (`docs/assignment.pdf`).
-Users register, log in, browse and search upcoming events, book tickets and cancel their bookings;
-administrators manage events and seat inventory.
+A full-stack event ticketing app built test-first for the Incubyte TDD kata
+([`docs/assignment.pdf`](docs/assignment.pdf)). Customers browse, search and book events, cancel
+some or all of their tickets, and join waitlists for sold-out shows. Seat counts and waitlist turns
+update live. Administrators manage events, venues and seats, and follow sales in an analytics
+dashboard.
 
-> **Status:** feature-complete and hardened (Phases 1–8). Every assessment requirement is
-> implemented and tested; see the [test report](#test-report) and the traceability matrix in
-> [`docs/requirements.md`](docs/requirements.md). Not deployed: it runs locally (instructions below).
+**Live demo: <https://event-tickets-r964.onrender.com>**
 
-**Live demo:** <https://event-tickets-r964.onrender.com> (free hosting; the first visit after a quiet
-spell takes about a minute). Deployment: [Deployment (Render)](#deployment-render).
-To try the admin side, click **Continue as demo admin** on the login page (a shared demo
-account, ADR-030), or register your own customer account.
+- **Try it as admin:** click **Continue as demo admin** on the login page (a shared demo account,
+  ADR-030).
+- **Try it as a customer:** register any account (no email check).
+- Hosted on Render's free plan, so the first visit after a quiet spell takes about a minute.
+
+**Stack:** React 19 · TypeScript · Tailwind CSS 4 · Express 5 · PostgreSQL 16 · Prisma 7 · Zod ·
+Vitest · Supertest · React Testing Library · Playwright. Every requirement of the assignment is
+implemented and tested: see the [test report](#test-report) and the traceability matrix in
+[`docs/requirements.md`](docs/requirements.md).
 
 ## Screenshots
 
-| Events (desktop)                                                             | My Bookings (phone)                                                                                       |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| ![Upcoming events with search and booking](docs/screenshots/events-1280.png) | ![My Bookings with confirmed, cancelled and removed-event bookings](docs/screenshots/my-bookings-375.png) |
+| Upcoming events (desktop)                                                                      | Booking dialog (phone)                                                                               |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| ![Upcoming events with search, filters and live seat counts](docs/screenshots/events-1280.png) | ![Booking dialog with the ticket count and estimated total](docs/screenshots/booking-dialog-375.png) |
 
-| Booking dialog (phone)                                                              | Admin dashboard (tablet)                                            |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| ![Booking dialog with the estimated total](docs/screenshots/booking-dialog-375.png) | ![Admin event management](docs/screenshots/admin-dashboard-768.png) |
+| My Bookings: a partly cancelled booking (phone)                                                                       | Cancelling some of a booking's tickets (phone)                                                            |
+| --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| ![My Bookings with a partly cancelled, a cancelled and a removed-event booking](docs/screenshots/my-bookings-375.png) | ![Cancel dialog choosing 2 of 4 tickets, with the refunded value](docs/screenshots/cancel-dialog-375.png) |
 
-| Venue picker (tablet): a venue already booked that day is greyed out                        |
-| ------------------------------------------------------------------------------------------- |
-| ![Searchable venue picker with a booked venue](docs/screenshots/admin-venue-picker-768.png) |
+| "It's your turn": a live waitlist alert on any page (desktop)                                 | My Waitlist: place in line and a live turn (desktop)                                      |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| ![Live alert that tickets are available, with Book now](docs/screenshots/turn-alert-1280.png) | ![My Waitlist with one waiting entry and one turn](docs/screenshots/my-waitlist-1280.png) |
 
-Every key page at 375, 768 and 1280 px is in [`docs/screenshots`](docs/screenshots) (generated by
-`frontend/e2e/screenshots.spec.ts`, which also fails if any page scrolls sideways).
+| Admin: analytics dashboard (desktop)                                                                                | Admin: event management (tablet)                                                             |
+| ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| ![Analytics with overview cards, trend chart, event table and waitlist demand](docs/screenshots/analytics-1280.png) | ![Admin dashboard with edit, delete and add seats](docs/screenshots/admin-dashboard-768.png) |
 
-### What the UI does
+| Admin: venue picker, a venue already booked that day is greyed out (tablet)                 | Event details (phone)                                                                |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| ![Searchable venue picker with a booked venue](docs/screenshots/admin-venue-picker-768.png) | ![Event details with live seats and booking](docs/screenshots/event-details-375.png) |
+
+Every key page at 375, 768 and 1280 px is in [`docs/screenshots`](docs/screenshots). They are
+generated by `frontend/e2e/screenshots.spec.ts`, which also fails if any page scrolls sideways.
+
+## Features
+
+**For customers**
+
+- **Register and log in.** Sessions are HttpOnly cookies, protected against CSRF.
+- **Browse and search** upcoming events by name, venue, category, date range and price range. The
+  filters are kept in the URL.
+- **Book tickets** from any event card or event page. A dialog checks the ticket count and shows
+  the total. The **Book** button is disabled when the event is sold out or has started.
+- **My Bookings** lists every booking with the price paid and its status. **Cancel all or only
+  some** tickets until the event starts; the cancelled seats go straight back on sale.
+- **Live seat counts:** cards change the moment anyone books or cancels ("2 just booked"), with
+  no reload.
+- **Waitlist** for sold-out events, joined with one click. When tickets come back, the first
+  customer in line gets an email, a 30-minute head start and a live **"It's your turn"** alert on
+  whatever page is open. No ticket is held: it stays first come, first served.
+
+**For administrators**
+
+- **Create, edit and delete events**, and **add seats**. Event codes are generated
+  (`EVT-000123`).
+- **Venue picker** with well-known venues, plus "add a new venue". A venue can host one event per
+  day; the database enforces this.
+- **Analytics:** bookings, tickets, booking value, cancellations (including partial ones),
+  occupancy per event, trends by day, week or month, and waitlist demand and conversion.
+
+**Under the hood**
+
+- **No overselling, ever:** row locks and database CHECK constraints, tested with concurrent
+  requests. The price is fixed at booking time.
+- **Test-driven:** red–green commits throughout, with unit, integration, component and end-to-end
+  (Playwright) tests.
+- **Secure by default:** bcrypt passwords, JWT sessions in HttpOnly cookies, CSRF tokens, role
+  checks on every endpoint, rate limits, strict security headers, and no stack traces in
+  responses.
+- **One Docker image** serves the API and the app. It is deployed on Render, migrations run at
+  start, and live updates come from PostgreSQL LISTEN/NOTIFY over Server-Sent Events.
+
+### How the features work
 
 **Live seat counts (ADR-022).** Seat counts update in every open browser the moment a booking,
 cancellation or added seats commits: a PostgreSQL trigger NOTIFYs after commit, the API LISTENs
 and pushes over Server-Sent Events. Cards show "2 just booked", sell out on the spot and disappear
-if the event is removed; a "Live" badge says when the numbers are live. The server still decides
+if the event is removed; the event page shows a "Live" badge while the numbers are live. The server still decides
 every booking under its row lock.
 
 **Waitlist (V2, ADR-023/024).** On a sold-out event, customers can **join the waitlist** straight
@@ -69,10 +120,10 @@ the system's reduced-motion setting. Fonts are bundled; nothing is loaded from t
   server stored. **My Bookings** lists every booking with its booking-time price and status, labels
   bookings of deleted events "Event removed", and offers Cancel (with confirmation) only when the
   server says the booking is cancellable. Booking is disabled for sold-out and started events.
-- **My Waitlist** (both roles) lists every waitlist joined, with the place in line, the window's
+- **My Waitlist** (customers) lists every waitlist joined, with the place in line, the window's
   remaining minutes and a Book now link when it's the customer's turn, the final status
   (booked, turn ended, left, closed), and Leave.
-- **Administrators** see **Admin** instead of My Bookings: a dashboard of upcoming events with
+- **Administrators** see **Admin** and **Analytics** instead of My Bookings and My Waitlist: a dashboard of upcoming events with
   create, edit, delete (with confirmation) and add-seats. Admin accounts cannot book (the API answers
   403). The backend enforces every permission; hiding the UI is only convenience.
 - **Analytics** (admins, V2 Phase 13, ADR-026): overview cards (bookings made, tickets, gross and
