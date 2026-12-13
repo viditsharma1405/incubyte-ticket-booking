@@ -106,6 +106,69 @@ describe('login (FR-FE-02)', () => {
   });
 });
 
+describe('demo admin login (ADR-030)', () => {
+  it('offers one click to log in as the demo admin when the server allows it', async () => {
+    signedOut();
+    vi.mocked(auth.getDemoOptions).mockResolvedValue({ adminLogin: true });
+    vi.mocked(auth.demoAdminLogin).mockResolvedValue(aSession(anAdmin()));
+    const { user } = renderApp('/login');
+
+    await user.click(await screen.findByRole('button', { name: 'Continue as demo admin' }));
+
+    expect(auth.demoAdminLogin).toHaveBeenCalledTimes(1);
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(await screen.findByRole('link', { name: /admin/i })).toBeInTheDocument();
+  });
+
+  it('explains that it is a shared demo account', async () => {
+    signedOut();
+    vi.mocked(auth.getDemoOptions).mockResolvedValue({ adminLogin: true });
+    renderApp('/login');
+
+    await screen.findByRole('button', { name: 'Continue as demo admin' });
+    expect(screen.getByText(/shared demo account/i)).toBeInTheDocument();
+  });
+
+  it('shows no button when the server does not offer it', async () => {
+    signedOut();
+    vi.mocked(auth.getDemoOptions).mockResolvedValue({ adminLogin: false });
+    renderApp('/login');
+
+    await screen.findByRole('button', { name: /^log in$/i });
+    await waitFor(() => expect(auth.getDemoOptions).toHaveBeenCalled());
+    expect(
+      screen.queryByRole('button', { name: 'Continue as demo admin' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows no button when the check fails', async () => {
+    signedOut();
+    vi.mocked(auth.getDemoOptions).mockRejectedValue(new ApiError(500, 'INTERNAL', 'Down'));
+    renderApp('/login');
+
+    await screen.findByRole('button', { name: /^log in$/i });
+    await waitFor(() => expect(auth.getDemoOptions).toHaveBeenCalled());
+    expect(
+      screen.queryByRole('button', { name: 'Continue as demo admin' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the server message if the demo login is refused', async () => {
+    signedOut();
+    vi.mocked(auth.getDemoOptions).mockResolvedValue({ adminLogin: true });
+    vi.mocked(auth.demoAdminLogin).mockRejectedValue(
+      new ApiError(503, 'DEMO_UNAVAILABLE', 'The demo admin login is not available.'),
+    );
+    const { user } = renderApp('/login');
+
+    await user.click(await screen.findByRole('button', { name: 'Continue as demo admin' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The demo admin login is not available.',
+    );
+  });
+});
+
 describe('registration (FR-FE-01)', () => {
   it('registers, logs in with the same credentials and opens the events page', async () => {
     signedOut();
