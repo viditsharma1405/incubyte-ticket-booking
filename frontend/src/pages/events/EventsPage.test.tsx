@@ -4,8 +4,9 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
 import * as events from '../../api/events';
+import * as waitlist from '../../api/waitlist';
 import { signedIn } from '../../test/api-mocks';
-import { NOW, aSession, anAdmin, anEvent } from '../../test/fixtures';
+import { NOW, aSession, aWaitlistEntry, anAdmin, anEvent } from '../../test/fixtures';
 import { FakeEventSource } from '../../test/fakeEventSource';
 import { renderApp } from '../../test/render';
 
@@ -13,6 +14,7 @@ vi.mock('../../api/auth');
 vi.mock('../../api/events');
 vi.mock('../../api/bookings');
 vi.mock('../../api/health');
+vi.mock('../../api/waitlist');
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -111,27 +113,101 @@ describe('booking availability on the cards (FR-FE-06, EC-FE-01/02)', () => {
     const full = await screen.findByRole('article', { name: 'Full' });
     expect(full).toHaveTextContent('Sold out');
     expect(within(full).queryByRole('button', { name: /book/i })).not.toBeInTheDocument();
-    expect(within(full).getByRole('link', { name: 'Join the waitlist for Full' })).toHaveAttribute(
-      'href',
-      '/events/e-full',
-    );
+    expect(within(full).getByRole('button', { name: 'Join the waitlist for Full' })).toBeEnabled();
   });
 
-  it('offers the waitlist on a sold-out card to admins too (AMB-36)', async () => {
+  it('joins the waitlist right from the card and says so', async () => {
+    vi.mocked(events.listEvents).mockResolvedValue([
+      anEvent({ id: 'e-full', name: 'Full', seatsAvailable: 0 }),
+    ]);
+    vi.mocked(waitlist.joinWaitlist).mockResolvedValue(aWaitlistEntry({ position: 1 }));
+    const { user } = renderApp('/');
+
+    const full = await screen.findByRole('article', { name: 'Full' });
+    await user.click(within(full).getByRole('button', { name: 'Join the waitlist for Full' }));
+
+    expect(waitlist.joinWaitlist).toHaveBeenCalledWith('e-full');
+    const status = await within(full).findByRole('status', { name: 'Waitlist' });
+    expect(status).toHaveTextContent('On the waitlist — #1 in line');
+    expect(status).toHaveTextContent('Not held');
+    expect(within(status).getByRole('link', { name: 'My Waitlist' })).toHaveAttribute(
+      'href',
+      '/waitlist',
+    );
+    expect(
+      within(full).queryByRole('button', { name: /join the waitlist/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('tells an admin they joined but will not be notified (AMB-36)', async () => {
     signedIn(aSession(anAdmin()));
     vi.mocked(events.listEvents).mockResolvedValue([
       anEvent({ id: 'e-full', name: 'Full', seatsAvailable: 0 }),
       anEvent({ id: 'e-open', name: 'Open', seatsAvailable: 5 }),
     ]);
-
-    renderApp('/');
+    vi.mocked(waitlist.joinWaitlist).mockResolvedValue(
+      aWaitlistEntry({ position: null, notificationEligible: false }),
+    );
+    const { user } = renderApp('/');
 
     const full = await screen.findByRole('article', { name: 'Full' });
-    expect(
-      within(full).getByRole('link', { name: 'Join the waitlist for Full' }),
-    ).toBeInTheDocument();
     const open = screen.getByRole('article', { name: 'Open' });
-    expect(within(open).queryByRole('link', { name: /waitlist/i })).not.toBeInTheDocument();
+    expect(within(open).queryByRole('button', { name: /waitlist/i })).not.toBeInTheDocument();
+    await user.click(within(full).getByRole('button', { name: 'Join the waitlist for Full' }));
+    expect(await within(full).findByRole('status', { name: 'Waitlist' })).toHaveTextContent(
+      "On the waitlist — admins aren't notified",
+    );
+  });
+
+  it('says so when the account is already on the waitlist', async () => {
+    vi.mocked(events.listEvents).mockResolvedValue([
+      anEvent({ id: 'e-full', name: 'Full', seatsAvailable: 0 }),
+    ]);
+    vi.mocked(waitlist.joinWaitlist).mockRejectedValue(
+      new ApiError(409, 'ALREADY_ON_WAITLIST', 'You are already on the waitlist for this event.'),
+    );
+    const { user } = renderApp('/');
+
+    const full = await screen.findByRole('article', { name: 'Full' });
+    await user.click(within(full).getByRole('button', { name: 'Join the waitlist for Full' }));
+    expect(await within(full).findByRole('status', { name: 'Waitlist' })).toHaveTextContent(
+      'Already on the waitlist',
+    );
+  });
+
+  it('reloads the list when seats came back before the join', async () => {
+    vi.mocked(events.listEvents)
+      .mockResolvedValueOnce([anEvent({ id: 'e-full', name: 'Full', seatsAvailable: 0 })])
+      .mockResolvedValue([anEvent({ id: 'e-full', name: 'Full', seatsAvailable: 2 })]);
+    vi.mocked(waitlist.joinWaitlist).mockRejectedValue(
+      new ApiError(409, 'SEATS_AVAILABLE', 'Seats are available: book instead.'),
+    );
+    const { user } = renderApp('/');
+
+    const full = await screen.findByRole('article', { name: 'Full' });
+    await user.click(within(full).getByRole('button', { name: 'Join the waitlist for Full' }));
+    expect(
+      await within(screen.getByRole('article', { name: 'Full' })).findByRole('button', {
+        name: 'Book Full',
+      }),
+    ).toBeEnabled();
+  });
+
+  it('shows why a join failed and lets the user try again', async () => {
+    vi.mocked(events.listEvents).mockResolvedValue([
+      anEvent({ id: 'e-full', name: 'Full', seatsAvailable: 0 }),
+    ]);
+    vi.mocked(waitlist.joinWaitlist).mockRejectedValueOnce(
+      new ApiError(503, 'SERVICE_UNAVAILABLE', 'The service is temporarily unavailable.'),
+    );
+    const { user } = renderApp('/');
+
+    const full = await screen.findByRole('article', { name: 'Full' });
+    await user.click(within(full).getByRole('button', { name: 'Join the waitlist for Full' }));
+    expect(await within(full).findByRole('alert')).toHaveTextContent(
+      'The service is temporarily unavailable.',
+    );
+    expect(within(full).getByRole('button', { name: 'Join the waitlist for Full' })).toBeEnabled();
   });
 
   it('disables Book once the event has started while the page was open', async () => {
@@ -314,7 +390,7 @@ describe('live seat counts (FR-LIVE-02, ADR-022)', () => {
     expect(rock).toHaveTextContent('Sold out');
     expect(within(rock).queryByRole('button', { name: /book/i })).not.toBeInTheDocument();
     expect(
-      within(rock).getByRole('link', { name: 'Join the waitlist for Rock Night' }),
+      within(rock).getByRole('button', { name: 'Join the waitlist for Rock Night' }),
     ).toBeInTheDocument();
   });
 
