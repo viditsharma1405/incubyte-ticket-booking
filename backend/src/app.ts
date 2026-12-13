@@ -59,6 +59,7 @@ import { createOriginCheck } from './shared/http/origin-check.js';
 import { createRateLimiter } from './shared/http/rate-limit.js';
 import { createJsonLogger, type Logger } from './shared/logger.js';
 import { requestId } from './shared/http/request-id.js';
+import { createFrontendStatic } from './shared/http/frontend-static.js';
 
 export interface AppDependencies {
   db: Database;
@@ -202,6 +203,10 @@ export function createApp({
 
   app.use('/api', createWaitlistRouter({ waitlist, auth: authMiddleware }));
   app.use('/api/admin/analytics', createAnalyticsRouter({ analytics, auth: authMiddleware }));
+
+  if (config.FRONTEND_DIST_DIR) {
+    app.use(createFrontendStatic(config.FRONTEND_DIST_DIR));
+  }
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

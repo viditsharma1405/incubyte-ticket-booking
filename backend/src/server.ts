@@ -3,7 +3,7 @@ import { createApp } from './app.js';
 import { createBackgroundWorker, createEmailSender } from './background.js';
 import { createShutdown } from './shutdown.js';
 import { createLiveStreams, createPgSeatFeed } from './modules/live/index.js';
-import { ConfigError, parseEnv } from './config/env.js';
+import { ConfigError, configWarnings, parseEnv } from './config/env.js';
 import { systemClock } from './shared/clock/clock.js';
 import { createPrismaClient } from './shared/db/prisma.js';
 import { createJsonLogger } from './shared/logger.js';
@@ -25,6 +25,10 @@ try {
     process.exit(1);
   }
   throw error;
+}
+
+for (const warning of configWarnings(env)) {
+  logger.warn(warning);
 }
 
 const db = createPrismaClient(env.DATABASE_URL, {

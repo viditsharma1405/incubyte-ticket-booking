@@ -75,6 +75,7 @@ describe('parseEnv', () => {
       ANALYTICS_MAX_RANGE_DAYS: 366,
       EMAIL_PROVIDER: 'log',
       EMAIL_FROM_NAME: 'Event Tickets',
+      ALLOW_LOG_EMAIL_IN_PRODUCTION: false,
     });
   });
 

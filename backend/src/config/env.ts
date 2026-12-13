@@ -132,6 +132,13 @@ const envSchema = z
       .regex(/^[^<>"\r\n,;]+$/, 'must not contain < > " , ; or line breaks')
       .default('Event Tickets'),
     EMAIL_REPLY_TO: optional(z.email({ error: 'must be an email address' })),
+    /** ADR-029: production may run on log-only email, but only when this says so. */
+    ALLOW_LOG_EMAIL_IN_PRODUCTION: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    /** ADR-029: the built frontend to serve from the API's origin; absent = serve none. */
+    FRONTEND_DIST_DIR: optional(z.string().trim().min(1)),
   })
   .superRefine((env, ctx) => {
     if (env.CSRF_SECRET === env.JWT_SECRET) {
@@ -169,7 +176,11 @@ const envSchema = z
         }
       }
     }
-    if (env.NODE_ENV === 'production' && env.EMAIL_PROVIDER !== 'resend') {
+    if (
+      env.NODE_ENV === 'production' &&
+      env.EMAIL_PROVIDER !== 'resend' &&
+      !env.ALLOW_LOG_EMAIL_IN_PRODUCTION
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['EMAIL_PROVIDER'],
@@ -190,6 +201,17 @@ export type Env = z.infer<typeof envSchema>;
 /** Thrown when the environment is invalid. The message names variables, never their values. */
 export class ConfigError extends Error {
   override readonly name = 'ConfigError';
+}
+
+/** Settings that are allowed but worth a line in the start-up log (names only, never values). */
+export function configWarnings(env: Env): string[] {
+  const warnings: string[] = [];
+  if (env.NODE_ENV === 'production' && env.EMAIL_PROVIDER === 'log') {
+    warnings.push(
+      'EMAIL_PROVIDER is log in production: emails are only written to the log, none is sent',
+    );
+  }
+  return warnings;
 }
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
