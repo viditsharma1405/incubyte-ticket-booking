@@ -7,6 +7,7 @@ import { Button, ButtonLink } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { LoadingState } from '../../components/ui/Spinner';
+import { useLiveWaitlist } from '../../features/live/live-context';
 import { WaitlistItem } from '../../features/waitlist/WaitlistItem';
 import { errorMessage } from '../../lib/errors';
 import { useAsyncData } from '../../lib/useAsyncData';
@@ -15,7 +16,10 @@ type Notice = { tone: 'success' | 'error'; text: string };
 
 /** Every waitlist the account joined, newest first (FR-FE-21). */
 export function MyWaitlistPage() {
-  const { state, reload, setData } = useAsyncData(getMyWaitlist, []);
+  const { state: loaded, reload, setData } = useAsyncData(getMyWaitlist, []);
+  // While the live stream is up, its latest list replaces the loaded one (ADR-028).
+  const live = useLiveWaitlist();
+  const state = loaded.status === 'success' && live ? { ...loaded, data: [...live] } : loaded;
   const isAdmin = useCurrentUser().role === 'admin';
   const [leavingId, setLeavingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);

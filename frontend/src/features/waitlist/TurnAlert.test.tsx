@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as bookings from '../../api/bookings';
 import { signedIn } from '../../test/api-mocks';
@@ -44,7 +44,7 @@ afterEach(() => {
 async function onBookingsPage() {
   const view = renderApp('/bookings');
   await screen.findByRole('heading', { name: 'My Bookings' });
-  const source = FakeEventSource.latest();
+  const source = await waitFor(() => FakeEventSource.latest());
   source.open();
   return { ...view, source };
 }
@@ -59,7 +59,7 @@ describe('the "your turn" alert', () => {
 
     const alert = turnAlert()!;
     expect(alert).toHaveTextContent('Tickets are available for Rock Night');
-    expect(alert).toHaveTextContent('30 minutes');
+    expect(alert).toHaveTextContent('first in line for 30 more minutes');
     expect(alert).toHaveTextContent('Not held');
     expect(within(alert).getByRole('link', { name: 'Book now' })).toHaveAttribute(
       'href',
@@ -101,7 +101,7 @@ describe('the "your turn" alert', () => {
     signedIn(aSession(anAdmin()));
     const view = renderApp('/admin');
     await screen.findByRole('heading', { level: 1 });
-    const source = FakeEventSource.latest();
+    const source = await waitFor(() => FakeEventSource.latest());
     source.open();
 
     source.emit('waitlist', [

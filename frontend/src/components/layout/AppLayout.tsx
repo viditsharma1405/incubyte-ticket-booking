@@ -1,6 +1,7 @@
 import { motion } from 'motion/react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { LiveSeatsProvider } from '../../features/live/LiveSeatsProvider';
+import { TurnAlert } from '../../features/waitlist/TurnAlert';
 import { useAuth } from '../../auth/auth-context';
 import { Button } from '../ui/Button';
 import { ApiStatus } from './ApiStatus';
@@ -133,6 +134,7 @@ export function AppLayout() {
         <Stagelights />
         <Header />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
+          <TurnAlert />
           <motion.div
             key={pathname}
             initial={{ opacity: 0, y: 14 }}

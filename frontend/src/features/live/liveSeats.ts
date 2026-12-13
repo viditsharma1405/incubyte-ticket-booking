@@ -1,7 +1,9 @@
 /*
  * Live seat counts (ADR-022): one EventSource on GET /api/live/seats. The server sends a
- * snapshot of every upcoming event, then each committed change.
+ * snapshot of every upcoming event, then each committed change. The same stream carries the
+ * account's own waitlist entries (`waitlist` frames, ADR-028).
  */
+import type { WaitlistEntry } from '../../api/types';
 
 export type LiveStatus = 'off' | 'connecting' | 'live' | 'reconnecting';
 
@@ -17,6 +19,8 @@ export interface LiveSeat {
 export interface LiveSnapshot {
   status: LiveStatus;
   seats: ReadonlyMap<string, LiveSeat>;
+  /** The account's waitlist entries from the latest frame; null until one arrives. */
+  waitlist: readonly WaitlistEntry[] | null;
 }
 
 export interface LiveSeatsStore {
@@ -27,7 +31,7 @@ export interface LiveSeatsStore {
   close(): void;
 }
 
-export const OFF: LiveSnapshot = { status: 'off', seats: new Map() };
+export const OFF: LiveSnapshot = { status: 'off', seats: new Map(), waitlist: null };
 const CLOSED = 2; // EventSource.CLOSED
 
 const isCount = (value: unknown): value is number =>
@@ -68,13 +72,30 @@ function parseChange(
   return { id: value.id, seatsAvailable: value.seatsAvailable, removed: value.removed };
 }
 
+/** A waitlist frame: a list of entries, each with an id, a status and an event id. */
+function parseWaitlist(data: string): WaitlistEntry[] | null {
+  const value = parse(data);
+  if (!Array.isArray(value)) return null;
+  const valid = value.every((item: unknown) => {
+    const entry = item as { id?: unknown; status?: unknown; event?: { id?: unknown } } | null;
+    return (
+      typeof entry?.id === 'string' &&
+      typeof entry.status === 'string' &&
+      typeof entry.event?.id === 'string'
+    );
+  });
+  return valid ? (value as WaitlistEntry[]) : null;
+}
+
 export function createLiveSeatsStore({
   url = '/api/live/seats',
   retryMs = 15_000,
 }: { url?: string; retryMs?: number } = {}): LiveSeatsStore {
   const listeners = new Set<() => void>();
   const Source = (globalThis as { EventSource?: typeof EventSource }).EventSource;
-  let state: LiveSnapshot = Source ? { status: 'connecting', seats: new Map() } : OFF;
+  let state: LiveSnapshot = Source
+    ? { status: 'connecting', seats: new Map(), waitlist: null }
+    : OFF;
   let source: EventSource | null = null;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let closed = !Source;
@@ -109,6 +130,10 @@ export function createLiveSeatsStore({
           ]),
         ),
       });
+    });
+    current.addEventListener('waitlist', (message: MessageEvent<string>) => {
+      const waitlist = parseWaitlist(message.data);
+      if (waitlist) set({ waitlist });
     });
     current.addEventListener('seats', (message: MessageEvent<string>) => {
       const update = parseChange(message.data);
