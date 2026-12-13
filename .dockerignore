@@ -1,0 +1,15 @@
+# Keep the build context small and free of secrets.
+**/node_modules
+**/dist
+**/coverage
+**/.env
+**/.env.*
+!**/.env.example
+**/src/generated
+.git
+prompts
+screenshots
+docs
+frontend/test-results
+frontend/playwright-report
+*.bundle

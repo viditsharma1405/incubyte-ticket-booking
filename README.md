@@ -364,20 +364,33 @@ What the tests cover, beyond the happy paths:
 Re-run: `cd backend && npm run test:coverage`, `cd frontend && npm run test:coverage`, then
 `cd frontend && npm run test:e2e` (not at the same time as the backend integration tests).
 
-## Running in production (not deployed)
+## Deployment (Render)
 
-The project has not been deployed. A production setup would be:
+The repository deploys as **one Docker container** that serves both the API and the built frontend
+from the same address, plus a managed PostgreSQL database (ADR-029). `render.yaml` describes both.
+Not deployed yet: the steps below need the GitHub repository and a Render account.
 
-1. `cd backend && npm ci && npm run build && npm run db:migrate:deploy && npm run seed:admin:prod`,
-   then `NODE_ENV=production npm start` with real secrets, `COOKIE_SECURE=true` and `APP_ORIGIN` set
-   to the public https origin. Production refuses to start without `EMAIL_PROVIDER=resend`,
-   `RESEND_API_KEY` and an `EMAIL_FROM_ADDRESS` on a domain verified in Resend. The waitlist worker
-   runs inside the API process (several instances may run it side by side).
-2. `cd frontend && npm ci && npm run build`, and serve `frontend/dist` from the **same origin** as the
-   API: a reverse proxy (e.g. nginx) serves the static files and forwards `/api` to the API process.
-   Set `TRUST_PROXY` to that proxy (for example `1` or its address).
-3. Terminate TLS at the proxy. Logs are JSON lines on stderr; `GET /api/health` suits a load-balancer
-   check; the process shuts down gracefully on `SIGTERM`.
+1. Push the repository to GitHub.
+2. In the Render dashboard: **New → Blueprint**, pick the repository, and apply `render.yaml`.
+3. When asked, enter `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12+ characters) for the administrator.
+   Render generates `JWT_SECRET` and `CSRF_SECRET`; nothing secret is in the repository.
+4. Wait for the first deploy. At each start the container runs `prisma migrate deploy`, creates
+   or updates the administrator, then starts the server. `APP_ORIGIN` defaults to the service's
+   own `https://….onrender.com` address (`RENDER_EXTERNAL_URL`); set it to use a custom domain.
+5. Open the service URL. `GET /api/health` is the health check.
+
+Choices and limits:
+
+- **Email is only logged** (`EMAIL_PROVIDER=log` with `ALLOW_LOG_EMAIL_IN_PRODUCTION=true`): no
+  email leaves the server, and the log says so at start. Waitlist turns still show in the app.
+  For real email, verify a domain in Resend and set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and
+  `EMAIL_FROM_ADDRESS` (then remove `ALLOW_LOG_EMAIL_IN_PRODUCTION`).
+- **Free plan:** the service sleeps after 15 idle minutes (the first visit then takes a while,
+  and the waitlist worker pauses), and the free database expires after 30 days.
+- **Elsewhere:** the same image runs on any Docker host:
+  `docker build -t event-tickets .`, then run it with `DATABASE_URL`, `JWT_SECRET`, `CSRF_SECRET`,
+  `APP_ORIGIN` (the public https origin), `TRUST_PROXY` (proxy hops in front), and the email
+  settings above. The process shuts down gracefully on `SIGTERM`; logs are JSON lines on stderr.
 
 ## Engineering decisions
 
