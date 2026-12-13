@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
 import * as events from '../../api/events';
 import { signedIn } from '../../test/api-mocks';
-import { NOW, aSession, anEvent } from '../../test/fixtures';
+import { NOW, aSession, anAdmin, anEvent } from '../../test/fixtures';
 import { FakeEventSource } from '../../test/fakeEventSource';
 import { renderApp } from '../../test/render';
 
@@ -101,13 +101,37 @@ describe('booking availability on the cards (FR-FE-06, EC-FE-01/02)', () => {
     expect(open).toHaveTextContent('Only 3 seats left');
   });
 
-  it('disables Book and says Sold out when no seats are left', async () => {
-    vi.mocked(events.listEvents).mockResolvedValue([anEvent({ name: 'Full', seatsAvailable: 0 })]);
+  it('says Sold out and offers the waitlist instead of Book when no seats are left (FR-FE-20)', async () => {
+    vi.mocked(events.listEvents).mockResolvedValue([
+      anEvent({ id: 'e-full', name: 'Full', seatsAvailable: 0 }),
+    ]);
 
     renderApp('/');
 
     const full = await screen.findByRole('article', { name: 'Full' });
-    expect(within(full).getByRole('button', { name: /sold out/i })).toBeDisabled();
+    expect(full).toHaveTextContent('Sold out');
+    expect(within(full).queryByRole('button', { name: /book/i })).not.toBeInTheDocument();
+    expect(within(full).getByRole('link', { name: 'Join the waitlist for Full' })).toHaveAttribute(
+      'href',
+      '/events/e-full',
+    );
+  });
+
+  it('offers the waitlist on a sold-out card to admins too (AMB-36)', async () => {
+    signedIn(aSession(anAdmin()));
+    vi.mocked(events.listEvents).mockResolvedValue([
+      anEvent({ id: 'e-full', name: 'Full', seatsAvailable: 0 }),
+      anEvent({ id: 'e-open', name: 'Open', seatsAvailable: 5 }),
+    ]);
+
+    renderApp('/');
+
+    const full = await screen.findByRole('article', { name: 'Full' });
+    expect(
+      within(full).getByRole('link', { name: 'Join the waitlist for Full' }),
+    ).toBeInTheDocument();
+    const open = screen.getByRole('article', { name: 'Open' });
+    expect(within(open).queryByRole('link', { name: /waitlist/i })).not.toBeInTheDocument();
   });
 
   it('disables Book once the event has started while the page was open', async () => {
