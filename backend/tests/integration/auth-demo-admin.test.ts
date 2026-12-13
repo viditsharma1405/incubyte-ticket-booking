@@ -10,6 +10,10 @@ import { expectError } from '../helpers/http.js';
  * One-click demo admin login (ADR-030): only with DEMO_ADMIN_LOGIN=true, only into the
  * admin account named by DEMO_ADMIN_EMAIL, and no password ever reaches the browser.
  */
+interface LoginBody {
+  data: { user: { email: string; role: string; name: string } };
+}
+
 const prisma = createTestPrisma();
 const DEMO = 'demo-admin@example.com';
 const enabled = createTestApp(prisma, {
@@ -46,7 +50,11 @@ describe('POST /api/auth/demo-admin', () => {
     const res = await request(enabled).post('/api/auth/demo-admin').send({});
 
     expect(res.status).toBe(200);
-    expect(res.body.data.user).toMatchObject({ email: DEMO, role: 'admin', name: 'Demo Admin' });
+    expect((res.body as LoginBody).data.user).toMatchObject({
+      email: DEMO,
+      role: 'admin',
+      name: 'Demo Admin',
+    });
     const cookies = setCookies(res);
     expect(cookies['tb_session']?.attributes).toContain('httponly');
     expect(cookies['tb_csrf']?.value).toBeTruthy();
@@ -102,7 +110,7 @@ describe('POST /api/auth/demo-admin', () => {
       .send({ email: 'other-admin@example.com' });
 
     expect(res.status).toBe(200);
-    expect(res.body.data.user.email).toBe(DEMO);
+    expect((res.body as LoginBody).data.user.email).toBe(DEMO);
   });
 
   it('is refused from another website', async () => {

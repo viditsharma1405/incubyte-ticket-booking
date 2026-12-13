@@ -139,6 +139,12 @@ const envSchema = z
       .transform((value) => value === 'true'),
     /** ADR-029: the built frontend to serve from the API's origin; absent = serve none. */
     FRONTEND_DIST_DIR: optional(z.string().trim().min(1)),
+    /** ADR-030: a one-click login into the DEMO_ADMIN_EMAIL admin account, for evaluators. */
+    DEMO_ADMIN_LOGIN: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    DEMO_ADMIN_EMAIL: optional(z.email({ error: 'must be an email address' })),
   })
   .superRefine((env, ctx) => {
     if (env.CSRF_SECRET === env.JWT_SECRET) {
@@ -187,6 +193,13 @@ const envSchema = z
         message: 'must be resend in production',
       });
     }
+    if (env.DEMO_ADMIN_LOGIN && !env.DEMO_ADMIN_EMAIL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DEMO_ADMIN_EMAIL'],
+        message: 'is required with DEMO_ADMIN_LOGIN',
+      });
+    }
     if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {
       ctx.addIssue({
         code: 'custom',
@@ -210,6 +223,9 @@ export function configWarnings(env: Env): string[] {
     warnings.push(
       'EMAIL_PROVIDER is log in production: emails are only written to the log, none is sent',
     );
+  }
+  if (env.DEMO_ADMIN_LOGIN) {
+    warnings.push('DEMO_ADMIN_LOGIN is on: anyone can log in as the demo admin with one click');
   }
   return warnings;
 }

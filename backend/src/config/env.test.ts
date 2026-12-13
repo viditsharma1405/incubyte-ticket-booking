@@ -76,6 +76,7 @@ describe('parseEnv', () => {
       EMAIL_PROVIDER: 'log',
       EMAIL_FROM_NAME: 'Event Tickets',
       ALLOW_LOG_EMAIL_IN_PRODUCTION: false,
+      DEMO_ADMIN_LOGIN: false,
     });
   });
 

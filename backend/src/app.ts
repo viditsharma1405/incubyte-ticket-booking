@@ -158,6 +158,7 @@ export function createApp({
         limit: config.AUTH_RATE_LIMIT_MAX,
       }),
       secureCookies: config.COOKIE_SECURE,
+      demoAdminEmail: config.DEMO_ADMIN_LOGIN ? config.DEMO_ADMIN_EMAIL : undefined,
     }),
   );
   app.use('/api/venues', createVenuesRouter({ venues, auth: authMiddleware }));

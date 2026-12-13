@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from 'express';
+import { Router, type RequestHandler, type Response } from 'express';
 import { parseInput } from '../../shared/http/validation.js';
 import { toUserDto } from '../users/index.js';
 import {
@@ -9,7 +9,7 @@ import {
 } from './auth.cookies.js';
 import { currentAuth, readCookie } from './auth.middleware.js';
 import { loginSchema, registerSchema } from './auth.schemas.js';
-import type { AuthService } from './auth.service.js';
+import type { AuthService, LoginResult } from './auth.service.js';
 import type { CsrfTokens } from './csrf-token.js';
 
 export function createAuthRouter({
@@ -18,12 +18,15 @@ export function createAuthRouter({
   authenticate,
   credentialsLimiter,
   secureCookies,
+  demoAdminEmail,
 }: {
   auth: AuthService;
   csrf: CsrfTokens;
   authenticate: RequestHandler;
   credentialsLimiter: RequestHandler;
   secureCookies: boolean;
+  /** ADR-030: set only when DEMO_ADMIN_LOGIN is on. */
+  demoAdminEmail?: string | undefined;
 }): Router {
   const router = Router();
 
@@ -33,13 +36,28 @@ export function createAuthRouter({
     res.status(201).json({ data: { user: toUserDto(user) } });
   });
 
-  router.post('/login', credentialsLimiter, async (req, res) => {
-    const input = parseInput(loginSchema, req.body);
-    const result = await auth.login(input);
+  const sendSession = (res: Response, result: LoginResult) => {
     setSessionCookies(res, result, secureCookies);
     // The token travels only in the HttpOnly cookie, never in the body (ADR-007).
     res.json({ data: { user: toUserDto(result.user), expiresAt: result.expiresAt.toISOString() } });
+  };
+
+  router.post('/login', credentialsLimiter, async (req, res) => {
+    const input = parseInput(loginSchema, req.body);
+    sendSession(res, await auth.login(input));
   });
+
+  // ADR-030: the login page asks whether to offer the one-click demo admin button.
+  router.get('/demo', (_req, res) => {
+    res.json({ data: { adminLogin: demoAdminEmail !== undefined } });
+  });
+
+  if (demoAdminEmail !== undefined) {
+    // The account is fixed by the server; the request body is ignored.
+    router.post('/demo-admin', credentialsLimiter, async (_req, res) => {
+      sendSession(res, await auth.demoAdminLogin(demoAdminEmail));
+    });
+  }
 
   // The SPA cannot read the HttpOnly cookie, so it asks who is logged in.
   router.get('/me', authenticate, (req, res) => {

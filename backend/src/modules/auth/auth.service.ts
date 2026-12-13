@@ -17,6 +17,8 @@ export interface LoginResult {
 export interface AuthService {
   register(input: RegisterInput): Promise<UserRecord>;
   login(input: LoginInput): Promise<LoginResult>;
+  /** ADR-030: a session for the given admin account, without a password (demo only). */
+  demoAdminLogin(email: string): Promise<LoginResult>;
 }
 
 export function createAuthService({
@@ -30,6 +32,16 @@ export function createAuthService({
   sessions: SessionTokens;
   csrf: CsrfTokens;
 }): AuthService {
+  function startSession(user: UserRecord): LoginResult {
+    const session = sessions.issue({ userId: user.id, role: user.role });
+    return {
+      user,
+      sessionToken: session.token,
+      csrfToken: csrf.issue(session.jti),
+      expiresAt: session.expiresAt,
+    };
+  }
+
   return {
     async register({ name, email, password }) {
       const passwordHash = await hasher.hash(password);
@@ -45,6 +57,15 @@ export function createAuthService({
       }
     },
 
+    async demoAdminLogin(email) {
+      const user = await users.findByEmail(email);
+      // Never a customer account, even one registered with the demo address.
+      if (!user || user.role !== 'admin') {
+        throw new AppError(503, 'DEMO_UNAVAILABLE', 'The demo admin login is not available.');
+      }
+      return startSession(user);
+    },
+
     async login({ email, password }) {
       const user = await users.findByEmail(email);
       // Always runs bcrypt, and gives one answer for unknown email and wrong password,
@@ -53,13 +74,7 @@ export function createAuthService({
       if (!user || !valid) {
         throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
       }
-      const session = sessions.issue({ userId: user.id, role: user.role });
-      return {
-        user,
-        sessionToken: session.token,
-        csrfToken: csrf.issue(session.jti),
-        expiresAt: session.expiresAt,
-      };
+      return startSession(user);
     },
   };
 }
