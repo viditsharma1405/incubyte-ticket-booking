@@ -179,7 +179,7 @@ describe('My Waitlist for admins (AMB-36)', () => {
     signedIn(aSession(anAdmin()));
   });
 
-  it('is reachable from the admin navigation and explains admins are never notified', async () => {
+  it('is not in the admin navigation, but the page still explains admins are never notified', async () => {
     vi.mocked(waitlist.getMyWaitlist).mockResolvedValue([
       aWaitlistEntry({ position: null, notificationEligible: false }, { name: 'Rock Night' }),
     ]);
@@ -187,7 +187,8 @@ describe('My Waitlist for admins (AMB-36)', () => {
     renderApp('/waitlist');
 
     const nav = await screen.findByRole('navigation', { name: 'Main' });
-    expect(within(nav).getByRole('link', { name: 'My Waitlist' })).toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: 'My Waitlist' })).not.toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Admin' })).toBeInTheDocument();
     expect(await screen.findByText(/admin accounts can't book/i)).toBeInTheDocument();
     const rock = await screen.findByRole('article', { name: 'Rock Night' });
     expect(rock).toHaveTextContent(/won't be notified/i);
