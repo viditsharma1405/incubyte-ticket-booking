@@ -75,7 +75,7 @@ describe('GET /api/bookings/me (FR-BKG-03, EC-ME-01..07)', () => {
     const booking = await book(event.id, 1);
     await prisma.booking.update({
       where: { id: booking.id },
-      data: { status: 'cancelled', cancelledAt: NOW },
+      data: { status: 'cancelled', cancelledTickets: 1, cancelledAt: NOW },
     });
 
     expect(await myBookings()).toMatchObject([

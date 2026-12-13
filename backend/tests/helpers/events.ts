@@ -76,8 +76,9 @@ export async function createConfirmedBooking(
 export async function capacityOf(db: Database, eventId: string) {
   const event = await db.event.findUniqueOrThrow({ where: { id: eventId } });
   const { _sum } = await db.booking.aggregate({
-    _sum: { tickets: true },
+    _sum: { tickets: true, cancelledTickets: true },
     where: { eventId, status: 'confirmed' },
   });
-  return { seats: event.seatsAvailable, capacity: event.seatsAvailable + (_sum.tickets ?? 0) };
+  const confirmed = (_sum.tickets ?? 0) - (_sum.cancelledTickets ?? 0);
+  return { seats: event.seatsAvailable, capacity: event.seatsAvailable + confirmed };
 }

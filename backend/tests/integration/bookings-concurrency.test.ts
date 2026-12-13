@@ -50,6 +50,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  await prisma.bookingCancellation.deleteMany();
   await prisma.booking.deleteMany();
   // Cancellations leave waitlist wake-ups (ADR-024), which reference their event.
   await prisma.waitlistWakeup.deleteMany();

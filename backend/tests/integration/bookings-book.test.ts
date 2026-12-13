@@ -61,6 +61,10 @@ describe('POST /api/events/:id/book (FR-BKG-01, 05..07)', () => {
         bookedAt: NOW.toISOString(),
         cancelledAt: null,
         cancellable: true,
+        cancelledTickets: 0,
+        confirmedTickets: 3,
+        confirmedTotal: '59.97',
+        cancellations: [],
         event: {
           id: event.id,
           code: 'ROCK-2027',
@@ -87,6 +91,7 @@ describe('POST /api/events/:id/book (FR-BKG-01, 05..07)', () => {
       unitPrice: '19.99',
       totalPrice: '59.97',
       status: 'confirmed',
+      cancelledTickets: 0,
       bookedAt: NOW,
       cancelledAt: null,
     });

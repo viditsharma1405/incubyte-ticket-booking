@@ -89,7 +89,7 @@ describe('conditional cancel', () => {
     const booking = await createConfirmedBooking(prisma, { userId, eventId: event.id, tickets: 4 });
     await prisma.booking.update({
       where: { id: booking.id },
-      data: { status: 'cancelled', cancelledAt: NOW },
+      data: { status: 'cancelled', cancelledTickets: 4, cancelledAt: NOW },
     });
     const service = createBookingsService({
       db: prisma,
@@ -101,6 +101,7 @@ describe('conditional cancel', () => {
         lockBooking: async (tx, id) => ({
           ...(await bookingsRepo.lockBooking(tx, id))!,
           status: 'confirmed',
+          cancelledTickets: 0,
         }),
       },
     });
@@ -130,8 +131,8 @@ describe('conditional cancel', () => {
 
   it('passes on unexpected errors from the conditional cancel unchanged', async () => {
     const failure = new Error('connection lost');
-    const tx = { booking: { update: () => Promise.reject(failure) } } as unknown as Transaction;
+    const tx = { $executeRaw: () => Promise.reject(failure) } as unknown as Transaction;
 
-    await expect(bookingsRepo.markCancelled(tx, 'any-id', NOW)).rejects.toBe(failure);
+    await expect(bookingsRepo.cancelTickets(tx, 'any-id', 1, NOW)).rejects.toBe(failure);
   });
 });

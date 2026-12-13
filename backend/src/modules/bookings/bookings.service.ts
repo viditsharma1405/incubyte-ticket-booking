@@ -10,13 +10,15 @@ import {
   assertCanCancel,
   bookingAlreadyCancelled,
   bookingNotFound,
+  ticketsToCancel,
 } from './bookings.rules.js';
 
 export interface BookingsService {
   book(userId: string, eventId: string, tickets: number): Promise<BookingRecord>;
   /** The user's bookings, both statuses, removed events included, newest first. */
   listMine(userId: string): Promise<BookingRecord[]>;
-  cancel(userId: string, bookingId: string): Promise<BookingRecord>;
+  /** Cancels `tickets` of the booking's remaining tickets, or all of them (ADR-027). */
+  cancel(userId: string, bookingId: string, tickets?: number): Promise<BookingRecord>;
 }
 
 export function createBookingsService({
@@ -66,7 +68,7 @@ export function createBookingsService({
 
     // database-design 6.3 / ADR-003: lock event, then booking; revalidate; conditional cancel;
     // only then return the seats. One transaction, so neither write can happen alone.
-    async cancel(userId, bookingId) {
+    async cancel(userId, bookingId, requested) {
       const eventId = await bookings.findEventId(bookingId);
       if (!eventId) throw bookingNotFound();
       return inTransaction(db, async (tx) => {
@@ -76,10 +78,12 @@ export function createBookingsService({
         // The FK (ON DELETE RESTRICT) keeps the event row; a missing one is treated like no booking.
         if (!event) throw bookingNotFound();
         assertCanCancel({ booking, event, userId, now });
-        const cancelled = await bookings.markCancelled(tx, bookingId, now);
+        // assertCanCancel has thrown for a missing booking.
+        const tickets = ticketsToCancel({ booking: booking!, requested });
+        const cancelled = await bookings.cancelTickets(tx, bookingId, tickets, now);
         // Unreachable while the booking row is locked; kept so seats can never return twice.
         if (!cancelled) throw bookingAlreadyCancelled();
-        await inventory.returnSeats(tx, eventId, cancelled.tickets);
+        await inventory.returnSeats(tx, eventId, tickets);
         await hooks.afterCancelled(tx, { id: bookingId, userId, eventId }, now);
         return cancelled;
       });

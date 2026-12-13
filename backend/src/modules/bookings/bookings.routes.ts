@@ -24,6 +24,8 @@ export function createBookingsRouter({
   const router = Router();
   const { authenticate, requireCsrf, requireRole } = auth;
   const bookSchema = z.object({ tickets: wholeNumber(1, maxTicketsPerBooking) });
+  // Optional: without it every remaining ticket is cancelled (ADR-027, AMB-46).
+  const cancelSchema = z.object({ tickets: wholeNumber(1, maxTicketsPerBooking).optional() });
 
   // Customers only: admin accounts cannot book (AMB-18, revised 2026-12-11). The role is
   // checked before validation, and validation before the event is looked up.
@@ -46,10 +48,12 @@ export function createBookingsRouter({
     res.json({ data: list.map((booking) => toBookingDto(booking, now)) });
   });
 
-  // Owner only, admins included (checked on the locked rows in the service). Body ignored.
+  // Owner only, admins included (checked on the locked rows in the service). Optional
+  // { tickets } for a partial cancel; other fields are ignored.
   router.post('/bookings/:id/cancel', authenticate, requireCsrf, async (req, res) => {
+    const { tickets } = parseInput(cancelSchema, req.body ?? {});
     const bookingId = parseId(req.params['id'], bookingNotFound);
-    const booking = await bookings.cancel(currentAuth(req).user.id, bookingId);
+    const booking = await bookings.cancel(currentAuth(req).user.id, bookingId, tickets);
     res.json({ data: toBookingDto(booking, clock.now()) });
   });
 

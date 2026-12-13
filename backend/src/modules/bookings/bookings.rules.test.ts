@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../../shared/errors/app-error.js';
-import { assertCanBook, assertCanCancel, isCancellable } from './bookings.rules.js';
+import {
+  assertCanBook,
+  assertCanCancel,
+  isCancellable,
+  ticketsToCancel,
+} from './bookings.rules.js';
 
 const NOW = new Date('2027-01-15T10:00:00.000Z');
 const LATER = new Date('2027-02-01T00:00:00.000Z');
@@ -135,5 +140,31 @@ describe('isCancellable (api-design §2 Booking.cancellable)', () => {
     ['cancelled, event in the future', 'cancelled', LATER, false],
   ] as const)('%s -> %s', (_case, status, startsAt, expected) => {
     expect(isCancellable({ status, startsAt, now: NOW })).toBe(expected);
+  });
+});
+
+describe('ticketsToCancel (ADR-027, AMB-46)', () => {
+  const booking = { tickets: 5, cancelledTickets: 2 };
+
+  it('takes every remaining ticket when no count is given', () => {
+    expect(ticketsToCancel({ booking, requested: undefined })).toBe(3);
+  });
+
+  it('takes the count asked for, up to what is left', () => {
+    expect(ticketsToCancel({ booking, requested: 1 })).toBe(1);
+    expect(ticketsToCancel({ booking, requested: 3 })).toBe(3);
+  });
+
+  it('refuses more than is left with 409 TOO_MANY_TICKETS', () => {
+    expect(() => ticketsToCancel({ booking, requested: 4 })).toThrow(
+      expect.objectContaining({
+        status: 409,
+        code: 'TOO_MANY_TICKETS',
+        message: 'Only 3 tickets on this booking can be cancelled.',
+      }),
+    );
+    expect(() =>
+      ticketsToCancel({ booking: { tickets: 5, cancelledTickets: 4 }, requested: 2 }),
+    ).toThrow('Only 1 ticket on this booking can be cancelled.');
   });
 });

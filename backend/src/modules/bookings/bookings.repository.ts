@@ -1,6 +1,5 @@
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { BookingStatus } from '../../generated/prisma/enums.js';
-import { isRecordNotFound } from '../../shared/db/errors.js';
 import type { Database } from '../../shared/db/prisma.js';
 import type { Transaction } from '../../shared/db/transaction.js';
 
@@ -16,6 +15,14 @@ const withEvent = {
       startsAt: true,
       deletedAt: true,
     },
+  },
+  // Every cancellation, whole or partial, oldest first (ADR-027).
+  cancellations: {
+    select: { tickets: true, cancelledAt: true },
+    orderBy: [
+      { cancelledAt: 'asc' },
+      { id: 'asc' },
+    ] as Prisma.BookingCancellationOrderByWithRelationInput[],
   },
 } as const;
 
@@ -34,12 +41,14 @@ export interface LockedBooking {
   userId: string;
   status: BookingStatus;
   tickets: number;
+  cancelledTickets: number;
 }
 
 interface LockedBookingRow {
   user_id: string;
   status: BookingStatus;
   tickets: number;
+  cancelled_tickets: number;
 }
 
 export interface BookingsRepository {
@@ -50,10 +59,17 @@ export interface BookingsRepository {
   /** SELECT ... FOR UPDATE on the booking row (always after the event row: ADR-003). */
   lockBooking(tx: Transaction, bookingId: string): Promise<LockedBooking | null>;
   /**
-   * UPDATE ... SET status = 'cancelled' WHERE id AND status = 'confirmed'. Returns null if no
-   * row matched, so a booking can never be cancelled (and its seats returned) twice.
+   * Cancels `tickets` more tickets (ADR-027): a conditional UPDATE that only matches a confirmed
+   * booking with that many tickets left, then one booking_cancellations row. The booking becomes
+   * 'cancelled' when its last ticket goes. Returns null if no row matched, so tickets (and their
+   * seats) can never be cancelled twice.
    */
-  markCancelled(tx: Transaction, bookingId: string, now: Date): Promise<BookingRecord | null>;
+  cancelTickets(
+    tx: Transaction,
+    bookingId: string,
+    tickets: number,
+    now: Date,
+  ): Promise<BookingRecord | null>;
 }
 
 export function createBookingsRepository(db: Database): BookingsRepository {
@@ -78,25 +94,35 @@ export function createBookingsRepository(db: Database): BookingsRepository {
 
     async lockBooking(tx, bookingId) {
       const rows = await tx.$queryRaw<LockedBookingRow[]>`
-        SELECT user_id::text AS user_id, status::text AS status, tickets
+        SELECT user_id::text AS user_id, status::text AS status, tickets, cancelled_tickets
           FROM bookings
          WHERE id = ${bookingId}::uuid
            FOR UPDATE`;
       const row = rows[0];
-      return row ? { userId: row.user_id, status: row.status, tickets: row.tickets } : null;
+      return row
+        ? {
+            userId: row.user_id,
+            status: row.status,
+            tickets: row.tickets,
+            cancelledTickets: row.cancelled_tickets,
+          }
+        : null;
     },
 
-    async markCancelled(tx, bookingId, now) {
-      try {
-        return await tx.booking.update({
-          where: { id: bookingId, status: 'confirmed' },
-          data: { status: 'cancelled', cancelledAt: now },
-          include: withEvent,
-        });
-      } catch (error) {
-        if (isRecordNotFound(error)) return null;
-        throw error;
-      }
+    async cancelTickets(tx, bookingId, tickets, now) {
+      const updated = await tx.$executeRaw`
+        UPDATE bookings
+           SET cancelled_tickets = cancelled_tickets + ${tickets},
+               status = CASE WHEN cancelled_tickets + ${tickets} = tickets
+                             THEN 'cancelled'::booking_status ELSE status END,
+               cancelled_at = CASE WHEN cancelled_tickets + ${tickets} = tickets
+                                   THEN ${now}::timestamptz ELSE cancelled_at END
+         WHERE id = ${bookingId}::uuid
+           AND status = 'confirmed'
+           AND cancelled_tickets + ${tickets} <= tickets`;
+      if (updated === 0) return null;
+      await tx.bookingCancellation.create({ data: { bookingId, tickets, cancelledAt: now } });
+      return tx.booking.findUniqueOrThrow({ where: { id: bookingId }, include: withEvent });
     },
   };
 }

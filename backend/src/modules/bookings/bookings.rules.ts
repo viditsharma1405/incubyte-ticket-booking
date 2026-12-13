@@ -60,6 +60,30 @@ export function assertCanCancel({
   if (event.startsAt <= now) throw eventStarted('the booking can no longer be cancelled');
 }
 
+/**
+ * How many tickets a cancellation takes (ADR-027, AMB-46): all that are left when none were asked
+ * for, otherwise the count asked for, which must not exceed what is left. Run after
+ * assertCanCancel, on the locked booking row.
+ */
+export function ticketsToCancel({
+  booking,
+  requested,
+}: {
+  booking: { tickets: number; cancelledTickets: number };
+  requested: number | undefined;
+}): number {
+  const left = booking.tickets - booking.cancelledTickets;
+  if (requested === undefined) return left;
+  if (requested > left) {
+    throw new AppError(
+      409,
+      'TOO_MANY_TICKETS',
+      `Only ${left} ${left === 1 ? 'ticket' : 'tickets'} on this booking can be cancelled.`,
+    );
+  }
+  return requested;
+}
+
 /** Shown to clients as `cancellable` (api-design §2); deletion doesn't affect it. */
 export function isCancellable({
   status,

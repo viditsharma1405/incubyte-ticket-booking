@@ -142,26 +142,44 @@ model Event {
 }
 
 model Booking {
-  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId      String        @map("user_id") @db.Uuid
-  eventId     String        @map("event_id") @db.Uuid
-  tickets     Int
+  id               String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String                @map("user_id") @db.Uuid
+  eventId          String                @map("event_id") @db.Uuid
+  tickets          Int
   /// Ticket price at booking time (ADR-005).
-  unitPrice   Decimal       @map("unit_price") @db.Decimal(10, 2)
-  totalPrice  Decimal       @map("total_price") @db.Decimal(16, 2)
-  status      BookingStatus @default(confirmed)
-  bookedAt    DateTime      @map("booked_at") @db.Timestamptz(3)
-  cancelledAt DateTime?     @map("cancelled_at") @db.Timestamptz(3)
-  user        User          @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "bookings_user_id_fkey")
-  event       Event         @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "bookings_event_id_fkey")
+  unitPrice        Decimal               @map("unit_price") @db.Decimal(10, 2)
+  totalPrice       Decimal               @map("total_price") @db.Decimal(16, 2)
+  status           BookingStatus         @default(confirmed)
+  /// Tickets cancelled so far (ADR-027). tickets/unitPrice/totalPrice stay as booked; CHECKs keep
+  /// 0 <= cancelled_tickets <= tickets and status = 'cancelled' exactly when all are cancelled.
+  cancelledTickets Int                   @default(0) @map("cancelled_tickets")
+  bookedAt         DateTime              @map("booked_at") @db.Timestamptz(3)
+  /// When the last ticket was cancelled (the booking became cancelled).
+  cancelledAt      DateTime?             @map("cancelled_at") @db.Timestamptz(3)
+  user             User                  @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "bookings_user_id_fkey")
+  event            Event                 @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "bookings_event_id_fkey")
+  cancellations    BookingCancellation[]
 
   @@index([userId, bookedAt(sort: Desc)], map: "bookings_user_id_booked_at_idx")
   @@index([eventId, status], map: "bookings_event_id_status_idx")
   /// Analytics (ADR-026): bookings made in a date range, over all users.
   @@index([bookedAt], map: "bookings_booked_at_idx")
-  /// Analytics: cancellations made in a date range; only cancelled bookings are indexed.
-  @@index([cancelledAt], map: "bookings_cancelled_at_idx", where: raw("cancelled_at IS NOT NULL"))
   @@map("bookings")
+}
+
+/// One row per cancellation, whole or partial (ADR-027). Its value is bookings.unit_price ×
+/// tickets, computed, never stored. CHECK tickets >= 1 (migration SQL).
+model BookingCancellation {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookingId   String   @map("booking_id") @db.Uuid
+  tickets     Int
+  cancelledAt DateTime @map("cancelled_at") @db.Timestamptz(3)
+  booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "booking_cancellations_booking_id_fkey")
+
+  @@index([bookingId, cancelledAt], map: "booking_cancellations_booking_id_cancelled_at_idx")
+  /// Analytics: cancellations made in a date range.
+  @@index([cancelledAt], map: "booking_cancellations_cancelled_at_idx")
+  @@map("booking_cancellations")
 }
 
 /// FIFO waitlist (ADR-024). CHECK constraints tie the timestamps to the status (migration SQL).

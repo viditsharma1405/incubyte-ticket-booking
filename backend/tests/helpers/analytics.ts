@@ -34,7 +34,14 @@ export async function insertBooking(
       totalPrice: new Prisma.Decimal(unitPrice).times(tickets).toFixed(2),
       status: cancelledAt === null ? 'confirmed' : 'cancelled',
       bookedAt: new Date(bookedAt),
-      cancelledAt: cancelledAt === null ? null : new Date(cancelledAt),
+      // A whole cancellation, recorded like the API records it (ADR-027).
+      ...(cancelledAt === null
+        ? {}
+        : {
+            cancelledTickets: tickets,
+            cancelledAt: new Date(cancelledAt),
+            cancellations: { create: { tickets, cancelledAt: new Date(cancelledAt) } },
+          }),
     },
   });
 }

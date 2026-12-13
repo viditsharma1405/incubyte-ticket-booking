@@ -22,7 +22,7 @@ type Prisma = ReturnType<typeof createTestPrisma>;
  */
 export async function resetDatabase(prisma: Prisma): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE notification_attempts, notification_outbox, waitlist_wakeups, waitlist_entries, bookings, events, users RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE notification_attempts, notification_outbox, waitlist_wakeups, waitlist_entries, booking_cancellations, bookings, events, users RESTART IDENTITY CASCADE',
   );
   await prisma.$executeRawUnsafe('DELETE FROM venues WHERE NOT is_predefined');
   await prisma.$executeRawUnsafe('UPDATE venues SET is_active = true WHERE NOT is_active');

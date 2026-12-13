@@ -68,16 +68,20 @@ interface BookingRow {
   totalPrice?: string;
   status?: 'confirmed' | 'cancelled';
   cancelledAt?: Date | null;
+  /** Defaults to all tickets for a cancelled booking, none otherwise (ADR-027 CHECK). */
+  cancelledTickets?: number;
 }
 
 async function insertBooking(o: BookingRow): Promise<void> {
   const tickets = o.tickets ?? 2;
   const unit = o.unitPrice ?? '49.99';
   const total = o.totalPrice ?? (Number(unit) * tickets).toFixed(2);
+  const cancelled = o.cancelledTickets ?? (o.status === 'cancelled' ? tickets : 0);
   await prisma.$executeRaw`
-    INSERT INTO bookings (user_id, event_id, tickets, unit_price, total_price, status, booked_at, cancelled_at)
+    INSERT INTO bookings (user_id, event_id, tickets, unit_price, total_price, status, booked_at,
+                          cancelled_at, cancelled_tickets)
     VALUES (${o.userId}::uuid, ${o.eventId}::uuid, ${tickets}, ${unit}::numeric, ${total}::numeric,
-            ${o.status ?? 'confirmed'}::booking_status, now(), ${o.cancelledAt ?? null})`;
+            ${o.status ?? 'confirmed'}::booking_status, now(), ${o.cancelledAt ?? null}, ${cancelled})`;
 }
 
 describe('migrations', () => {
@@ -115,14 +119,18 @@ describe('migrations', () => {
     for (const row of rows) expect(row.indexdef).toContain('WHERE (deleted_at IS NULL)');
   });
 
-  it('indexes bookings by booked_at and, for cancelled bookings only, by cancelled_at (analytics)', async () => {
+  it('indexes bookings by booked_at and cancellations by cancelled_at (analytics, ADR-027)', async () => {
     const rows = await prisma.$queryRaw<{ indexname: string; indexdef: string }[]>`
       SELECT indexname, indexdef FROM pg_indexes
-      WHERE tablename = 'bookings' AND indexname IN ('bookings_booked_at_idx', 'bookings_cancelled_at_idx')
+      WHERE indexname IN ('bookings_booked_at_idx', 'bookings_cancelled_at_idx',
+                          'booking_cancellations_cancelled_at_idx',
+                          'booking_cancellations_booking_id_cancelled_at_idx')
       ORDER BY indexname`;
+    // bookings_cancelled_at_idx (Phase 13) was dropped: cancellation times live in the history.
     expect(rows.map((row) => row.indexdef)).toEqual([
+      'CREATE INDEX booking_cancellations_booking_id_cancelled_at_idx ON public.booking_cancellations USING btree (booking_id, cancelled_at)',
+      'CREATE INDEX booking_cancellations_cancelled_at_idx ON public.booking_cancellations USING btree (cancelled_at)',
       'CREATE INDEX bookings_booked_at_idx ON public.bookings USING btree (booked_at)',
-      'CREATE INDEX bookings_cancelled_at_idx ON public.bookings USING btree (cancelled_at) WHERE (cancelled_at IS NOT NULL)',
     ]);
   });
 });

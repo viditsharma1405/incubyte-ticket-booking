@@ -56,12 +56,13 @@ export function createInventoryRepository(): InventoryRepository {
         : null;
     },
 
+    // Booked minus cancelled, so a partly cancelled booking counts only what is left (ADR-027).
     async confirmedTickets(tx, eventId) {
       const { _sum } = await tx.booking.aggregate({
-        _sum: { tickets: true },
+        _sum: { tickets: true, cancelledTickets: true },
         where: { eventId, status: 'confirmed' },
       });
-      return _sum.tickets ?? 0;
+      return (_sum.tickets ?? 0) - (_sum.cancelledTickets ?? 0);
     },
 
     addSeats: (tx, eventId, seats) =>
