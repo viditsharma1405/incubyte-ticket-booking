@@ -6,6 +6,7 @@ import * as waitlist from '../../api/waitlist';
 import { signedIn } from '../../test/api-mocks';
 import { deferred } from '../../test/deferred';
 import { NOW, aSession, aWaitlistEntry, anAdmin } from '../../test/fixtures';
+import { FakeEventSource } from '../../test/fakeEventSource';
 import { renderApp } from '../../test/render';
 
 vi.mock('../../api/auth');
@@ -193,5 +194,67 @@ describe('My Waitlist for admins (AMB-36)', () => {
     expect(rock).not.toHaveTextContent(/in line/i);
     expect(within(rock).queryByRole('link', { name: /book/i })).not.toBeInTheDocument();
     expect(within(rock).getByRole('button', { name: /leave/i })).toBeEnabled();
+  });
+});
+
+describe('live updates (FR-FE-24, ADR-028)', () => {
+  beforeEach(() => {
+    FakeEventSource.reset();
+    vi.stubGlobal('EventSource', FakeEventSource);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function liveWaitlist() {
+    vi.mocked(waitlist.getMyWaitlist).mockResolvedValue([
+      aWaitlistEntry({ status: 'waiting', position: 2 }, { name: 'Rock Night' }),
+    ]);
+    renderApp('/waitlist');
+    expect(await screen.findByRole('article', { name: 'Rock Night' })).toHaveTextContent('#2');
+    const source = FakeEventSource.latest();
+    source.open();
+    return source;
+  }
+
+  it('shows the new status as soon as the stream sends it, without reloading', async () => {
+    const source = await liveWaitlist();
+
+    source.emit('waitlist', [
+      aWaitlistEntry(
+        {
+          status: 'notified',
+          position: null,
+          notifiedAt: NOW.toISOString(),
+          notificationExpiresAt: '2027-01-15T10:30:00.000Z',
+        },
+        { name: 'Rock Night' },
+      ),
+    ]);
+
+    expect(item('Rock Night')).toHaveTextContent('Tickets are available.');
+    expect(waitlist.getMyWaitlist).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a better position when someone ahead leaves', async () => {
+    const source = await liveWaitlist();
+
+    source.emit('waitlist', [
+      aWaitlistEntry({ status: 'waiting', position: 1 }, { name: 'Rock Night' }),
+    ]);
+
+    expect(item('Rock Night')).toHaveTextContent('#1');
+  });
+
+  it('falls back to what it loaded while the stream reconnects', async () => {
+    const source = await liveWaitlist();
+    source.emit('waitlist', [
+      aWaitlistEntry({ status: 'waiting', position: 1 }, { name: 'Rock Night' }),
+    ]);
+
+    source.fail('retrying');
+
+    expect(item('Rock Night')).toHaveTextContent('#2');
   });
 });

@@ -117,3 +117,49 @@ describe('live seats store (FR-LIVE-02)', () => {
     expect(store.getSnapshot().status).toBe('off');
   });
 });
+
+describe('live waitlist entries (FR-LIVE-03, ADR-028)', () => {
+  const entry = {
+    id: 'w-1',
+    status: 'notified',
+    position: null,
+    notificationEligible: true,
+    joinedAt: '2027-01-14T09:00:00.000Z',
+    notifiedAt: '2027-01-15T10:00:00.000Z',
+    notificationExpiresAt: '2027-01-15T10:30:00.000Z',
+    event: { id: 'e-1', name: 'Rock Night' },
+  };
+
+  it('has none until the stream sends them', () => {
+    const store = createLiveSeatsStore();
+    FakeEventSource.latest().open();
+
+    expect(store.getSnapshot().waitlist).toBeNull();
+  });
+
+  it('keeps the latest list from each waitlist frame', () => {
+    const store = createLiveSeatsStore();
+    const source = FakeEventSource.latest();
+    source.open();
+
+    source.emit('waitlist', [{ ...entry, status: 'waiting', position: 2 }]);
+    source.emit('waitlist', [entry]);
+
+    expect(store.getSnapshot().waitlist).toEqual([entry]);
+  });
+
+  it.each([
+    ['not JSON', '{'],
+    ['not a list', { id: 'w-1' }],
+    ['an entry without an event', [{ id: 'w-1', status: 'waiting' }]],
+  ])('ignores a frame that is %s', (_label, data) => {
+    const store = createLiveSeatsStore();
+    const source = FakeEventSource.latest();
+    source.open();
+    source.emit('waitlist', [entry]);
+
+    source.emit('waitlist', data);
+
+    expect(store.getSnapshot().waitlist).toEqual([entry]);
+  });
+});
