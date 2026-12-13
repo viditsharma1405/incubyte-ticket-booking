@@ -16,6 +16,10 @@ export interface AnalyticsScope extends DateRange {
  *
  * Day D is [D 00:00, D+1 00:00) in India. The bounds are computed once per statement and the
  * raw timestamptz columns are compared with them, so range predicates can use indexes.
+ *
+ * Partial cancellation (ADR-027): a booking's cancelled part is cancelled_tickets at its
+ * booking-time unit price, and its still-confirmed part is the rest, so the two always add up to
+ * what was booked. Cancellations made are rows of booking_cancellations, by their own time.
  */
 const lower = (s: DateRange) =>
   Prisma.sql`((${s.from}::date)::timestamp AT TIME ZONE ${ANALYTICS_TIME_ZONE})`;
@@ -109,30 +113,31 @@ export function createAnalyticsRepository(db: Database): AnalyticsRepository {
         }[]
       >`
         WITH made AS (
-          SELECT b.tickets, b.total_price, b.status
+          SELECT b.tickets, b.cancelled_tickets, b.unit_price, b.total_price, b.status
             FROM bookings b
             JOIN events e ON e.id = b.event_id
            WHERE ${within(Prisma.sql`b.booked_at`, scope)} AND ${matches(scope)}
         ), cancellations AS (
-          SELECT b.tickets, b.total_price
-            FROM bookings b
+          SELECT c.tickets, b.unit_price * c.tickets AS value
+            FROM booking_cancellations c
+            JOIN bookings b ON b.id = c.booking_id
             JOIN events e ON e.id = b.event_id
-           WHERE ${within(Prisma.sql`b.cancelled_at`, scope)} AND ${matches(scope)}
+           WHERE ${within(Prisma.sql`c.cancelled_at`, scope)} AND ${matches(scope)}
         )
         SELECT m.*, c.*
           FROM (SELECT count(*) AS made_count,
                        coalesce(sum(tickets), 0) AS made_tickets,
                        ${money(Prisma.sql`sum(total_price)`)} AS made_value,
                        count(*) FILTER (WHERE status = 'cancelled') AS cancelled_count,
-                       coalesce(sum(tickets) FILTER (WHERE status = 'cancelled'), 0) AS cancelled_tickets,
-                       ${money(Prisma.sql`sum(total_price) FILTER (WHERE status = 'cancelled')`)} AS cancelled_value,
+                       coalesce(sum(cancelled_tickets), 0) AS cancelled_tickets,
+                       ${money(Prisma.sql`sum(unit_price * cancelled_tickets)`)} AS cancelled_value,
                        count(*) FILTER (WHERE status = 'confirmed') AS confirmed_count,
-                       coalesce(sum(tickets) FILTER (WHERE status = 'confirmed'), 0) AS confirmed_tickets,
-                       ${money(Prisma.sql`sum(total_price) FILTER (WHERE status = 'confirmed')`)} AS confirmed_value
+                       coalesce(sum(tickets - cancelled_tickets), 0) AS confirmed_tickets,
+                       ${money(Prisma.sql`sum(unit_price * (tickets - cancelled_tickets))`)} AS confirmed_value
                   FROM made) m,
                (SELECT count(*) AS cm_count,
                        coalesce(sum(tickets), 0) AS cm_tickets,
-                       ${money(Prisma.sql`sum(total_price)`)} AS cm_value
+                       ${money(Prisma.sql`sum(value)`)} AS cm_value
                   FROM cancellations) c`;
       const r = rows[0]!;
       return {
@@ -187,7 +192,7 @@ export function createAnalyticsRepository(db: Database): AnalyticsRepository {
                  sum(b.tickets) AS tickets,
                  sum(b.total_price) AS gross_value,
                  count(*) FILTER (WHERE b.status = 'cancelled') AS cancelled_bookings,
-                 sum(b.total_price) FILTER (WHERE b.status = 'cancelled') AS cancelled_value
+                 sum(b.unit_price * b.cancelled_tickets) AS cancelled_value
             FROM bookings b
             JOIN events e ON e.id = b.event_id
            WHERE ${within(Prisma.sql`b.booked_at`, scope)} AND ${matches(scope)}
@@ -199,7 +204,7 @@ export function createAnalyticsRepository(db: Database): AnalyticsRepository {
            WHERE ${matches(scope)}
              AND (c.event_id IS NOT NULL OR ${within(Prisma.sql`e.starts_at`, scope)})
         ), confirmed AS (
-          SELECT cb.event_id, sum(cb.tickets) AS tickets
+          SELECT cb.event_id, sum(cb.tickets - cb.cancelled_tickets) AS tickets
             FROM bookings cb
            WHERE cb.status = 'confirmed' AND cb.event_id IN (SELECT id FROM listed)
            GROUP BY cb.event_id
@@ -267,11 +272,12 @@ export function createAnalyticsRepository(db: Database): AnalyticsRepository {
            WHERE ${within(Prisma.sql`b.booked_at`, scope)} AND ${matches(scope)}
            GROUP BY 1
         ), cancelled AS (
-          SELECT ${bucketOf(Prisma.sql`b.cancelled_at`)} AS bucket,
-                 count(*) AS n, sum(b.tickets) AS tickets, sum(b.total_price) AS value
-            FROM bookings b
+          SELECT ${bucketOf(Prisma.sql`c.cancelled_at`)} AS bucket,
+                 count(*) AS n, sum(c.tickets) AS tickets, sum(b.unit_price * c.tickets) AS value
+            FROM booking_cancellations c
+            JOIN bookings b ON b.id = c.booking_id
             JOIN events e ON e.id = b.event_id
-           WHERE ${within(Prisma.sql`b.cancelled_at`, scope)} AND ${matches(scope)}
+           WHERE ${within(Prisma.sql`c.cancelled_at`, scope)} AND ${matches(scope)}
            GROUP BY 1
         )
         SELECT to_char(greatest(k.bucket, ${scope.from}::date), 'YYYY-MM-DD') AS start,
