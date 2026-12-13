@@ -102,12 +102,32 @@ describe('POST /api/events/:id/add-seats (FR-BKG-02)', () => {
           unitPrice: '25.00',
           totalPrice: '12500.00',
           status: 'cancelled',
+          cancelledTickets: 500,
           bookedAt: NOW,
           cancelledAt: NOW,
         },
       });
 
       expect((await addSeats(event.id, { seats: 900 })).status).toBe(200);
+    });
+
+    it('counts only the still-confirmed tickets of a partly cancelled booking (ADR-027)', async () => {
+      // 300 booked, 299 cancelled: 1 counts. 40 + 60 + 1 + 899 = 1000.
+      await prisma.booking.create({
+        data: {
+          userId: buyerId,
+          eventId: event.id,
+          tickets: 300,
+          unitPrice: '25.00',
+          totalPrice: '7500.00',
+          status: 'confirmed',
+          cancelledTickets: 299,
+          bookedAt: NOW,
+        },
+      });
+
+      expectError(await addSeats(event.id, { seats: 900 }), 409, 'SEAT_LIMIT_EXCEEDED');
+      expect((await addSeats(event.id, { seats: 899 })).status).toBe(200);
     });
   });
 

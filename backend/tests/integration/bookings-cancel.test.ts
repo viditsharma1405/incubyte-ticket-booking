@@ -83,10 +83,8 @@ describe('POST /api/bookings/:id/cancel (FR-BKG-04, FR-BKG-08)', () => {
     expect(res.status).toBe(201);
   });
 
-  it('ignores the request body', async () => {
-    expect((await cancel(bookingId, owner, { tickets: 999, status: 'confirmed' })).status).toBe(
-      200,
-    );
+  it('ignores fields other than tickets (ADR-027: tickets now selects a partial cancel)', async () => {
+    expect((await cancel(bookingId, owner, { status: 'confirmed', price: '0' })).status).toBe(200);
     await expect(seats()).resolves.toBe(10);
   });
 
