@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, parseEnv } from './env.js';
+import { ConfigError, configWarnings, parseEnv } from './env.js';
 
 const validEnv = {
   DATABASE_URL: 'postgresql://user:secret@localhost:5433/ticket_booking?schema=public',
@@ -421,5 +421,48 @@ describe('parseEnv', () => {
         message: expect.not.stringContaining('topsecret') as unknown,
       }) as Error,
     );
+  });
+});
+
+describe('deployment settings (ADR-029)', () => {
+  const production = {
+    ...validEnv,
+    NODE_ENV: 'production',
+    APP_ORIGIN: 'https://tickets.example.com',
+  };
+
+  it('lets production run with log-only email only when explicitly allowed', () => {
+    expect(parseEnv({ ...production, ALLOW_LOG_EMAIL_IN_PRODUCTION: 'true' })).toMatchObject({
+      EMAIL_PROVIDER: 'log',
+      ALLOW_LOG_EMAIL_IN_PRODUCTION: true,
+    });
+  });
+
+  it.each([
+    ['not set', undefined],
+    ['false', 'false'],
+    ['not a boolean', 'yes'],
+  ])('keeps refusing log-only email in production when the setting is %s', (_label, value) => {
+    const source = { ...production, ALLOW_LOG_EMAIL_IN_PRODUCTION: value };
+    expect(() => parseEnv(source)).toThrow(ConfigError);
+    expect(() => parseEnv(source)).toThrow(
+      value === 'yes' ? 'ALLOW_LOG_EMAIL_IN_PRODUCTION' : 'EMAIL_PROVIDER',
+    );
+  });
+
+  it('reads FRONTEND_DIST_DIR, absent by default', () => {
+    expect(parseEnv(validEnv).FRONTEND_DIST_DIR).toBeUndefined();
+    expect(
+      parseEnv({ ...validEnv, FRONTEND_DIST_DIR: '/app/frontend/dist' }).FRONTEND_DIST_DIR,
+    ).toBe('/app/frontend/dist');
+  });
+
+  it('warns at start that no email leaves a production server on log-only email', () => {
+    expect(
+      configWarnings(parseEnv({ ...production, ALLOW_LOG_EMAIL_IN_PRODUCTION: 'true' })),
+    ).toEqual([
+      'EMAIL_PROVIDER is log in production: emails are only written to the log, none is sent',
+    ]);
+    expect(configWarnings(parseEnv(validEnv))).toEqual([]);
   });
 });
