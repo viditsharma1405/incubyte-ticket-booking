@@ -82,6 +82,10 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - E2E runs the backend with `EMAIL_PROVIDER=log`, `WORKER_POLL_INTERVAL_MS=200`.
 - Commits `5a53f84` (planning docs) … `71ea478` and the final status commit (see `git log`).
 
+## Deployment (developer request 2026-12-13, ADR-029): in progress
+
+- Developer: "now lets deploy this"; chose Render, the API serving the app, and log-only email (`ALLOW_LOG_EMAIL_IN_PRODUCTION`). Deployment itself needs the developer's GitHub repository and Render account (Blueprint from `render.yaml`).
+
 ## Implemented in Phase 14 (partial cancellation and live waitlist, 2026-12-13)
 
 - Plan `f0eabe2` (ADR-027, ADR-028, AMB-46…48, BR-31/32, EC-PC/EC-LW). Backend: `3b93759` (red) → `f9f8f08` partial cancel (migration `20261213090000_partial_cancellation`: `bookings.cancelled_tickets` + 2 CHECKs, `booking_cancellations` + backfill, `bookings_cancelled_at_idx` dropped); `aa56074` → `28003c6` analytics by ticket and by cancellation time; `6c32e85` → `8a97eb9` live waitlist (migration `20261213100000_waitlist_live_notify`: trigger `waitlist_entries_notify`; `waitlist` frames on `GET /api/live/seats`). Frontend: `9a54e2e` → `d65d112` cancel count picker and partly cancelled stub; `23e3785` → `e1d6080` live My Waitlist and `TurnAlert`; `2c3b1ae` e2e; `3c65b2f` → `07d280a` alert pinned to the viewport, invalid-count text.
