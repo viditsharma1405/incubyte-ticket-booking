@@ -59,9 +59,9 @@ export function CancelDialog({
         <strong className="text-night-100">{booking.event.name}</strong> ·{' '}
         {left === 1
           ? `1 ticket · ${formatMoney(booking.confirmedTotal)}`
-          : `Cancel ${count ?? '–'} of ${ticketsText(left)}${
-              count === null ? '' : ` · ${formatMoney(estimateTotal(booking.unitPrice, count))}`
-            }`}
+          : count === null
+            ? `${ticketsText(left)} confirmed`
+            : `Cancel ${count} of ${ticketsText(left)} · ${formatMoney(estimateTotal(booking.unitPrice, count))}`}
       </p>
       {left > 1 && (
         <div className="mt-4">

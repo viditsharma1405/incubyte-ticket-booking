@@ -53,8 +53,9 @@ export function TurnAlert() {
   }
 
   if (turns.length === 0) return null;
+  // Pinned to the bottom of the screen, so it is seen wherever the page is scrolled.
   return (
-    <div className="mb-8 space-y-3">
+    <div className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-3xl space-y-3 sm:inset-x-6 sm:bottom-6">
       {turns.map((entry) => {
         const left = minutesLeft(entry, now);
         return (
@@ -62,7 +63,7 @@ export function TurnAlert() {
             key={turnKey(entry)}
             role="alert"
             aria-label="It's your turn"
-            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-emerald-400/10 px-5 py-4 text-sm text-emerald-50 ring-1 ring-emerald-300/40 ring-inset"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-night-900/95 px-5 py-4 text-sm text-emerald-50 shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)] ring-1 ring-emerald-300/50 backdrop-blur ring-inset"
           >
             <div>
               <p className="font-semibold text-emerald-200">

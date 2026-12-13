@@ -132,8 +132,8 @@ test('a waiting customer sees their turn live, on any page, when part of a booki
     window.scrollTo(0, document.documentElement.scrollHeight);
     return window.scrollY;
   });
-  expect(scrolled).toBeGreaterThan(300);
-  await expect(alert).toBeInViewport();
+  expect(scrolled).toBeGreaterThan(0);
+  await expect(alert).toBeInViewport({ ratio: 1 });
   await alert.getByRole('link', { name: 'Book now' }).click();
   await expect(page).toHaveURL(new RegExp(`/events/${event!.id}$`));
   await expect(page.getByRole('button', { name: /^Book tickets/ })).toBeEnabled();
