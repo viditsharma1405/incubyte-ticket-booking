@@ -10,7 +10,18 @@ dashboard.
 
 - **Try it as admin:** click **Continue as demo admin** on the login page (a shared demo account,
   ADR-030).
-- **Try it as a customer:** register any account (no email check).
+- **Try it as a customer:** log in with one of these shared test accounts, or register your own
+  (no email check).
+
+  | Email                    | Password        |
+  | ------------------------ | --------------- |
+  | `demo.user1@example.com` | `DemoUser@2026` |
+  | `demo.user2@example.com` | `DemoUser@2026` |
+  | `demo.user3@example.com` | `DemoUser@2026` |
+
+  These accounts are public, so their bookings and waitlists may change at any time. Use two of
+  them in two browser windows to watch seat counts and waitlist turns update live.
+
 - Hosted on Render's free plan, so the first visit after a quiet spell takes about a minute.
 
 **Stack:** React 19 · TypeScript · Tailwind CSS 4 · Express 5 · PostgreSQL 16 · Prisma 7 · Zod ·

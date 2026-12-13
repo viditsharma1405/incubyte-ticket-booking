@@ -82,6 +82,10 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 - E2E runs the backend with `EMAIL_PROVIDER=log`, `WORKER_POLL_INTERVAL_MS=200`.
 - Commits `5a53f84` (planning docs) … `71ea478` and the final status commit (see `git log`).
 
+## Shared test customers on the live site (developer request 2026-12-13)
+
+- `demo.user1..3@example.com`, password `DemoUser@2026` (deliberately public, listed in the README), registered through the live API on 2026-12-13 and checked with a login. Ordinary customer accounts: anyone can change their bookings and waitlists. They live only in the Render database (not seeded at start), so they are gone if that database is recreated (the free database expires after 30 days); register them again then.
+
 ## Admin UI without waitlists (developer request 2026-12-13, AMB-36 revised)
 
 - First "remove the my waitlist option from admin panel" (`a234e00` red → `313a661`: nav link hidden), then "remove the complete my waitlist option" (`a2c6666` red → this change): no join button or status for admins on cards and event pages; `/waitlist` is customer-only (`RequireCustomer` → `/admin`). API unchanged. Frontend 258 passed; Playwright waitlist spec 7 passed (incl. the admin journey rewritten, and the turn-alert viewport check from `07d280a`, now confirmed in a browser).
