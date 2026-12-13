@@ -194,6 +194,8 @@ Analytics reports the value of bookings (ticket price × tickets, as stored at b
 
 ### BR-28 Two time bases, never mixed (E)
 
+(Phase 14, ADR-027: with partial cancellation, cancelled and still-confirmed figures split each booking by ticket; "cancellations made" counts each cancellation by its own time.)
+
 "Bookings made" is the cohort of bookings with `booked_at` in the range, with each booking's status as of now; its net value is its gross value minus the value of the bookings **of that cohort** cancelled since. "Cancellations made" counts bookings with `cancelled_at` in the range and is reported separately, never subtracted again. Ranges are India calendar days, inclusive.
 
 ### BR-29 Analytics is read-only and admin-only (E)
@@ -203,6 +205,18 @@ Analytics never changes bookings, events, inventory or waitlist rows. Only admin
 ### BR-30 Customer demand only (E)
 
 Waitlist demand and conversion count customer entries only; admin entries are reported separately (admins cannot book, AMB-18).
+
+## Partial cancellation and live waitlist (Phase 14; ADR-027, ADR-028)
+
+### BR-31 Partial cancellation (E)
+
+- The owner may cancel any number of a booking's still-confirmed tickets, from 1 to all, before the event starts; the same owner, start-time and removed-event rules as whole cancellation apply (BR-07, BR-08, ADR-006).
+- Cancelled tickets return to sale in the same transaction. The booking is `cancelled` only when every ticket is; `cancelled_at` is the time of that last cancellation.
+- What was booked (tickets, unit price, total) never changes; the cancelled value is unit price × tickets cancelled. Nothing is refunded (no payments).
+
+### BR-32 Live waitlist updates are private (E)
+
+- A live waitlist frame contains only the stream owner's own entries. The live alert is extra to the email, never a replacement, and never holds a ticket.
 
 ## Invariants summary (must always be true in the database)
 

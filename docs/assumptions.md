@@ -57,6 +57,9 @@ Each item lists the issue, possible interpretations, the recommended default, an
 | AMB-43 | Unknown filter ids                       | 200 with empty results (malformed ids → 400)                                                                | No         | Analytics         |
 | AMB-44 | Partial ranges and the limit             | Only `from` → to today; only `to` → 30 days back; at most `ANALYTICS_MAX_RANGE_DAYS` (366)                  | No         | Analytics         |
 | AMB-45 | "Currently confirmed tickets" card       | The bookings-made cohort's tickets still confirmed now                                                      | No         | Analytics         |
+| AMB-46 | Cancel with no ticket count              | Cancels every remaining ticket (old behaviour)                                                              | No         | Bookings          |
+| AMB-47 | "Cancelled" bookings in analytics        | Fully cancelled only; tickets and value split exactly                                                       | No         | Analytics         |
+| AMB-48 | Dismissing the "your turn" alert         | Hidden for that window until the tab closes                                                                 | No         | Waitlist          |
 
 ---
 
@@ -303,6 +306,18 @@ Admins may join, view and leave waitlists, but they cannot book (AMB-18 unchange
 ### AMB-45 "Currently confirmed tickets" on the overview (Phase 13)
 
 **Default.** The overview card shows `bookingsMade.stillConfirmed.tickets`: of the tickets booked in the range, those still confirmed now. It is not every confirmed ticket in the system (that figure has no time basis); per-event current confirmed tickets are in the event table.
+
+### AMB-46 Cancel with no ticket count (Phase 14)
+
+**Default.** No body, `{}` or no `tickets` field cancels every still-confirmed ticket, so existing clients behave exactly as before.
+
+### AMB-47 Which bookings count as "cancelled" in analytics (Phase 14)
+
+**Default.** `cancelled.bookings` and the event table's "cancelled" count are fully cancelled bookings; a partly cancelled booking counts as still confirmed. Tickets and value are split exactly by ticket, so partial cancellations are never lost. The cancellation rate stays fully cancelled bookings ÷ bookings (ADR-026).
+
+### AMB-48 Dismissing the "your turn" alert (Phase 14)
+
+**Default.** Dismissing hides the alert for that entry until the tab is closed (session storage). A later window for the same entry is a new notification and shows again.
 
 ## Explicitly out of scope (not in the assignment)
 

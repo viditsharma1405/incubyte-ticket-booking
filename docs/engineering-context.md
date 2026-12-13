@@ -6,7 +6,8 @@ Incubyte TDD Kata: Event Ticket Booking System. Spec: `docs/assignment.pdf` (aut
 
 ## Current Status
 
-- Current phase: **Phase 13 — Admin analytics (V2): complete, awaiting the developer's review** (2026-12-13; not pushed, not deployed; ADR-026, AMB-38…45). **Phase 12 (notifications) was intentionally skipped by the developer** on 2026-12-13 and is not implemented: no confirmations, reminders, change emails or notification history. Phase 13 keeps its original number.
+- Current phase: **Phase 14 — Partial cancellation and live waitlist updates: in progress** (developer request 2026-12-13: "add a feature that allows user to partially cancel the tickets, and when ticket is available in waitlist it get updated real time without refreshing the page and add test cases accordingly"; developer chose a cancellation history table and "My Waitlist + alert"; ADR-027, ADR-028, AMB-46…48). This **reverses the Phase 7 decision "Partial cancellation: not adopted"** and the Phase 13 out-of-scope note. No phase prompt file: the request came in the session.
+- Phase 13 — Admin analytics (V2): complete, awaiting the developer's review (2026-12-13; not pushed, not deployed; ADR-026, AMB-38…45). **Phase 12 (notifications) was intentionally skipped by the developer** on 2026-12-13 and is not implemented: no confirmations, reminders, change emails or notification history. Phase 13 keeps its original number.
 - Phase 11 — Waitlist (V2): complete (2026-12-13), review follow-up done (final Phase 11 HEAD `6d41cbd`); not pushed, not deployed.
 - Before V2: **Enhancements after Phase 8 — venues (ADR-019), generated event codes (ADR-020), the customer UI redesign (ADR-021) and live seat counts (ADR-022): complete, awaiting the developer's review** (not pushed). Phase 8 hardening itself is also still awaiting final review.
 - Completed phases: Phase 1 (approved 2026-12-10); Phase 2 (approved 2026-12-10; ADR-001…015 Accepted); Phase 3 (approved 2026-12-11); Phase 4 (approved 2026-12-11); Phase 5 (approved 2026-12-11); Phase 6 (approved 2026-12-11); Phase 7 (approved 2026-12-11)
@@ -133,7 +134,7 @@ Unique event code (permanent); tickets integer ≥ 1 and ≤ seats; no booking o
 ## Developer decisions after Phase 7 (2026-12-11)
 
 - **AMB-18 revised: admins cannot book.** API 403 `FORBIDDEN` (role check before validation); UI hides Book and My Bookings for admins (`RequireCustomer` sends `/bookings` to `/admin`; details page offers Edit event). Commits `325057b`…`c9df5d2`.
-- **Partial cancellation: not adopted.** Cancellation stays whole-booking, as the assignment specifies ("marks the booking as cancelled … cannot be cancelled twice"). Customers who may cancel some tickets later can make separate bookings.
+- **Partial cancellation: not adopted** (superseded 2026-12-13 by ADR-027 at the developer's request). Cancellation stays whole-booking, as the assignment specifies ("marks the booking as cancelled … cannot be cancelled twice"). Customers who may cancel some tickets later can make separate bookings.
 - **Ticket categories (Silver, Gold…): future enhancement (ISS-14), not built.** The assignment defines one price and one seat count per event.
 
 ## Phase 5 developer decisions (2026-12-11)

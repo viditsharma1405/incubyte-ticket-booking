@@ -276,6 +276,29 @@ Every row is a candidate test. Rows marked ★ are mandatory tests because they 
 | EC-AN-15 | No notifications sent                                                      | `conversionRate: null`                                                                 |
 | EC-AN-16 | Any analytics request                                                      | No row in bookings, events, waitlist or outbox changes                                 |
 
+## 15. Partial cancellation and live waitlist (Phase 14; ADR-027, ADR-028)
+
+| ID       | Scenario                                                                      | Expected                                                                                               |
+| -------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| EC-PC-01 | Cancel 2 of 5                                                                 | 200; confirmed, `confirmedTickets` 3, seats +2, one history row                                        |
+| EC-PC-02 | Then cancel the remaining 3                                                   | 200; `cancelled`, `cancelled_at` set, seats +3, two history rows                                       |
+| EC-PC-03 | No body / `{}`                                                                | Cancels all remaining (old behaviour)                                                                  |
+| EC-PC-04 | `tickets` 0, −1, 1.5, "2", above `MAX_TICKETS_PER_BOOKING`                    | 400 `VALIDATION_ERROR`, nothing changes                                                                |
+| EC-PC-05 | `tickets` greater than still confirmed                                        | 409 `TOO_MANY_TICKETS`, nothing changes                                                                |
+| EC-PC-06 | Partial cancel on someone else's booking / started event / cancelled one      | 403 `NOT_BOOKING_OWNER` / 409 `EVENT_STARTED` / 409 `BOOKING_ALREADY_CANCELLED`                        |
+| EC-PC-07 | Two parallel cancels of 3 on a booking of 5                                   | One 200, one 409 `TOO_MANY_TICKETS`; cancelled 3, seats +3                                             |
+| EC-PC-08 | Partial cancel on a sold-out event with a waitlist                            | The earliest waiting customer is notified                                                              |
+| EC-PC-09 | Partial cancel of a removed event's booking before start                      | Allowed (ADR-006)                                                                                      |
+| EC-PC-10 | Direct SQL setting `cancelled_tickets` above `tickets`, or status out of step | Rejected by CHECK                                                                                      |
+| EC-PC-11 | Analytics with a partially cancelled booking                                  | Tickets/value split by ticket; booking counted as still confirmed; cancellation counted on its own day |
+| EC-LW-01 | Stream opens                                                                  | `waitlist` frame with own entries (empty list if none)                                                 |
+| EC-LW-02 | Own entry notified / expired / booked / left                                  | New `waitlist` frame with the new status                                                               |
+| EC-LW-03 | Someone ahead on the same event leaves                                        | New frame with the improved position                                                                   |
+| EC-LW-04 | Change on an event the account has no entry for                               | No frame                                                                                               |
+| EC-LW-05 | Frame content                                                                 | Only the owner's entries                                                                               |
+| EC-LW-06 | Customer's entry becomes `notified` while on any page                         | Alert with event, head-start end, Book link; dismiss hides it for the tab session                      |
+| EC-LW-07 | Admin account                                                                 | Live My Waitlist, never an alert                                                                       |
+
 ## 10. Cross-cutting
 
 | ID      | Scenario                                                 | Expected                                                                                                                                             |

@@ -192,6 +192,7 @@ Deleted events are never returned by event endpoints. `venue` is the venue's nam
 ```
 
 - `cancellable` = `status === "confirmed" && event.startsAt > now` (server clock). Deletion doesn't affect it.
+- Phase 14 (ADR-027) adds `cancelledTickets`, `confirmedTickets` (= `tickets − cancelledTickets`), `confirmedTotal` (two-decimal string, unit price × confirmed tickets) and `cancellations: [{ "tickets", "value", "cancelledAt" }]`, oldest first. `tickets`, `unitPrice` and `totalPrice` stay as booked.
 - `event.removed` = the event was soft-deleted. A removed event's confirmed booking stays `confirmed` and remains cancellable until the event's start time (ADR-006).
 
 ---
@@ -330,10 +331,11 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 
 ### 11. `POST /api/bookings/:id/cancel` — FR-BKG-04, FR-BKG-08
 
-- Role: owner only (admins get no exception). CSRF token required. Body ignored.
+- Role: owner only (admins get no exception). CSRF token required. Body (Phase 14, ADR-027): optional `{ "tickets": n }`; without it every still-confirmed ticket is cancelled.
 - One transaction: lock event, lock booking, revalidate owner/status/deletion/start time, conditional cancel, restore seats once.
 - 200: `{ "data": Booking }` (`status: "cancelled"`, `cancellable: false`).
-- Errors: 401, 403 `CSRF_REJECTED`, 404 `BOOKING_NOT_FOUND`, 403 `NOT_BOOKING_OWNER`, 409 `BOOKING_ALREADY_CANCELLED`, 409 `EVENT_STARTED`.
+- Errors: 401, 403 `CSRF_REJECTED`, 400 `VALIDATION_ERROR` (`tickets` not a whole number from 1 to `MAX_TICKETS_PER_BOOKING`), 404 `BOOKING_NOT_FOUND`, 403 `NOT_BOOKING_OWNER`, 409 `BOOKING_ALREADY_CANCELLED`, 409 `EVENT_STARTED`, 409 `TOO_MANY_TICKETS` (more than are still confirmed).
+- A partial cancel returns `status: "confirmed"` with the reduced `confirmedTickets`; the cancel that takes the last ticket returns `status: "cancelled"`.
 
 ---
 
@@ -362,6 +364,7 @@ All require a valid session (401 otherwise). Unsafe methods also require the CSR
 - 200 `text/event-stream` (Server-Sent Events), `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`. Frames:
   - `event: snapshot` — `[{ "id", "seatsAvailable" }]` for every upcoming, non-deleted event; sent first, and again after the server lost and regained its database listener.
   - `event: seats` — `{ "id", "seatsAvailable", "removed" }` after each committed change.
+  - `event: waitlist` (Phase 14, ADR-028) — the signed-in account's own entries, `WaitlistEntry[]` exactly as `GET /api/waitlist/me`; sent after the first snapshot, after every resync, and after each committed change to an entry of this account or to any entry on an event where it has one.
   - comment `: ping` every 25 s; `retry: 5000`.
 - The stream ends after `LIVE_STREAM_MAX_SECONDS`; EventSource reconnects and the session is checked again.
 - Errors (JSON envelope, before the stream starts): 401 `UNAUTHENTICATED`; 429 `TOO_MANY_STREAMS` (per user); 503 `LIVE_UNAVAILABLE` (server total).

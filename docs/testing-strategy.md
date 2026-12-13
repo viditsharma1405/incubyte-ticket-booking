@@ -117,6 +117,13 @@ Table-driven:
 - **Frontend.** `analytics.test.tsx` (RTL, API module mocked): access, identical filters for every section, cards, table sorting, waitlist, chart series and table view, granularity, filters in the URL, loading/empty/error states. Pure helpers: `format.test.ts`, `axis.test.ts`.
 - **E2E.** `analytics.spec.ts`: an admin's journey through the filters and granularities to an empty range; a customer gets no link, a 403 page and 403 from the API.
 
+### 3.10 Partial cancellation and live waitlist (Phase 14)
+
+- Integration (PostgreSQL): partial-cancel API cases EC-PC-01…09; CHECKs and backfill in `database-schema.test.ts`; parallel partial cancels (EC-PC-07); analytics fixture with a partial cancellation (EC-PC-11); live stream waitlist frames EC-LW-01…05 with a real trigger and LISTEN connection.
+- Unit: rules for the requested count; frame parsing in the frontend store.
+- Component: cancel dialog count picker; My Waitlist from live frames; the alert (show, dismiss, disappear, admin none).
+- E2E: cancel part of a booking in My Bookings; two browsers — a customer on the waitlist sees the alert and My Waitlist change without reloading when another customer cancels.
+
 ## 4. Frontend test architecture
 
 - Vitest + jsdom + React Testing Library + `@testing-library/user-event`.

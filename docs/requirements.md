@@ -146,6 +146,17 @@ Phase 12 (notifications) was intentionally skipped by the developer; Phase 13 ke
 | FR-AN-07 | Analytics is read-only and computed by PostgreSQL aggregation; money is exact and returned as two-decimal strings.                                                                                                                                                                                                                 | E      |
 | FR-FE-22 | An admin-only Analytics page (nav item for admins only) with overview cards, event performance table (sortable), booking/cancellation trend chart (daily/weekly/monthly), waitlist metrics, and date, event, venue and granularity filters that update every section; loading, empty and error-with-retry states; responsive; INR. | E      |
 
+### 1.10 Partial cancellation and live waitlist updates (Phase 14, developer request 2026-12-13; ADR-027, ADR-028)
+
+| ID         | Requirement                                                                                                                                                                                                                                                    | Source |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| FR-BKG-09  | The owner can cancel some of a booking's still-confirmed tickets before the event starts (`{ tickets: n }`); those seats return at once; the booking stays confirmed until its last ticket is cancelled. Without a count, every remaining ticket is cancelled. | E      |
+| FR-BKG-10  | Every cancellation is recorded (tickets, time) and the booking shows booked, cancelled and confirmed tickets and the confirmed value at the booking-time price; cancelled tickets can never exceed booked tickets, even under concurrent requests.             | E      |
+| FR-AN-08   | Analytics counts partial cancellations exactly: cancelled and still-confirmed tickets and value split each booking by ticket, and cancellations made are counted per cancellation by its time.                                                                 | E      |
+| FR-LIVE-03 | The signed-in account's live stream also carries its own waitlist entries, sent at connect and after every change that concerns it (status, window, position); never another account's entries.                                                                | E      |
+| FR-FE-23   | My Bookings lets the owner choose how many tickets to cancel (default: all remaining) and shows booked, cancelled and confirmed tickets.                                                                                                                       | E      |
+| FR-FE-24   | My Waitlist updates without a reload; a customer whose turn comes sees an alert on any page with the event, the head-start end and a Book link; it can be dismissed.                                                                                           | E      |
+
 ## 2. Non-functional requirements
 
 | ID     | Requirement                                                                                                                         | Category               | Source                                                     |
@@ -294,6 +305,17 @@ Planned test levels: **U** = unit (Vitest), **I** = API integration against a re
 | FR-AN-06 | Customer-only demand and conversion; admin entries separate; zero denominator → `null`.                                                       | analytics     | I: `analytics-waitlist.test.ts`                                                                          | Done (tests passing) |
 | FR-AN-07 | No writes; aggregation in SQL; money strings.                                                                                                 | analytics     | I: `analytics-api.test.ts` (read-only snapshot), all analytics tests; U: `analytics.service.test.ts`     | Done (tests passing) |
 | FR-FE-22 | Cards, table, chart data, waitlist metrics, filters, states, admin-only nav.                                                                  | fe: analytics | C: `analytics.test.tsx`, `format.test.ts`, `axis.test.ts`, `endpoints.test.ts`; E2E: `analytics.spec.ts` | Done (tests passing) |
+
+### 4.10 Partial cancellation and live waitlist updates (ADR-027, ADR-028; Phase 14)
+
+| Req ID     | Acceptance criterion                                                                                                                                                | Module                     | Tests   | Status  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ------- | ------- |
+| FR-BKG-09  | Cancel 2 of 5 → 200, seats +2, still confirmed; cancel the rest → cancelled; no body → all remaining; 0, decimals, over the limit → 400; more than remaining → 409. | bookings                   | Planned | Planned |
+| FR-BKG-10  | History rows and `cancelledTickets` agree; CHECKs reject over-cancel; parallel partial cancels never exceed the booking; backfill of old cancellations.             | bookings, db               | Planned | Planned |
+| FR-AN-08   | Overview, events and trends with a partially cancelled booking, hand-calculated.                                                                                    | analytics                  | Planned | Planned |
+| FR-LIVE-03 | Waitlist frame at connect, after own join/leave/notify and after a change ahead in line; none for unrelated events; other accounts' entries never sent.             | live, waitlist             | Planned | Planned |
+| FR-FE-23   | Count picker, default all, confirmation text, error states; booked/cancelled/confirmed shown.                                                                       | fe: bookings               | Planned | Planned |
+| FR-FE-24   | Live entries replace loaded ones; alert on any page for `notified`, dismissible, gone when no longer notified; admins get none.                                     | fe: live, waitlist, layout | Planned | Planned |
 
 ### 4.5 Non-functional and process
 

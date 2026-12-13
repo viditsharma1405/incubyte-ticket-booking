@@ -424,6 +424,14 @@ Sizes at that scale: `bookings` 67 MB, `bookings_booked_at_idx` 13 MB, `bookings
 
 **Applying it.** Plain `CREATE INDEX` blocks writes to `bookings` while it builds (sub-second at this scale). Applied to the local development database on 2026-12-12 21:46 UTC: a row-by-row hash of users, events, bookings, venues, waitlist entries and outbox rows was identical before and after.
 
+## 8c. Partial cancellation and waitlist notifications (Phase 14; ADR-027, ADR-028)
+
+- `bookings.cancelled_tickets integer NOT NULL DEFAULT 0`; CHECK `bookings_cancelled_tickets_chk` (`cancelled_tickets BETWEEN 0 AND tickets`) and `bookings_cancelled_status_chk` (`(status = 'cancelled') = (cancelled_tickets = tickets)`). `tickets`, `unit_price`, `total_price` stay as booked.
+- `booking_cancellations (id uuid PK, booking_id uuid NOT NULL FK → bookings ON DELETE RESTRICT, tickets integer NOT NULL CHECK (tickets >= 1), cancelled_at timestamptz(3) NOT NULL)`; indexes `(booking_id, cancelled_at)` and `(cancelled_at)`. Value = `bookings.unit_price × tickets`, computed. Backfill: one row per cancelled booking (`tickets`, `cancelled_at`), and `cancelled_tickets = tickets` for those bookings.
+- `bookings_cancelled_at_idx` is dropped: analytics reads cancellation times from `booking_cancellations` now.
+- Cancellation (6.3) becomes: lock event, lock booking, revalidate (owner, status, start, remaining ≥ n), `UPDATE bookings SET cancelled_tickets = cancelled_tickets + n, status/cancelled_at when it reaches tickets WHERE status = 'confirmed' AND cancelled_tickets + n <= tickets`, insert the history row, return n seats, waitlist hook. One transaction.
+- Trigger `waitlist_entries_notify` (AFTER INSERT OR UPDATE ON waitlist_entries) → `pg_notify('waitlist_entries', {eventId, userId})`; transactional like `events_notify_seats`.
+
 ## 9. Seed data
 
 - `seed-admin.ts`: upserts the admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (≥ 12 chars) / optional `ADMIN_NAME`.
