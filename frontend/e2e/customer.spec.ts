@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { PASSWORD, createEvents, logIn, registerUser, unique } from './support';
+import { PASSWORD, apiAs, createEvents, logIn, registerUser, unique } from './support';
 
 test('a customer registers, books, sees the booking and cancels it', async ({ page }) => {
   const [event] = await createEvents([
@@ -82,4 +82,41 @@ test('the session survives a reload and logging out protects the pages', async (
   await expect(page).toHaveURL(/\/login$/);
   await page.goto('/bookings');
   await expect(page).toHaveURL(/\/login$/);
+});
+
+test('a customer cancels part of a booking and keeps the rest (ADR-027)', async ({ page }) => {
+  const [event] = await createEvents([
+    { name: `Partial ${unique('n')}`, seatsAvailable: 10, ticketPrice: '100.00' },
+  ]);
+  const user = await registerUser('Splitter');
+  const userApi = await apiAs(user.email, user.password);
+  expect(
+    (await userApi.send('post', `/api/events/${event!.id}/book`, { tickets: 5 })).status(),
+  ).toBe(201);
+
+  await logIn(page, user.email, user.password);
+  await page.goto('/bookings');
+  const stub = page.getByRole('article', { name: event!.name });
+  await stub.getByRole('button', { name: 'Cancel booking' }).click();
+  const dialog = page.getByRole('dialog', { name: /cancel/i });
+  await dialog.getByRole('spinbutton', { name: 'Tickets to cancel' }).fill('2');
+  await expect(dialog).toContainText('Cancel 2 of 5 tickets');
+  await dialog.getByRole('button', { name: 'Yes, cancel 2 tickets' }).click();
+
+  await expect(page.getByText('2 tickets cancelled.')).toBeVisible();
+  await expect(stub).toContainText('3 of 5 tickets confirmed · 2 cancelled');
+  await expect(stub).toContainText('Confirmed');
+  const seats = await userApi.api.get(`/api/events/${event!.id}`);
+  expect(((await seats.json()) as { data: { seatsAvailable: number } }).data.seatsAvailable).toBe(
+    7,
+  );
+
+  // The rest can still be cancelled later.
+  await stub.getByRole('button', { name: 'Cancel booking' }).click();
+  await page
+    .getByRole('dialog', { name: /cancel/i })
+    .getByRole('button', { name: 'Yes, cancel' })
+    .click();
+  await expect(stub).toContainText('Cancelled');
+  await userApi.api.dispose();
 });

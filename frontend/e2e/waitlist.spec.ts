@@ -93,3 +93,41 @@ test('an admin can join a waitlist but is never offered Book', async ({ page }) 
   await expect(entry).toContainText('Waiting');
   await organiser.api.dispose();
 });
+
+test('a waiting customer sees their turn live, on any page, when part of a booking is cancelled', async ({
+  page,
+}) => {
+  // ADR-027 + ADR-028: a partial cancel returns one ticket; the worker notifies the fan; the
+  // live stream updates My Waitlist and shows the alert without a reload.
+  const [event] = await createEvents([{ name: `Live turn ${unique('n')}`, seatsAvailable: 2 }]);
+  const holder = await registerUser('Keeper');
+  const fan = await registerUser('Watcher');
+  const holderApi = await apiAs(holder.email, holder.password);
+  const held = await holderApi.send('post', `/api/events/${event!.id}/book`, { tickets: 2 });
+  const heldId = ((await held.json()) as { data: { id: string } }).data.id;
+
+  await logIn(page, fan.email, fan.password);
+  const card = page.getByRole('article', { name: event!.name });
+  await card.getByRole('button', { name: `Join the waitlist for ${event!.name}` }).click();
+  await expect(card.getByRole('status', { name: 'Waitlist' })).toContainText('#1 in line');
+  await card.getByRole('link', { name: 'My Waitlist' }).click();
+  const entry = page.getByRole('article', { name: event!.name });
+  await expect(entry).toContainText('#1 in line');
+
+  const partial = await holderApi.send('post', `/api/bookings/${heldId}/cancel`, { tickets: 1 });
+  expect(partial.status()).toBe(200);
+
+  // No reload from here on.
+  await expect(entry).toContainText('Tickets are available', { timeout: 15_000 });
+  const alert = page.getByRole('alert', { name: "It's your turn" });
+  await expect(alert).toContainText(`Tickets are available for ${event!.name}`);
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Events' })
+    .click();
+  await expect(alert).toBeVisible();
+  await alert.getByRole('link', { name: 'Book now' }).click();
+  await expect(page).toHaveURL(new RegExp(`/events/${event!.id}$`));
+  await expect(page.getByRole('button', { name: /^Book tickets/ })).toBeEnabled();
+  await holderApi.api.dispose();
+});
